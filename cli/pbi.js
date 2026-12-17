@@ -10,6 +10,7 @@ Commands:
   init      create a workspace
   new       add a report folder
   kb        manage the knowledge base
+  mode      show or set the level (lite|full|strict|off)
   install   install agent rules and hooks
   doctor    check the setup
   help      show this help

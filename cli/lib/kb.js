@@ -119,3 +119,20 @@ export function promoteDraft(root, file) {
   const subject = segs.map((_, i) => (i === 0 ? '<Table>' : '<Column>')).join('.');
   return `---\ntype: ${meta.type}\nsubject: ${subject}\n---\n${scrub(body)}\n\n<!-- review before opening a PR: scrubbing is best-effort -->\n`;
 }
+
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Index-format fact lines whose subject (or its last '.' segment, if >= 4 chars) appears as a whole word in text.
+export function recallLines(root, text, max = 10) {
+  const out = [];
+  for (const f of listFacts(root)) {
+    const subject = f.meta.subject ?? '';
+    if (!subject) continue;
+    const last = subject.split('.').pop();
+    const terms = [subject, ...(last !== subject && last.length >= 4 ? [last] : [])];
+    if (terms.some((t) => new RegExp(`(?<![A-Za-z0-9_])${escRe(t)}(?![A-Za-z0-9_])`, 'i').test(text)))
+      out.push(`- ${subject}: ${f.body.split('\n')[0]} (facts/${f.file})`);
+    if (out.length >= max) break;
+  }
+  return out;
+}

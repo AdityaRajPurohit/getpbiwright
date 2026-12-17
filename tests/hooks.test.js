@@ -1,0 +1,132 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { initWorkspace } from '../cli/lib/workspace.js';
+import { addFact, listFacts, recallLines } from '../cli/lib/kb.js';
+import { getLevel, setLevel, startSession, getSession } from '../cli/lib/state.js';
+import { main } from '../cli/pbi.js';
+
+const hook = (n) => fileURLToPath(new URL(`../hooks/${n}.js`, import.meta.url));
+const run = (n, input) => spawnSync(process.execPath, [hook(n)], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });
+const ws = () => { const d = mkdtempSync(join(tmpdir(), 'pbi-h-')); initWorkspace(d, { name: 'T' }); return d; };
+const NAMES = ['session-start', 'prompt-submit', 'stop', 'statusline'];
+
+test('junk stdin and no workspace: exit 0, silent', () => {
+  const bare = mkdtempSync(join(tmpdir(), 'pbi-bare-'));
+  for (const n of NAMES) for (const input of ['not json', '', { cwd: bare, prompt: '/pbi lite', session_id: 's' }]) {
+    const r = run(n, input);
+    assert.equal(r.status, 0, n); assert.equal(r.stdout, '', n); assert.equal(r.stderr, '', n);
+  }
+});
+
+test('prompt-submit mode switches', () => {
+  const d = ws();
+  assert.match(JSON.parse(run('prompt-submit', { cwd: d, prompt: '/pbi strict' }).stdout).hookSpecificOutput.additionalContext, /level: strict/);
+  assert.equal(getLevel(d), 'strict');
+  run('prompt-submit', { cwd: d, prompt: ' Stop PBI ' });
+  assert.equal(getLevel(d), 'off');
+  run('prompt-submit', { cwd: d, prompt: '/pbi' });
+  assert.equal(getLevel(d), 'full');
+  run('prompt-submit', { cwd: d, prompt: 'normal mode' });
+  assert.equal(getLevel(d), 'off');
+  assert.equal(run('prompt-submit', { cwd: d, prompt: 'why is StageName blank' }).stdout, '');
+});
+
+test('prompt-submit KB recall', () => {
+  const d = ws();
+  addFact(d, { type: 'column-meaning', subject: 'vw_Opportunity.StageName', body: 'Sales stage label', source: 't' });
+  const out = JSON.parse(run('prompt-submit', { cwd: d, prompt: 'why is StageName blank' }).stdout);
+  assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+  assert.match(out.hookSpecificOutput.additionalContext, /^KB matches:\n- vw_Opportunity\.StageName: Sales stage label/);
+  assert.equal(run('prompt-submit', { cwd: d, prompt: 'stage report' }).stdout, '');
+  assert.equal(run('prompt-submit', { cwd: d, prompt: 'why is MyStageName blank' }).stdout, '');
+});
+
+test('recallLines: whole word, metachar-safe, max 10', () => {
+  const d = ws();
+  addFact(d, { type: 'gotcha', subject: 'C++ (x)', body: 'b', source: 't' });
+  assert.deepEqual(recallLines(d, 'use C++ (x) here').length, 1);
+  assert.deepEqual(recallLines(d, 'nothing'), []);
+  for (let i = 0; i < 12; i++) addFact(d, { type: 'rule', subject: `Foo${i}`, body: 'b', source: 't' });
+  assert.equal(recallLines(d, Array.from({ length: 12 }, (_, i) => `Foo${i}`).join(' ')).length, 10);
+});
+
+const transcript = (d, name, items) => {
+  const p = join(d, name);
+  writeFileSync(p, ['garbage', ...items.map((c) => JSON.stringify({ type: 'assistant', message: { content: [c] } }))].join('\n'));
+  return p;
+};
+const bash = (command) => ({ type: 'tool_use', name: 'Bash', input: { command } });
+
+test('stop nudges once, not when fact recorded', () => {
+  const d = ws();
+  const t = transcript(d, 't1.jsonl', [bash('pbi db query "select 1"')]);
+  const input = { cwd: d, session_id: 's1', transcript_path: t };
+  assert.equal(JSON.parse(run('stop', input).stdout).decision, 'block');
+  assert.equal(run('stop', input).stdout, '');
+  const t2 = transcript(d, 't2.jsonl', [bash('pbi db query x'), bash('pbi kb add --type gotcha')]);
+  assert.equal(run('stop', { cwd: d, session_id: 's2', transcript_path: t2 }).stdout, '');
+  const t3 = transcript(d, 't3.jsonl', [{ type: 'tool_use', name: 'Edit', input: { file_path: 'C:\\x\\a.tmdl' } }]);
+  assert.equal(JSON.parse(run('stop', { cwd: d, session_id: 's3', transcript_path: t3 }).stdout).decision, 'block');
+  const t4 = transcript(d, 't4.jsonl', [bash('pbi db q'), { type: 'tool_use', name: 'Write', input: { file_path: 'C:\\w\\kb\\facts\\x.md' } }]);
+  assert.equal(run('stop', { cwd: d, session_id: 's4', transcript_path: t4 }).stdout, '');
+  assert.equal(run('stop', { cwd: d, session_id: 's5', transcript_path: t, stop_hook_active: true }).stdout, '');
+  assert.equal(run('stop', { cwd: d, session_id: 's6', transcript_path: join(d, 'missing') }).stdout, '');
+});
+
+test('stop does nothing when off', () => {
+  const d = ws(); setLevel(d, 'off');
+  const t = transcript(d, 't.jsonl', [bash('pbi db query x')]);
+  assert.equal(run('stop', { cwd: d, session_id: 's', transcript_path: t }).stdout, '');
+});
+
+test('session-start context and state', () => {
+  const d = ws();
+  const out = JSON.parse(run('session-start', { cwd: d, session_id: 'a' }).stdout).hookSpecificOutput;
+  assert.equal(out.hookEventName, 'SessionStart');
+  assert.match(out.additionalContext, /Level: full\. KB: 0 facts\./);
+  assert.ok(out.additionalContext.length <= 9500);
+  assert.ok(getSession(d, 'a').startedMs > 0);
+});
+
+test('statusline counts facts since session start', () => {
+  const d = ws();
+  addFact(d, { type: 'rule', subject: 'old', body: 'b', source: 't' });
+  addFact(d, { type: 'rule', subject: 'new', body: 'b', source: 't' });
+  const old = new Date(Date.now() - 3600_000);
+  const f = listFacts(d).find((x) => x.meta.subject === 'old').file;
+  utimesSync(join(d, 'kb', 'facts', f), old, old);
+  startSession(d, 'a', Date.now() - 60_000);
+  const r = run('statusline', { session_id: 'a', cwd: tmpdir(), workspace: { current_dir: d } });
+  assert.equal(r.stdout.trim(), 'pbi full · KB 2 · +1 this session');
+  assert.equal(run('statusline', { session_id: 'zz', cwd: d }).stdout.trim(), 'pbi full · KB 2 · +0 this session');
+});
+
+test('state: corrupt file tolerated, sessions capped at 20', () => {
+  const d = ws();
+  setLevel(d, 'lite');
+  writeFileSync(join(d, '.getpbiwright', 'state.json'), '{not json');
+  assert.equal(getLevel(d), 'full');
+  assert.equal(getSession(d, 'x'), undefined);
+  for (let i = 0; i < 25; i++) startSession(d, `s${i}`, 1000 + i);
+  assert.equal(getSession(d, 's0'), undefined);
+  assert.equal(getSession(d, 's4'), undefined);
+  assert.equal(getSession(d, 's5').startedMs, 1005);
+  assert.equal(getSession(d, 's24').nudged, false);
+});
+
+test('pbi mode', async () => {
+  const d = ws();
+  const go = async (a) => { let out = '', err = ''; const code = await main(['mode', ...a], { cwd: d, out: (s) => (out += s), err: (s) => (err += s) }); return { code, out, err }; };
+  assert.deepEqual(await go([]), { code: 0, out: 'full\n', err: '' });
+  assert.deepEqual(await go(['strict']), { code: 0, out: 'level: strict\n', err: '' });
+  assert.equal(getLevel(d), 'strict');
+  const bad = await go(['bogus']);
+  assert.equal(bad.code, 2); assert.match(bad.err, /usage/i);
+  const outside = await main(['mode'], { cwd: mkdtempSync(join(tmpdir(), 'pbi-bare-')), out() {}, err() {} });
+  assert.equal(outside, 1);
+});

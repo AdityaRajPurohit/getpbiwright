@@ -30,3 +30,13 @@ test('marketplace lists getpbiwright and powerbi-authoring', () => {
   assert.equal(by.getpbiwright.source, './');
   assert.deepEqual(by['powerbi-authoring'].source, { source: 'git-subdir', url: 'microsoft/skills-for-fabric', path: 'plugins/powerbi-authoring' });
 });
+
+test('hooks/hooks.json wires the 3 events to existing scripts', () => {
+  const h = rd('../hooks/hooks.json');
+  assert.deepEqual(Object.keys(h.hooks).sort(), ['SessionStart', 'Stop', 'UserPromptSubmit']);
+  for (const groups of Object.values(h.hooks)) for (const g of groups) for (const { command } of g.hooks) {
+    const m = command.match(/\$\{CLAUDE_PLUGIN_ROOT\}\/(hooks\/[\w-]+\.js)/);
+    assert.ok(m, command);
+    assert.ok(existsSync(new URL(`../${m[1]}`, import.meta.url)), m[1]);
+  }
+});
