@@ -1,5 +1,5 @@
 ---
-description: Rewrite a rough Power BI request into a precise prompt (Goal, Targets, Data fields, Steps, Done, Ask me first) grounded in the KB and open model, then wait for approval. Use when the user types /pbi-prompt or gives a vague ask.
+description: "Rewrite a rough Power BI request into a precise prompt (Goal, Targets, Data fields, Steps, Done, Ask me first) grounded in the KB and open model, then wait for approval. Use when the user types /pbi-prompt or gives a vague ask."
 ---
 
 Rewrite the user's rough ask. Before writing, run `pbi kb find` for each noun that might be a table, column or measure, and read the folder names of the open project's model. Never ask which platform; it is Power BI.

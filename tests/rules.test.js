@@ -38,7 +38,7 @@ test('every skill has name = folder and a description', () => {
   const dirs = readdirSync(join(root, 'skills'));
   assert.equal(dirs.length, 7);
   for (const d of dirs) {
-    const t = readText(join(root, 'skills', d, 'SKILL.md'));
+    const t = readText(join(root, 'skills', d, 'SKILL.md')).replace(/\r\n/g, '\n');
     const m = t.match(/^---\nname: (.+)\ndescription: (.+)\n---\n/);
     assert.ok(m, d);
     assert.equal(m[1], d);
@@ -60,4 +60,9 @@ test('rules file is lean and names the kb commands', () => {
 test('TOML escaping', () => {
   assert.equal(tomlMultiline('a\\b """ c'), '"""a\\\\b \\"\\"\\" c"""');
   assert.equal(tomlString('say "hi" \\'), '"say \\"hi\\" \\\\"');
+});
+
+test('rules and pbi-wrap handle kb add duplicates via kb touch', () => {
+  assert.ok(readText(join(root, 'rules', 'getpbiwright.md')).includes('pbi kb touch <file>'));
+  assert.ok(readText(join(root, 'skills', 'pbi-wrap', 'SKILL.md')).includes('pbi kb touch <file>'));
 });

@@ -1,5 +1,5 @@
 ---
-description: Set or show the getPbiWright lean Power BI mode level (lite, full, strict, off) and restate the rules. Use when the user types /pbi or asks to switch the mode.
+description: "Set or show the getPbiWright lean Power BI mode level (lite, full, strict, off) and restate the rules. Use when the user types /pbi or asks to switch the mode."
 ---
 
 Set the level the user asked for by running `pbi mode <level>` (levels: `lite`, `full`, `strict`, `off`). With no level, run `pbi mode` and report the current one. Then restate the rules in this order, taking the first that works:

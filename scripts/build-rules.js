@@ -4,9 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { readText, readJson, writeText } from '../cli/lib/fsutil.js';
 import { AGENTS, MCP_SERVERS, renderAdapter, tomlString, tomlMultiline } from '../cli/lib/agents.js';
 
+const yamlString = (s) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+
 function skills(root) {
   return readdirSync(join(root, 'skills')).sort().map((name) => {
-    const m = readText(join(root, 'skills', name, 'SKILL.md')).match(/^---\nname: (.+)\ndescription: (.+)\n---\n([\s\S]*)$/);
+    const m = readText(join(root, 'skills', name, 'SKILL.md')).replace(/\r\n/g, '\n').match(/^---\nname: (.+)\ndescription: (.+)\n---\n([\s\S]*)$/);
     if (!m) throw new Error(`bad SKILL.md frontmatter: ${name}`);
     return { name, description: m[2].trim(), body: m[3].trim() };
   });
@@ -21,7 +23,7 @@ function outputs(root) {
   }
   for (const s of skills(root)) {
     out.push([`commands/${s.name}.toml`, `description = ${tomlString(s.description)}\nprompt = ${tomlMultiline('\n' + s.body)}\n`]);
-    out.push([`.opencode/command/${s.name}.md`, `---\ndescription: ${s.description}\n---\n\n${s.body}\n`]);
+    out.push([`.opencode/command/${s.name}.md`, `---\ndescription: ${yamlString(s.description)}\n---\n\n${s.body}\n`]);
   }
   const version = readJson(join(root, 'package.json')).version;
   out.push(['gemini-extension.json', JSON.stringify({ name: 'getpbiwright', version, contextFileName: 'GEMINI.md', mcpServers: MCP_SERVERS }, null, 2) + '\n']);

@@ -1,5 +1,5 @@
 ---
-description: Write the current session state to projects/<P>/NOTES.md. Use when the user says save state or types /pbi-save.
+description: "Write the current session state to projects/<P>/NOTES.md. Use when the user says save state or types /pbi-save."
 ---
 
 The project `<P>` is the folder under `projects/` this session worked in. If there are several, ask which.

@@ -27,7 +27,7 @@ Client facts live only in the workspace `kb/` folder, never in this repo or any 
 - When you learn something (what a column really means, which view to use and why, a measure definition, a gotcha, a rule, a decision) record it:
   `pbi kb add --type <type> --subject <subject> --source <source> [--project <P>] -- <one-line body>`
 - Types: column-meaning, use-this-source, measure, gotcha, rule, decision.
-- `pbi kb add` refuses an exact subject+type duplicate. Do not work around it.
+- If `pbi kb add` prints `exists <file>`, the fact is already known: run `pbi kb touch <file>` to mark it verified. Do not reword the subject to force a new fact.
 
 ## Phrases
 
