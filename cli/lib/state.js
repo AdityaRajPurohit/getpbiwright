@@ -9,15 +9,27 @@ const MAX_SESSIONS = 20;
 const file = (root) => join(root, '.getpbiwright', 'state.json');
 const UNREADABLE = null; // state exists but is empty/partial/corrupt: callers must not save over it
 
-// Missing file = empty state (safe to save). Anything else unreadable = UNREADABLE.
-function load(root) {
+// null = missing (ENOENT, caller uses {}), undefined = unreadable.
+function read(root) {
   let t;
   try { t = readFileSync(file(root), 'utf8').replace(/^\uFEFF/, ''); }
-  catch (e) { return e.code === 'ENOENT' ? {} : UNREADABLE; }
+  catch (e) { return e.code === 'ENOENT' ? null : undefined; }
   try {
     const s = JSON.parse(t);
-    return s && typeof s === 'object' && !Array.isArray(s) ? s : UNREADABLE;
-  } catch { return UNREADABLE; }
+    return s && typeof s === 'object' && !Array.isArray(s) ? s : undefined;
+  } catch { return undefined; }
+}
+
+// Missing = empty state. Unreadable: retry once (a write may be in progress); if it is still bad,
+// move it to state.json.corrupt and start empty so sessions and the nudge work again.
+// UNREADABLE only if that rename fails.
+function load(root) {
+  let s = read(root);
+  if (s === undefined) { sleep(50); s = read(root); }
+  if (s === undefined) {
+    try { renameSync(file(root), `${file(root)}.corrupt`); return {}; } catch { return UNREADABLE; }
+  }
+  return s ?? {};
 }
 const sessionsOf = (s) => (s?.sessions && typeof s.sessions === 'object' ? s.sessions : {});
 

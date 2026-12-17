@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync, utimesSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, utimesSync, readdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,7 +81,7 @@ test('stop nudges once, not when fact recorded', () => {
   assert.equal(run('stop', { cwd: d, session_id: 's6', transcript_path: join(d, 'missing') }).stdout, '');
 });
 
-test('stop counts the PowerShell tool; no block when the nudge cannot be saved', () => {
+test('stop counts the PowerShell tool', () => {
   const d = ws();
   const ps = (command) => ({ type: 'tool_use', name: 'PowerShell', input: { command } });
   const t = transcript(d, 'p.jsonl', [ps('pbi db query x')]);
@@ -89,7 +89,8 @@ test('stop counts the PowerShell tool; no block when the nudge cannot be saved',
   const t2 = transcript(d, 'p2.jsonl', [ps('pbi db query x'), ps('pbi kb add --type gotcha')]);
   assert.equal(run('stop', { cwd: d, session_id: 'p2', transcript_path: t2 }).stdout, '');
   writeFileSync(join(d, '.getpbiwright', 'state.json'), '{corrupt');
-  assert.equal(run('stop', { cwd: d, session_id: 'p3', transcript_path: t }).stdout, '');
+  assert.equal(JSON.parse(run('stop', { cwd: d, session_id: 'p3', transcript_path: t }).stdout).decision, 'block');
+  assert.ok(existsSync(join(d, '.getpbiwright', 'state.json.corrupt')));
 });
 
 test('stop does nothing when off', () => {
@@ -120,19 +121,20 @@ test('statusline counts facts since session start', () => {
   assert.equal(run('statusline', { session_id: 'zz', cwd: d }).stdout.trim(), 'pbi full · KB 2 · +0 this session');
 });
 
-test('state: corrupt file tolerated, never overwritten by sessions, sessions capped at 20', () => {
+test('state: corrupt file reset to .corrupt, sessions work again, sessions capped at 20', () => {
   const d = ws();
   const p = join(d, '.getpbiwright', 'state.json');
   setLevel(d, 'lite');
   for (const bad of ['{not json', '', '[]']) {
     writeFileSync(p, bad);
-    assert.equal(getLevel(d), 'full');
-    assert.equal(getSession(d, 'x'), undefined);
-    assert.equal(startSession(d, 'x', 1), false);
-    assert.equal(markNudged(d, 'x'), false);
-    assert.equal(readFileSync(p, 'utf8'), bad);
+    assert.equal(getLevel(d), 'full'); // falls back to the workspace default
+    assert.equal(readFileSync(`${p}.corrupt`, 'utf8'), bad);
+    assert.equal(existsSync(p), false);
+    assert.equal(startSession(d, 'x', 1), true);
+    assert.ok(getSession(d, 'x'));
+    rmSync(p);
   }
-  setLevel(d, 'lite'); // heals
+  setLevel(d, 'lite');
   assert.equal(getLevel(d), 'lite');
   assert.equal(startSession(d, 'x', 1), true);
   assert.equal(getLevel(d), 'lite');
@@ -143,6 +145,16 @@ test('state: corrupt file tolerated, never overwritten by sessions, sessions cap
   assert.equal(getSession(d, 's4'), undefined);
   assert.equal(getSession(d, 's5').startedMs, 1005);
   assert.equal(getSession(d, 's24').nudged, false);
+});
+
+test('session-start resets a corrupt state.json, records the session, prints normal output', () => {
+  const d = ws(); setLevel(d, 'lite');
+  writeFileSync(join(d, '.getpbiwright', 'state.json'), '{corrupt');
+  const r = run('session-start', { cwd: d, session_id: 'k' });
+  assert.equal(r.status, 0); assert.equal(r.stderr, '');
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /Level: full\./);
+  assert.equal(readFileSync(join(d, '.getpbiwright', 'state.json.corrupt'), 'utf8'), '{corrupt');
+  assert.ok(getSession(d, 'k').startedMs > 0);
 });
 
 test('pbi mode', async () => {

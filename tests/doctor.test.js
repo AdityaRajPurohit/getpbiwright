@@ -42,3 +42,18 @@ test('garbage npm output warns; no-arg call does not throw', () => {
   assert.match(r.find((c) => c.check === 'fabric MCP').detail, /unexpected output/);
   assert.ok(Array.isArray(doctor()));
 });
+
+test('state check: ok when readable/missing, warns when .corrupt exists or state unreadable', () => {
+  const w = mkdtempSync(join(tmpdir(), 'pbi-w-'));
+  const st = () => doctor({ exec: () => null, root: w, home: home() }).find((c) => c.check === 'state');
+  assert.equal(st().status, 'ok');
+  mkdirSync(join(w, '.getpbiwright'));
+  writeFileSync(join(w, '.getpbiwright', 'state.json'), '{}');
+  assert.equal(st().status, 'ok');
+  writeFileSync(join(w, '.getpbiwright', 'state.json'), '{bad');
+  assert.match(st().detail, /pbi mode <level>/);
+  writeFileSync(join(w, '.getpbiwright', 'state.json'), '{}');
+  writeFileSync(join(w, '.getpbiwright', 'state.json.corrupt'), 'x');
+  assert.equal(st().status, 'warn');
+  assert.equal(doctor({ exec: () => null, root: null, home: home() }).some((c) => c.check === 'state'), false);
+});

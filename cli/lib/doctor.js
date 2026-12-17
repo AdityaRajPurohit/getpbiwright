@@ -44,6 +44,15 @@ export function doctor(opts = {}) {
   mcp('powerbi-modeling MCP', '@microsoft/powerbi-modeling-mcp');
   mcp('fabric MCP', '@microsoft/fabric-mcp');
   add('workspace', () => root ? { status: 'ok', detail: root } : { status: 'warn', detail: 'not in a workspace (run pbi init)' });
+  if (root) add('state', () => {
+    const f = join(root, '.getpbiwright', 'state.json');
+    let bad = existsSync(`${f}.corrupt`);
+    if (existsSync(f)) {
+      try { const s = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); bad ||= !s || typeof s !== 'object' || Array.isArray(s); } catch { bad = true; }
+    }
+    return bad ? { status: 'warn', detail: 'state.json unreadable or reset (state.json.corrupt present); set your level again with: pbi mode <level>' }
+      : { status: 'ok', detail: 'readable' };
+  });
   add('claude powerbi-authoring', () => pluginInstalled(home)
     ? { status: 'ok', detail: 'installed' } : { status: 'warn', detail: `not found; run ${HINT}` });
   return out;
