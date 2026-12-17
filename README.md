@@ -23,12 +23,17 @@ Requires Node 22+.
 /pbi-init
 ```
 
+While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH. For Claude's PowerShell tool, and on hosted Claude surfaces (claude.ai, Cowork) that may not allow plugins with a `bin/` folder, also run `npm i -g getpbiwright`.
+
 **Any other agent** (Codex, Cursor, Copilot, Gemini CLI, Windsurf, Kiro, Cline, OpenCode, Qoder). Run in the folder where you want the workspace:
 
 ```
-npx getpbiwright init
-npx getpbiwright install --agent <id>
+npm i -g getpbiwright
+pbi init
+pbi install --agent <id>
 ```
+
+The agent runs `pbi …` commands, so the global install puts `pbi` on PATH. To try it without installing: `npx getpbiwright init` (the agent then needs `npx getpbiwright` in place of `pbi`).
 
 `<id>`: `codex`, `cursor`, `copilot`, `gemini`, `windsurf`, `kiro`, `cline`, `opencode`, `qoder`, or `all`. Details per agent: [INSTALL.md](INSTALL.md).
 
@@ -53,7 +58,7 @@ A workspace is one client or organisation. It is your own folder, ideally your o
 - The agent searches `kb/` before creating a table, column, query or measure (`pbi kb find <term>`).
 - New findings are saved with `pbi kb add`; an exact subject+type duplicate is refused.
 - `pbi kb stale` lists facts whose table or column is missing from `kb/schema/`; `pbi kb touch <file>` updates a fact's verified date.
-- `pbi kb promote` prints a scrubbed draft you can submit as a pattern. Nothing is sent anywhere.
+- `pbi kb promote` prints a scrubbed draft you can submit as a pattern. It only prints; nothing is uploaded.
 
 ## Commands
 
@@ -69,6 +74,6 @@ A workspace is one client or organisation. It is your own folder, ideally your o
 
 Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/pbi-init`, `/pbi-new`, `/pbi-doctor`. `/pbi-audit` is coming. Gemini CLI and OpenCode get the same commands where their format supports them.
 
-Client data stays in your workspace. getPbiWright sends nothing anywhere.
+Client data never leaves your workspace. `pbi doctor` asks npm for the latest versions, and `npx` downloads the Microsoft MCP servers; neither sends client data.
 
 Inspired by Ponytail (Dietrich Gebert). MIT licensed. More at [getdatawright.com](https://getdatawright.com).

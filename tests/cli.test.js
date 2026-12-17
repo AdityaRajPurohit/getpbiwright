@@ -44,3 +44,12 @@ test('readJson strips BOM, missing is null', () => {
   assert.deepEqual(readJson(p), { a: 1 });
   assert.equal(readJson(p + '.missing'), null);
 });
+
+test('plugin bin/pbi shim exists, is packaged and executable in git', () => {
+  const sh = readFileSync(new URL('../bin/pbi', import.meta.url), 'utf8');
+  assert.ok(sh.startsWith('#!/bin/sh\n'));
+  assert.match(sh, /exec node "\$\(dirname "\$0"\)\/\.\.\/cli\/pbi\.js" "\$@"/);
+  assert.ok(pkg.files.includes('bin/'));
+  const g = spawnSync('git', ['ls-files', '-s', 'bin/pbi'], { encoding: 'utf8' });
+  if (g.status === 0 && g.stdout) assert.match(g.stdout, /^100755 /);
+});

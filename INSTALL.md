@@ -1,6 +1,6 @@
 # Install
 
-Requires Node 22+. Client data stays in your workspace; nothing is sent anywhere.
+Requires Node 22+. Client data never leaves your workspace. `pbi doctor` asks npm for the latest versions, and the MCP servers are downloaded through `npx`; neither sends client data.
 
 Agents marked **verified** have an adapter checked against that agent's documented format. **Generated, community-tested** adapters follow the documented format but are not yet confirmed by users; please report problems.
 
@@ -12,6 +12,8 @@ Agents marked **verified** have an adapter checked against that agent's document
 /pbi-init
 ```
 
+While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH (the plugin ships `bin/pbi`). Claude's PowerShell tool does not get it: run `npm i -g getpbiwright` once. Hosted Claude surfaces (claude.ai, Cowork) may not allow plugins with `bin/`; use the global install there too.
+
 The marketplace also lists Microsoft's `powerbi-authoring` plugin. Install it with `/plugin install powerbi-authoring@getpbiwright`.
 
 **Status line (optional).** Add to `~/.claude/settings.json`:
@@ -20,12 +22,15 @@ The marketplace also lists Microsoft's `powerbi-authoring` plugin. Install it wi
 {"statusLine": {"type": "command", "command": "node <plugin path>/hooks/statusline.js"}}
 ```
 
-The plugin path is usually `~/.claude/plugins/cache/getpbiwright/getpbiwright/<version>/`. Verify it on your machine before pasting.
+The plugin path is usually `~/.claude/plugins/cache/getpbiwright/getpbiwright/<version>/`. Verify it on your machine before pasting. The path contains the version, so it changes when the plugin updates: after each update, point the `statusLine` command at the new version folder.
 
 ## Every other agent
 
-1. In the folder you want as workspace: `npx getpbiwright init`
-2. In the same folder: `npx getpbiwright install --agent <id>` (or `--agent all`; Claude is skipped)
+1. Install the CLI once: `npm i -g getpbiwright` (the agent runs `pbi …` commands, so `pbi` must be on PATH).
+2. In the folder you want as workspace: `pbi init`
+3. In the same folder: `pbi install --agent <id>` (or `--agent all`; Claude is skipped)
+
+No-install alternative: replace `pbi` with `npx getpbiwright` (the agent must do the same).
 
 `install` writes into the workspace folder. Files marked "block" are shared: only the text between `<!-- getpbiwright:start -->` and `<!-- getpbiwright:end -->` is managed, everything else is kept. Where an MCP config is written, your existing entries are kept. Where the agent has no known MCP config path, `pbi install` prints a snippet to paste into that agent's settings.
 
