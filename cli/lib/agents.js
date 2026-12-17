@@ -31,3 +31,5 @@ export function renderAdapter(agentId, rulesText) {
 const esc = (s) => s.replace(/\\/g, '\\\\');
 export const tomlString = (s) => `"${esc(s).replace(/"/g, '\\"')}"`;
 export const tomlMultiline = (s) => `"""${esc(s).replace(/"""/g, '\\"\\"\\"')}"""`;
+
+export const REPO_SLUG = 'getdatawright/getpbiwright';

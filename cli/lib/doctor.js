@@ -1,0 +1,46 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const PKG = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+const HINT = '/plugin install powerbi-authoring@getpbiwright';
+
+function pluginInstalled(home) {
+  const dir = join(home, '.claude', 'plugins');
+  const f = join(dir, 'installed_plugins.json');
+  if (existsSync(f)) {
+    const j = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
+    if (Object.keys(j.plugins ?? j).some((k) => k.startsWith('powerbi-authoring@'))) return true;
+  }
+  const cache = join(dir, 'cache');
+  return existsSync(cache) && readdirSync(cache).some((m) => existsSync(join(cache, m, 'powerbi-authoring')));
+}
+
+export function doctor(opts) {
+  const { exec, root, home } = opts;
+  const out = [];
+  const add = (check, fn) => {
+    try { out.push({ check, ...fn() }); } catch (e) { out.push({ check, status: 'warn', detail: e.message }); }
+  };
+  const mcp = (check, pkg) => add(check, () => {
+    const v = exec(`npm view ${pkg} version`);
+    return v ? { status: 'ok', detail: `latest ${v} (auto-updates via @latest)` }
+      : { status: 'warn', detail: 'offline: will update on next online launch' };
+  });
+  add('node', () => {
+    const v = opts.nodeVersion ?? process.version;
+    return Number(v.replace(/^v/, '').split('.')[0]) >= 22
+      ? { status: 'ok', detail: v } : { status: 'fail', detail: `${v}; need Node 22 or newer` };
+  });
+  add('getpbiwright', () => {
+    const latest = exec('npm view getpbiwright version');
+    if (!latest) return { status: 'warn', detail: `${PKG.version} installed; latest unknown (offline or not published)` };
+    return latest === PKG.version ? { status: 'ok', detail: PKG.version }
+      : { status: 'warn', detail: `${PKG.version} installed; ${latest} available (npm i -g getpbiwright)` };
+  });
+  mcp('powerbi-modeling MCP', '@microsoft/powerbi-modeling-mcp');
+  mcp('fabric MCP', '@microsoft/fabric-mcp');
+  add('workspace', () => root ? { status: 'ok', detail: root } : { status: 'warn', detail: 'not in a workspace (run pbi init)' });
+  add('claude powerbi-authoring', () => pluginInstalled(home)
+    ? { status: 'ok', detail: 'installed' } : { status: 'warn', detail: `not found; run ${HINT}` });
+  return out;
+}

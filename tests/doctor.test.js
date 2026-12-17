@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { doctor } from '../cli/lib/doctor.js';
+
+const home = () => mkdtempSync(join(tmpdir(), 'pbi-home-'));
+
+test('offline: no fail, mcp checks warn', () => {
+  const r = doctor({ exec: () => null, root: null, home: home() });
+  assert.ok(!r.some((c) => c.status === 'fail'));
+  assert.equal(r.find((c) => c.check === 'powerbi-modeling MCP').status, 'warn');
+  assert.equal(r.find((c) => c.check === 'fabric MCP').status, 'warn');
+});
+
+test('old node fails', () => {
+  const r = doctor({ exec: () => null, root: null, home: home(), nodeVersion: 'v20.1.0' });
+  assert.equal(r.find((c) => c.check === 'node').status, 'fail');
+});
+
+test('online ok and plugin detection', () => {
+  const h = home();
+  mkdirSync(join(h, '.claude/plugins'), { recursive: true });
+  writeFileSync(join(h, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'powerbi-authoring@x': [] } }));
+  const r = doctor({ exec: () => '9.9.9', root: '/w', home: h });
+  const by = (n) => r.find((c) => c.check === n);
+  assert.equal(by('fabric MCP').status, 'ok');
+  assert.match(by('fabric MCP').detail, /9\.9\.9/);
+  assert.equal(by('getpbiwright').status, 'warn');
+  assert.equal(by('workspace').status, 'ok');
+  assert.equal(by('claude powerbi-authoring').status, 'ok');
+});
+
+test('exec that throws never throws', () => {
+  const r = doctor({ exec: () => { throw new Error('boom'); }, root: null, home: home() });
+  assert.equal(r.find((c) => c.check === 'fabric MCP').status, 'warn');
+});
