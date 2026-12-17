@@ -41,7 +41,12 @@ export async function main(argv, ctx = defaultCtx()) {
     ctx.err(`unknown command: ${name}\n`);
     return 2;
   }
-  return (await import(file.href)).default(args, ctx);
+  try {
+    return await (await import(file.href)).default(args, ctx);
+  } catch (e) {
+    ctx.err(`error: ${e?.message ?? e}\n`);
+    return 1;
+  }
 }
 
 const entry = process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href;

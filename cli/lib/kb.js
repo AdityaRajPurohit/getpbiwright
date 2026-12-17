@@ -55,6 +55,7 @@ export function addFact(root, { type, subject, body, source, project, date = tod
 export function touchFact(file, date = today()) {
   if (!existsSync(file)) throw new Error(`no such fact file: ${file}`);
   const t = readText(file).replace(/\r\n/g, '\n');
+  if (!/^---\n[\s\S]*?\n---(\n|$)/.test(t)) throw new Error(`no frontmatter in fact file: ${file}`);
   const out = /^verified:.*$/m.test(t)
     ? t.replace(/^verified:.*$/m, `verified: ${date}`)
     : t.replace(/\n---\n/, `\nverified: ${date}\n---\n`);
@@ -76,15 +77,19 @@ export function buildIndex(root) {
   return text;
 }
 
+// Searches every fact file (subject + full body, so facts not yet in INDEX.md are found) and kb/schema/*.md.
 export function findFacts(root, term) {
   const t = term.toLowerCase();
-  const hit = (prefix, l) => l.toLowerCase().includes(t) && `${prefix}: ${l}`;
-  const index = readText(join(root, 'kb', 'INDEX.md')).split(/\r?\n/).filter((l) => l.startsWith('- '));
-  const out = index.map((l) => hit('INDEX.md', l));
-  for (const f of mdFiles(join(root, 'kb', 'schema'))) {
-    for (const l of readText(join(root, 'kb', 'schema', f)).split(/\r?\n/)) out.push(hit(`schema/${f}`, l));
+  const out = [];
+  for (const f of listFacts(root)) {
+    const subject = f.meta.subject ?? '';
+    if (`${subject}\n${f.body}`.toLowerCase().includes(t))
+      out.push(`facts/${f.file}: - ${subject || f.file}: ${f.body.split('\n')[0]}`);
   }
-  return out.filter(Boolean);
+  for (const f of mdFiles(join(root, 'kb', 'schema'))) {
+    for (const l of readText(join(root, 'kb', 'schema', f)).split(/\r?\n/)) if (l.toLowerCase().includes(t)) out.push(`schema/${f}: ${l}`);
+  }
+  return out;
 }
 
 export function staleFacts(root) {
@@ -104,6 +109,7 @@ export function staleFacts(root) {
 }
 
 export function promoteDraft(root, file) {
+  if (!existsSync(join(factsDir(root), file))) throw new Error(`no such fact file: ${file} (looked in kb/facts/)`);
   const { meta, body } = parseFact(readText(join(factsDir(root), file)));
   const map = new Map();
   const put = (term, ph) => { if (term && !map.has(term.toLowerCase())) map.set(term.toLowerCase(), ph); };

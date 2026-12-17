@@ -67,7 +67,7 @@ test('buildIndex, findFacts', () => {
     assert.ok(idx.includes(`- vw_Opportunity.StageName: Use the view; the raw table keeps stale stages. (facts/${FILE})`));
     const hits = findFacts(d, 'stagename');
     assert.equal(hits.length, 2);
-    assert.ok(hits.some((l) => l.startsWith('INDEX.md: - vw_Opportunity.StageName')));
+    assert.ok(hits.some((l) => l === `facts/${FILE}: - vw_Opportunity.StageName: Use the view; the raw table keeps stale stages.`));
     assert.ok(hits.some((l) => l === 'schema/vw_Opportunity.md: - StageName (string)'));
     assert.deepEqual(findFacts(d, 'facts in'), []);
   } finally { rmSync(d, { recursive: true, force: true }); }
@@ -113,7 +113,7 @@ test('pbi kb CLI', async () => {
     const r2 = await cli(add, d);
     assert.equal(r2.out, `exists ${file}; run: pbi kb touch ${file}\n`);
     assert.equal((await cli(['kb', 'touch', file], d)).code, 0);
-    assert.match((await cli(['kb', 'find', 'capacity'], d)).out, /INDEX\.md: - RM Capacity & Coverage: Beware the join\./);
+    assert.match((await cli(['kb', 'find', 'capacity'], d)).out, /^facts\/[\w-]+\.md: - RM Capacity & Coverage: Beware the join\.\n$/);
     assert.match((await cli(['kb', 'index'], d)).out, /1 facts/);
     assert.equal((await cli(['kb', 'stale'], d)).code, 0);
     assert.match((await cli(['kb', 'promote', file], d)).out, /review before opening a PR/);
@@ -161,5 +161,39 @@ test('fix round: collisions, value validation, flag whitelist, CRLF, local date'
     rmSync(join(d, 'kb/INDEX.md'));
     assert.equal(addFact(d, { type: 'rule', subject: 'dated', source: 'u', body: 'x' }).status, 'exists');
     assert.match(readFileSync(join(d, 'kb/INDEX.md'), 'utf8'), /# KB index/);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test('findFacts: hand-written facts not in INDEX, later body lines, no duplicates', () => {
+  const d = ws();
+  try {
+    addFact(d, STAGE);
+    writeFileSync(join(d, 'kb/facts/hand.md'), '---\ntype: gotcha\nsubject: Fiscal year\n---\nStarts in July.\nUse dim_Date.FiscalQuarter for quarters.\n');
+    assert.deepEqual(findFacts(d, 'fiscalquarter'), ['facts/hand.md: - Fiscal year: Starts in July.']);
+    assert.equal(findFacts(d, 'stage').length, 1);
+    writeFileSync(join(d, 'kb/facts/bare.md'), 'no frontmatter, mentions widget');
+    assert.deepEqual(findFacts(d, 'widget'), ['facts/bare.md: - bare.md: no frontmatter, mentions widget']);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test('kb add without `--` (PowerShell drops it); errors print error: and exit 1', async () => {
+  const d = ws();
+  try {
+    const r = await cli(['kb', 'add', '--type', 'gotcha', '--subject', 'S', '--source', 'X', 'body', 'text'], d);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(listFacts(d).find((f) => f.meta.subject === 'S').body, 'body text');
+    const r2 = await cli(['kb', 'add', '--type', 'rule', '--subject', 'T', '--source', 'X', '--', 'with', 'sep'], d);
+    assert.equal(r2.code, 0);
+    assert.equal(listFacts(d).find((f) => f.meta.subject === 'T').body, 'with sep');
+    assert.equal((await cli(['kb', 'add', '--type', 'rule', '--subject', 'U', '--x', 'y', 'body'], d)).code, 2);
+    assert.equal((await cli(['kb', 'add', '--type', 'rule', '--subject', 'U', '--source', 'X'], d)).code, 2);
+    const p = await cli(['kb', 'promote', 'missing.md'], d);
+    assert.equal(p.code, 1); assert.equal(p.out, '');
+    assert.match(p.err, /^error: no such fact file: missing\.md/);
+    writeFileSync(join(d, 'kb/facts/plain.md'), 'just text\n');
+    const t = await cli(['kb', 'touch', 'plain.md'], d);
+    assert.equal(t.code, 1); assert.equal(t.out, '');
+    assert.match(t.err, /^error: no frontmatter/);
+    assert.equal(readFileSync(join(d, 'kb/facts/plain.md'), 'utf8'), 'just text\n');
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
