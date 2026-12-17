@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { LEVELS } from './state.js';
 
 const PKG = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const HINT = '/plugin install powerbi-authoring@getpbiwright';
@@ -46,10 +47,13 @@ export function doctor(opts = {}) {
   add('workspace', () => root ? { status: 'ok', detail: root } : { status: 'warn', detail: 'not in a workspace (run pbi init)' });
   if (root) add('state', () => {
     const f = join(root, '.getpbiwright', 'state.json');
-    let bad = existsSync(`${f}.corrupt`);
+    let s = null, bad = false;
     if (existsSync(f)) {
-      try { const s = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); bad ||= !s || typeof s !== 'object' || Array.isArray(s); } catch { bad = true; }
+      try { s = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { bad = true; }
+      if (s !== null && (!s || typeof s !== 'object' || Array.isArray(s))) bad = true;
     }
+    // A .corrupt file only matters until the level is set again.
+    bad ||= existsSync(`${f}.corrupt`) && !LEVELS.includes(s?.level);
     return bad ? { status: 'warn', detail: 'state.json unreadable or reset (state.json.corrupt present); set your level again with: pbi mode <level>' }
       : { status: 'ok', detail: 'readable' };
   });

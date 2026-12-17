@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setLevel } from '../cli/lib/state.js';
 import { doctor } from '../cli/lib/doctor.js';
 
 const home = () => mkdtempSync(join(tmpdir(), 'pbi-home-'));
@@ -54,6 +55,8 @@ test('state check: ok when readable/missing, warns when .corrupt exists or state
   assert.match(st().detail, /pbi mode <level>/);
   writeFileSync(join(w, '.getpbiwright', 'state.json'), '{}');
   writeFileSync(join(w, '.getpbiwright', 'state.json.corrupt'), 'x');
-  assert.equal(st().status, 'warn');
+  assert.equal(st().status, 'warn'); // .corrupt and no level
+  setLevel(w, 'lite');
+  assert.equal(st().status, 'ok'); // level set again: warning clears
   assert.equal(doctor({ exec: () => null, root: null, home: home() }).some((c) => c.check === 'state'), false);
 });

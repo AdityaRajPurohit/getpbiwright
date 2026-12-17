@@ -26,6 +26,7 @@ function read(root) {
 function load(root) {
   let s = read(root);
   if (s === undefined) { sleep(50); s = read(root); }
+  if (s === undefined) s = read(root); // last look: a writer may have just replaced it
   if (s === undefined) {
     try { renameSync(file(root), `${file(root)}.corrupt`); return {}; } catch { return UNREADABLE; }
   }
