@@ -1,0 +1,62 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setLevel } from '../cli/lib/state.js';
+import { doctor } from '../cli/lib/doctor.js';
+
+const home = () => mkdtempSync(join(tmpdir(), 'pbi-home-'));
+
+test('offline: no fail, mcp checks warn', () => {
+  const r = doctor({ exec: () => null, root: null, home: home() });
+  assert.ok(!r.some((c) => c.status === 'fail'));
+  assert.equal(r.find((c) => c.check === 'powerbi-modeling MCP').status, 'warn');
+  assert.equal(r.find((c) => c.check === 'fabric MCP').status, 'warn');
+});
+
+test('old node fails', () => {
+  const r = doctor({ exec: () => null, root: null, home: home(), nodeVersion: 'v20.1.0' });
+  assert.equal(r.find((c) => c.check === 'node').status, 'fail');
+});
+
+test('online ok and plugin detection', () => {
+  const h = home();
+  mkdirSync(join(h, '.claude/plugins'), { recursive: true });
+  writeFileSync(join(h, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'powerbi-authoring@x': [] } }));
+  const r = doctor({ exec: () => '9.9.9', root: '/w', home: h });
+  const by = (n) => r.find((c) => c.check === n);
+  assert.equal(by('fabric MCP').status, 'ok');
+  assert.match(by('fabric MCP').detail, /9\.9\.9/);
+  assert.equal(by('getpbiwright').status, 'warn');
+  assert.equal(by('workspace').status, 'ok');
+  assert.equal(by('claude powerbi-authoring').status, 'ok');
+});
+
+test('exec that throws never throws', () => {
+  const r = doctor({ exec: () => { throw new Error('boom'); }, root: null, home: home() });
+  assert.equal(r.find((c) => c.check === 'fabric MCP').status, 'warn');
+});
+
+test('garbage npm output warns; no-arg call does not throw', () => {
+  const r = doctor({ exec: () => 'npm WARN weird', root: null, home: home() });
+  assert.match(r.find((c) => c.check === 'fabric MCP').detail, /unexpected output/);
+  assert.ok(Array.isArray(doctor()));
+});
+
+test('state check: ok when readable/missing, warns when .corrupt exists or state unreadable', () => {
+  const w = mkdtempSync(join(tmpdir(), 'pbi-w-'));
+  const st = () => doctor({ exec: () => null, root: w, home: home() }).find((c) => c.check === 'state');
+  assert.equal(st().status, 'ok');
+  mkdirSync(join(w, '.getpbiwright'));
+  writeFileSync(join(w, '.getpbiwright', 'state.json'), '{}');
+  assert.equal(st().status, 'ok');
+  writeFileSync(join(w, '.getpbiwright', 'state.json'), '{bad');
+  assert.match(st().detail, /pbi mode <level>/);
+  writeFileSync(join(w, '.getpbiwright', 'state.json'), '{}');
+  writeFileSync(join(w, '.getpbiwright', 'state.json.corrupt'), 'x');
+  assert.equal(st().status, 'warn'); // .corrupt and no level
+  setLevel(w, 'lite');
+  assert.equal(st().status, 'ok'); // level set again: warning clears
+  assert.equal(doctor({ exec: () => null, root: null, home: home() }).some((c) => c.check === 'state'), false);
+});

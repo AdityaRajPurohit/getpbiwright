@@ -1,0 +1,98 @@
+import { join, dirname } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+import { AGENTS, MCP_SERVERS, REPO_SLUG, MARKETPLACE, renderAdapter, tomlString } from './agents.js';
+import { readText } from './fsutil.js';
+
+const START = '<!-- getpbiwright:start -->';
+const END = '<!-- getpbiwright:end -->';
+const RULES = new URL('../../rules/getpbiwright.md', import.meta.url);
+
+export const agentIds = () => Object.keys(AGENTS);
+
+// Markers count only when alone on a line; works on LF-normalised text, keeps everything else byte-for-byte.
+function mergeBlock(path, existing, block) {
+  const lines = existing.split('\n');
+  const at = (m) => lines.flatMap((l, i) => (l.trim() === m ? [i] : []));
+  const [s, e] = [at(START), at(END)];
+  if (s.length > 1 || e.length > 1 || s.length !== e.length || (s.length && e[0] < s[0])) {
+    throw new Error(`${path}: corrupt getpbiwright markers (missing, duplicated or out of order); fix or remove them and re-run`);
+  }
+  const fresh = block.replace(/\n$/, '');
+  if (s.length) return [...lines.slice(0, s[0]), fresh, ...lines.slice(e[0] + 1)].join('\n');
+  if (existing === '') return block;
+  const sep = /\n\s*\n$/.test(existing) ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
+  return existing + sep + block;
+}
+
+const servers = (withType) => Object.fromEntries(Object.entries(MCP_SERVERS).map(([n, d]) => [n, withType ? { type: 'stdio', ...d } : { ...d }]));
+
+// Returns {next: string|null (null = leave file alone), notes: string[]}. Never throws.
+function planMcp(path, text, key, withType) {
+  const ours = servers(withType);
+  const manual = () => ({ next: null, notes: [`${path} has comments, trailing commas or an unexpected shape; not modified. Add these servers by hand:\n${JSON.stringify({ [key]: ours }, null, 2)}`] });
+  let cfg = {};
+  if (text.trim() !== '') { try { cfg = JSON.parse(text); } catch { return manual(); } }
+  if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) return manual();
+  if (cfg[key] === undefined) cfg[key] = {};
+  const cur = cfg[key];
+  if (cur === null || typeof cur !== 'object' || Array.isArray(cur)) return manual();
+  const notes = [];
+  let changed = false;
+  for (const [n, def] of Object.entries(ours)) {
+    if (cur[n] === undefined) { cur[n] = def; changed = true; }
+    else if (!isDeepStrictEqual(cur[n], def)) notes.push(`kept your existing ${n} entry in ${path} (not updated)`);
+  }
+  const indent = text.match(/\n([ \t]+)\S/)?.[1] ?? 2;
+  return { next: changed ? JSON.stringify(cfg, null, indent) + '\n' : null, notes };
+}
+
+function snippet(id) {
+  if (id === 'codex') {
+    const toml = Object.entries(MCP_SERVERS).map(([n, d]) =>
+      `[mcp_servers.${n}]\ncommand = ${tomlString(d.command)}\nargs = [${d.args.map(tomlString).join(', ')}]`).join('\n\n');
+    return `${toml}\n(paste into ~/.codex/config.toml)`;
+  }
+  const json = JSON.stringify({ mcpServers: MCP_SERVERS }, null, 2);
+  const where = {
+    windsurf: "Windsurf's MCP config (~/.codeium/windsurf/mcp_config.json)",
+    cline: "Cline's MCP settings (MCP Servers > Configure)",
+    opencode: 'the "mcp" section of opencode.json (OpenCode uses its own schema: type "local", command as an array; adapt this)',
+    qoder: "Qoder's MCP settings",
+  }[id];
+  return `${json}\n(paste into ${where})`;
+}
+
+export function installAgent(root, agentId) {
+  const id = String(agentId).toLowerCase();
+  const a = Object.hasOwn(AGENTS, id) ? AGENTS[id] : null;
+  if (!a) throw new Error(`unknown agent "${agentId}"; valid: ${agentIds().join(', ')}, all`);
+  if (id === 'claude') {
+    return { written: [], printed: `/plugin marketplace add ${REPO_SLUG}\n/plugin install getpbiwright@${MARKETPLACE}` };
+  }
+  // Phase 1: validate and plan everything (may throw); phase 2: write.
+  const plan = [];
+  const notes = [];
+  const stage = (rel, raw, next) => {
+    const prev = raw.replace(/\r\n/g, '\n');
+    if (next !== null && next !== prev) plan.push({ rel, text: /\r\n/.test(raw) ? next.replace(/\n/g, '\r\n') : next });
+  };
+  if (a.rulesPath) {
+    const raw = readText(join(root, a.rulesPath));
+    const fresh = renderAdapter(id, readText(RULES));
+    stage(a.rulesPath, raw, a.rulesMode === 'block' ? mergeBlock(a.rulesPath, raw.replace(/\r\n/g, '\n'), fresh) : fresh);
+  }
+  if (a.mcp) {
+    const raw = readText(join(root, a.mcp.path));
+    const { next, notes: n } = planMcp(a.mcp.path, raw.replace(/\r\n/g, '\n'), a.mcp.key, a.mcp.key === 'servers');
+    stage(a.mcp.path, raw, next);
+    notes.push(...n);
+  } else {
+    notes.push(snippet(id));
+  }
+  for (const p of plan) {
+    mkdirSync(dirname(join(root, p.rel)), { recursive: true });
+    writeFileSync(join(root, p.rel), p.text, 'utf8');
+  }
+  return { written: plan.map((p) => p.rel), printed: notes.join('\n') };
+}

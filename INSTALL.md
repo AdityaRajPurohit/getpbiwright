@@ -1,0 +1,62 @@
+# Install
+
+Requires Node 22+. Client data never leaves your workspace. `pbi doctor` asks npm for the latest versions, and the MCP servers are downloaded through `npx`; neither sends client data.
+
+Agents marked **verified** have an adapter checked against that agent's documented format. **Generated, community-tested** adapters follow the documented format but are not yet confirmed by users; please report problems.
+
+## Claude Code (verified)
+
+```
+/plugin marketplace add AdityaRajPurohit/getpbiwright
+/plugin install getpbiwright@getpbiwright
+/pbi-init
+```
+
+While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH (the plugin ships `bin/pbi`). Claude's PowerShell tool does not get it: run `npm i -g getpbiwright` once. Hosted Claude surfaces (claude.ai, Cowork) may not allow plugins with `bin/`; use the global install there too.
+
+The marketplace also lists Microsoft's `powerbi-authoring` plugin. Install it with `/plugin install powerbi-authoring@getpbiwright`.
+
+**Status line (optional).** Add to `~/.claude/settings.json`:
+
+```json
+{"statusLine": {"type": "command", "command": "node <plugin path>/hooks/statusline.js"}}
+```
+
+The plugin path is usually `~/.claude/plugins/cache/getpbiwright/getpbiwright/<version>/`. Verify it on your machine before pasting. The path contains the version, so it changes when the plugin updates: after each update, point the `statusLine` command at the new version folder.
+
+## Every other agent
+
+1. Install the CLI once: `npm i -g getpbiwright` (the agent runs `pbi …` commands, so `pbi` must be on PATH).
+2. In the folder you want as workspace: `pbi init`
+3. In the same folder: `pbi install --agent <id>` (or `--agent all`; Claude is skipped)
+
+No-install alternative: replace `pbi` with `npx getpbiwright` (the agent must do the same).
+
+`install` writes into the workspace folder. Files marked "block" are shared: only the text between `<!-- getpbiwright:start -->` and `<!-- getpbiwright:end -->` is managed, everything else is kept. Where an MCP config is written, your existing entries are kept. Where the agent has no known MCP config path, `pbi install` prints a snippet to paste into that agent's settings.
+
+| Agent | `<id>` | Status | Rules file | MCP config |
+|---|---|---|---|---|
+| OpenAI Codex | `codex` | verified | `AGENTS.md` (block) | snippet for `~/.codex/config.toml` |
+| Cursor | `cursor` | verified | `.cursor/rules/getpbiwright.mdc` | `.cursor/mcp.json` |
+| GitHub Copilot (VS Code) | `copilot` | verified | `.github/copilot-instructions.md` (block) | `.vscode/mcp.json` |
+| Gemini CLI | `gemini` | verified | `GEMINI.md` (block) | `.gemini/settings.json` |
+| Windsurf | `windsurf` | generated, community-tested | `.windsurf/rules/getpbiwright.md` | snippet |
+| Kiro | `kiro` | generated, community-tested | `.kiro/steering/getpbiwright.md` | `.kiro/settings/mcp.json` |
+| Cline | `cline` | generated, community-tested | `.clinerules/getpbiwright.md` | snippet |
+| OpenCode | `opencode` | generated, community-tested | `AGENTS.md` (block) | snippet |
+| Qoder | `qoder` | generated, community-tested | `.qoder/rules/getpbiwright.md` | snippet |
+
+The two MCP servers written or printed: `powerbi-modeling` (`@microsoft/powerbi-modeling-mcp@latest`) and `fabric` (`@microsoft/fabric-mcp@latest`). `@latest` means they update on every launch.
+
+## Check
+
+```
+pbi doctor
+```
+
+Reports versions and whether Microsoft's `powerbi-authoring` plugin is installed. With `npx`, run `npx getpbiwright doctor`.
+
+## Uninstall
+
+- **Claude Code:** `/plugin uninstall getpbiwright@getpbiwright`. Remove the `statusLine` entry from `~/.claude/settings.json` if you added it. Your workspace and `kb/` stay.
+- **Other agents:** delete the rules files from the table above that `pbi install` wrote. For shared files (`AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md`) remove only the lines between the getpbiwright markers, markers included. Remove the `powerbi-modeling` and `fabric` entries from the MCP config (or the snippet you pasted). Your workspace and `kb/` stay.

@@ -1,0 +1,16 @@
+{
+  "name": "getpbiwright",
+  "owner": { "name": "getDataWright" },
+  "plugins": [
+    {
+      "name": "getpbiwright",
+      "source": "./",
+      "description": "Lean agent mode for Power BI: skills, hooks and MCP servers."
+    },
+    {
+      "name": "powerbi-authoring",
+      "source": { "source": "git-subdir", "url": "microsoft/skills-for-fabric", "path": "plugins/powerbi-authoring" },
+      "description": "Microsoft's Power BI authoring plugin for semantic models and reports."
+    }
+  ]
+}

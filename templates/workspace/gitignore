@@ -1,0 +1,4 @@
+.getpbiwright/
+*.abf
+.pbi/cache.abf
+localSettings.json
