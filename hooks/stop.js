@@ -18,7 +18,7 @@ hook(({ input, root }) => {
     if (!Array.isArray(items)) continue;
     for (const c of items) {
       if (c?.type !== 'tool_use') continue;
-      if (c.name === 'Bash') {
+      if (c.name === 'Bash' || c.name === 'PowerShell') {
         const cmd = String(c.input?.command ?? '');
         if (/\bpbi\s+db\b/.test(cmd)) sawWork = true;
         if (/\bpbi\s+kb\s+add\b/.test(cmd)) sawFact = true;
@@ -30,6 +30,7 @@ hook(({ input, root }) => {
     }
   }
   if (!sawWork || sawFact) return;
-  markNudged(root, id);
+  // An unsaved nudge would block every Stop: block only when it is remembered.
+  if (!markNudged(root, id)) return;
   return { decision: 'block', reason: 'getPbiWright: this session ran SQL or changed the model but recorded no findings. Run /pbi-wrap, or reply "none" if there is nothing new.' };
 });

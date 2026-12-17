@@ -1,35 +1,48 @@
 import { join } from 'node:path';
-import { renameSync, rmSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { readJson, writeJson } from './fsutil.js';
+import { writeJson } from './fsutil.js';
 import { readSettings } from './workspace.js';
 
 export const LEVELS = ['lite', 'full', 'strict', 'off'];
 const MAX_SESSIONS = 20;
 const file = (root) => join(root, '.getpbiwright', 'state.json');
+const UNREADABLE = null; // state exists but is empty/partial/corrupt: callers must not save over it
 
+// Missing file = empty state (safe to save). Anything else unreadable = UNREADABLE.
 function load(root) {
+  let t;
+  try { t = readFileSync(file(root), 'utf8').replace(/^\uFEFF/, ''); }
+  catch (e) { return e.code === 'ENOENT' ? {} : UNREADABLE; }
   try {
-    const s = readJson(file(root));
-    return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
-  } catch { return {}; } // corrupt state = empty state
+    const s = JSON.parse(t);
+    return s && typeof s === 'object' && !Array.isArray(s) ? s : UNREADABLE;
+  } catch { return UNREADABLE; }
 }
-const sessionsOf = (s) => (s.sessions && typeof s.sessions === 'object' ? s.sessions : {});
+const sessionsOf = (s) => (s?.sessions && typeof s.sessions === 'object' ? s.sessions : {});
 
 export function getLevel(root) {
-  const l = load(root).level;
+  const l = load(root)?.level;
   if (LEVELS.includes(l)) return l;
   try { const d = readSettings(root).level; return LEVELS.includes(d) ? d : 'full'; } catch { return 'full'; }
 }
+
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 // Atomic write (tmp + rename) so a concurrent reader never sees a truncated file.
 function save(root, state) {
   const tmp = `${file(root)}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   try {
     writeJson(tmp, state);
-    renameSync(tmp, file(root));
+    for (let i = 0; ; i++) {
+      try { renameSync(tmp, file(root)); return; } catch (e) {
+        // Windows: another process holds the target briefly; retry before giving up.
+        if (!BUSY.has(e.code) || i >= 4) throw e;
+        sleep(5 + Math.floor(Math.random() * 15));
+      }
+    }
   } catch {
-    // Windows EPERM when another process holds the file: fall back to a direct write.
     try { rmSync(tmp, { force: true }); } catch { /* ignore */ }
     writeJson(file(root), state);
   }
@@ -38,22 +51,28 @@ function save(root, state) {
 const cap = (sessions) =>
   Object.fromEntries(Object.entries(sessions).sort((a, b) => (b[1]?.startedMs ?? 0) - (a[1]?.startedMs ?? 0)).slice(0, MAX_SESSIONS));
 
+// Always writes: it supplies the level itself, and it is the way to heal a corrupt file.
 export function setLevel(root, level) {
-  const s = load(root);
+  const s = load(root) ?? {};
   save(root, { ...s, level, sessions: sessionsOf(s) });
 }
 
+// Returns false (and saves nothing) when the state file is unreadable: the level is precious.
 export function startSession(root, id, nowMs) {
   const s = load(root);
+  if (!s) return false;
   const sessions = sessionsOf(s);
   // SessionStart refires with the same id on compact/resume: keep the existing entry.
   save(root, { ...s, sessions: cap({ ...sessions, [id]: sessions[id] ?? { startedMs: nowMs, nudged: false } }) });
+  return true;
 }
 
 export const getSession = (root, id) => sessionsOf(load(root))[id];
 
 export function markNudged(root, id) {
   const s = load(root);
+  if (!s) return false;
   const sessions = sessionsOf(s);
   save(root, { ...s, sessions: cap({ ...sessions, [id]: { startedMs: sessions[id]?.startedMs ?? Date.now(), nudged: true } }) });
+  return true;
 }
