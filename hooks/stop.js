@@ -24,7 +24,7 @@ hook(({ input, root }) => {
         if (/\bpbi\s+kb\s+add\b/.test(cmd)) sawFact = true;
       } else if (['Edit', 'Write', 'MultiEdit'].includes(c.name)) {
         const p = norm(c.input?.file_path);
-        if (p.endsWith('.tmdl')) sawWork = true;
+        if (p.toLowerCase().endsWith('.tmdl')) sawWork = true;
         if (c.name === 'Write' && p.includes('kb/facts/')) sawFact = true;
       }
     }

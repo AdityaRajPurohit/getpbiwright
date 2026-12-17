@@ -122,6 +122,11 @@ export function promoteDraft(root, file) {
 
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const capLine = (head, body, tail, max = 200) =>
+  (head + body + tail).length > max
+    ? head + body.slice(0, Math.max(0, max - head.length - tail.length - 1)) + '…' + tail
+    : head + body + tail;
+
 // Index-format fact lines whose subject (or its last '.' segment, if >= 4 chars) appears as a whole word in text.
 export function recallLines(root, text, max = 10) {
   const out = [];
@@ -131,7 +136,7 @@ export function recallLines(root, text, max = 10) {
     const last = subject.split('.').pop();
     const terms = [subject, ...(last !== subject && last.length >= 4 ? [last] : [])];
     if (terms.some((t) => new RegExp(`(?<![A-Za-z0-9_])${escRe(t)}(?![A-Za-z0-9_])`, 'i').test(text)))
-      out.push(`- ${subject}: ${f.body.split('\n')[0]} (facts/${f.file})`);
+      out.push(capLine(`- ${subject}: `, f.body.split('\n')[0], ` (facts/${f.file})`));
     if (out.length >= max) break;
   }
   return out;

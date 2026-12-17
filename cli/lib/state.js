@@ -1,4 +1,6 @@
 import { join } from 'node:path';
+import { renameSync, rmSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { readJson, writeJson } from './fsutil.js';
 import { readSettings } from './workspace.js';
 
@@ -20,16 +22,32 @@ export function getLevel(root) {
   try { const d = readSettings(root).level; return LEVELS.includes(d) ? d : 'full'; } catch { return 'full'; }
 }
 
+// Atomic write (tmp + rename) so a concurrent reader never sees a truncated file.
+function save(root, state) {
+  const tmp = `${file(root)}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+  try {
+    writeJson(tmp, state);
+    renameSync(tmp, file(root));
+  } catch {
+    // Windows EPERM when another process holds the file: fall back to a direct write.
+    try { rmSync(tmp, { force: true }); } catch { /* ignore */ }
+    writeJson(file(root), state);
+  }
+}
+
+const cap = (sessions) =>
+  Object.fromEntries(Object.entries(sessions).sort((a, b) => (b[1]?.startedMs ?? 0) - (a[1]?.startedMs ?? 0)).slice(0, MAX_SESSIONS));
+
 export function setLevel(root, level) {
   const s = load(root);
-  writeJson(file(root), { ...s, level, sessions: sessionsOf(s) });
+  save(root, { ...s, level, sessions: sessionsOf(s) });
 }
 
 export function startSession(root, id, nowMs) {
   const s = load(root);
-  const sessions = { ...sessionsOf(s), [id]: { startedMs: nowMs, nudged: false } };
-  const keep = Object.entries(sessions).sort((a, b) => (b[1]?.startedMs ?? 0) - (a[1]?.startedMs ?? 0)).slice(0, MAX_SESSIONS);
-  writeJson(file(root), { ...s, level: getLevel(root), sessions: Object.fromEntries(keep) });
+  const sessions = sessionsOf(s);
+  // SessionStart refires with the same id on compact/resume: keep the existing entry.
+  save(root, { ...s, sessions: cap({ ...sessions, [id]: sessions[id] ?? { startedMs: nowMs, nudged: false } }) });
 }
 
 export const getSession = (root, id) => sessionsOf(load(root))[id];
@@ -37,5 +55,5 @@ export const getSession = (root, id) => sessionsOf(load(root))[id];
 export function markNudged(root, id) {
   const s = load(root);
   const sessions = sessionsOf(s);
-  writeJson(file(root), { ...s, sessions: { ...sessions, [id]: { startedMs: sessions[id]?.startedMs ?? Date.now(), nudged: true } } });
+  save(root, { ...s, sessions: cap({ ...sessions, [id]: { startedMs: sessions[id]?.startedMs ?? Date.now(), nudged: true } }) });
 }

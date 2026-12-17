@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
+import { spawnSync, spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync, utimesSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initWorkspace } from '../cli/lib/workspace.js';
 import { addFact, listFacts, recallLines } from '../cli/lib/kb.js';
-import { getLevel, setLevel, startSession, getSession } from '../cli/lib/state.js';
+import { getLevel, setLevel, startSession, getSession, markNudged } from '../cli/lib/state.js';
 import { main } from '../cli/pbi.js';
 
 const hook = (n) => fileURLToPath(new URL(`../hooks/${n}.js`, import.meta.url));
@@ -129,4 +129,60 @@ test('pbi mode', async () => {
   assert.equal(bad.code, 2); assert.match(bad.err, /usage/i);
   const outside = await main(['mode'], { cwd: mkdtempSync(join(tmpdir(), 'pbi-bare-')), out() {}, err() {} });
   assert.equal(outside, 1);
+});
+
+test('startSession keeps existing entry (compact/resume)', () => {
+  const d = ws();
+  startSession(d, 'a', 1000); markNudged(d, 'a'); startSession(d, 'a', 9000);
+  assert.deepEqual(getSession(d, 'a'), { startedMs: 1000, nudged: true });
+});
+
+test('markNudged caps sessions at 20', () => {
+  const d = ws();
+  for (let i = 0; i < 20; i++) startSession(d, `s${i}`, 1000 + i);
+  markNudged(d, 'new');
+  assert.equal(getSession(d, 's0'), undefined);
+  assert.equal(getSession(d, 'new').nudged, true);
+});
+
+test('state never persists a derived level', () => {
+  const d = ws();
+  const p = join(d, 'pbi-workspace.json');
+  const set = (level) => writeFileSync(p, JSON.stringify({ name: 'T', level }));
+  set('lite'); startSession(d, 'a', 1); set('strict');
+  assert.equal(getLevel(d), 'strict');
+});
+
+test('concurrent state writes keep the level and leave no tmp files', async () => {
+  const d = ws(); setLevel(d, 'strict');
+  await Promise.all(Array.from({ length: 8 }, (_, i) => new Promise((res) => {
+    const c = spawn(process.execPath, [hook('session-start')]);
+    c.on('close', res); c.stdin.end(JSON.stringify({ cwd: d, session_id: `c${i}` }));
+  })));
+  assert.equal(getLevel(d), 'strict');
+  assert.deepEqual(readdirSync(join(d, '.getpbiwright')).filter((f) => f.endsWith('.tmp')), []);
+});
+
+test('recallLines caps long lines, keeps pointer', () => {
+  const d = ws();
+  addFact(d, { type: 'rule', subject: 'Longy', body: 'x'.repeat(500), source: 't' });
+  const [l] = recallLines(d, 'Longy');
+  assert.ok(l.length <= 200); assert.match(l, /…\ \(facts\/[^)]+\)$/);
+});
+
+test('non-object input or missing cwd: silent even inside a workspace', () => {
+  const d = ws();
+  for (const n of NAMES) for (const input of ['[]', '42', '"x"', 'null', '{}', '{"cwd":5}']) {
+    const r = spawnSync(process.execPath, [hook(n)], { input, encoding: 'utf8', cwd: d });
+    assert.equal(r.status, 0); assert.equal(r.stdout, '', `${n} ${input}`);
+  }
+});
+
+test('stop counts uppercase .TMDL; pbi mode is case-insensitive', async () => {
+  const d = ws();
+  const t = transcript(d, 'u.jsonl', [{ type: 'tool_use', name: 'Edit', input: { file_path: 'X/Sales.TMDL' } }]);
+  assert.equal(JSON.parse(run('stop', { cwd: d, session_id: 'u', transcript_path: t }).stdout).decision, 'block');
+  let out = '';
+  assert.equal(await main(['mode', 'LITE'], { cwd: d, out: (s) => (out += s), err() {} }), 0);
+  assert.equal(out, 'level: lite\n');
 });
