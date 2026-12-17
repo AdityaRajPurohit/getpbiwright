@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 
 const PKG = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const HINT = '/plugin install powerbi-authoring@getpbiwright';
@@ -15,14 +16,16 @@ function pluginInstalled(home) {
   return existsSync(cache) && readdirSync(cache).some((m) => existsSync(join(cache, m, 'powerbi-authoring')));
 }
 
-export function doctor(opts) {
-  const { exec, root, home } = opts;
+export function doctor(opts = {}) {
+  const { exec = () => null, root = null, home = homedir() } = opts;
+  const VER = /^\d+\.\d+\.\d+\S*$/;
   const out = [];
   const add = (check, fn) => {
     try { out.push({ check, ...fn() }); } catch (e) { out.push({ check, status: 'warn', detail: e.message }); }
   };
   const mcp = (check, pkg) => add(check, () => {
     const v = exec(`npm view ${pkg} version`);
+    if (v && !VER.test(v)) return { status: 'warn', detail: 'unexpected output from npm view' };
     return v ? { status: 'ok', detail: `latest ${v} (auto-updates via @latest)` }
       : { status: 'warn', detail: 'offline: will update on next online launch' };
   });
@@ -33,6 +36,7 @@ export function doctor(opts) {
   });
   add('getpbiwright', () => {
     const latest = exec('npm view getpbiwright version');
+    if (latest && !VER.test(latest)) return { status: 'warn', detail: 'unexpected output from npm view' };
     if (!latest) return { status: 'warn', detail: `${PKG.version} installed; latest unknown (offline or not published)` };
     return latest === PKG.version ? { status: 'ok', detail: PKG.version }
       : { status: 'warn', detail: `${PKG.version} installed; ${latest} available (npm i -g getpbiwright)` };

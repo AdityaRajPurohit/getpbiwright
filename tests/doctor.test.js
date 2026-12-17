@@ -36,3 +36,9 @@ test('exec that throws never throws', () => {
   const r = doctor({ exec: () => { throw new Error('boom'); }, root: null, home: home() });
   assert.equal(r.find((c) => c.check === 'fabric MCP').status, 'warn');
 });
+
+test('garbage npm output warns; no-arg call does not throw', () => {
+  const r = doctor({ exec: () => 'npm WARN weird', root: null, home: home() });
+  assert.match(r.find((c) => c.check === 'fabric MCP').detail, /unexpected output/);
+  assert.ok(Array.isArray(doctor()));
+});

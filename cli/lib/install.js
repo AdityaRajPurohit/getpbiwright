@@ -1,6 +1,8 @@
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { AGENTS, MCP_SERVERS, REPO_SLUG, renderAdapter, tomlString } from './agents.js';
-import { readText, readJson, writeText, writeJson } from './fsutil.js';
+import { readText } from './fsutil.js';
 
 const START = '<!-- getpbiwright:start -->';
 const END = '<!-- getpbiwright:end -->';
@@ -8,26 +10,41 @@ const RULES = new URL('../../rules/getpbiwright.md', import.meta.url);
 
 export const agentIds = () => Object.keys(AGENTS);
 
+// Markers count only when alone on a line; works on LF-normalised text, keeps everything else byte-for-byte.
 function mergeBlock(path, existing, block) {
-  const s = existing.indexOf(START), e = existing.indexOf(END);
-  if ((s === -1) !== (e === -1) || (s !== -1 && e < s)) {
-    throw new Error(`${path}: corrupt getpbiwright markers (found only one, or out of order); fix or remove them and re-run`);
+  const lines = existing.split('\n');
+  const at = (m) => lines.flatMap((l, i) => (l.trim() === m ? [i] : []));
+  const [s, e] = [at(START), at(END)];
+  if (s.length > 1 || e.length > 1 || s.length !== e.length || (s.length && e[0] < s[0])) {
+    throw new Error(`${path}: corrupt getpbiwright markers (missing, duplicated or out of order); fix or remove them and re-run`);
   }
-  const trimmed = block.replace(/\n$/, '');
-  if (s !== -1) return existing.slice(0, s) + trimmed + existing.slice(e + END.length);
+  const fresh = block.replace(/\n$/, '');
+  if (s.length) return [...lines.slice(0, s[0]), fresh, ...lines.slice(e[0] + 1)].join('\n');
   if (existing === '') return block;
   const sep = /\n\s*\n$/.test(existing) ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
   return existing + sep + block;
 }
 
-function mergeMcp(path, abs, key, withType) {
-  let cfg;
-  try { cfg = readJson(abs) ?? {}; } catch (e) { throw new Error(`${path}: invalid JSON (${e.message}); not modified`); }
-  if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) throw new Error(`${path}: expected a JSON object; not modified`);
+const servers = (withType) => Object.fromEntries(Object.entries(MCP_SERVERS).map(([n, d]) => [n, withType ? { type: 'stdio', ...d } : { ...d }]));
+
+// Returns {next: string|null (null = leave file alone), notes: string[]}. Never throws.
+function planMcp(path, text, key, withType) {
+  const ours = servers(withType);
+  const manual = () => ({ next: null, notes: [`${path} has comments, trailing commas or an unexpected shape; not modified. Add these servers by hand:\n${JSON.stringify({ [key]: ours }, null, 2)}`] });
+  let cfg = {};
+  if (text.trim() !== '') { try { cfg = JSON.parse(text); } catch { return manual(); } }
+  if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) return manual();
   if (cfg[key] === undefined) cfg[key] = {};
-  if (cfg[key] === null || typeof cfg[key] !== 'object' || Array.isArray(cfg[key])) throw new Error(`${path}: "${key}" is not an object; not modified`);
-  for (const [name, def] of Object.entries(MCP_SERVERS)) cfg[key][name] = withType ? { type: 'stdio', ...def } : { ...def };
-  return JSON.stringify(cfg, null, 2) + '\n';
+  const cur = cfg[key];
+  if (cur === null || typeof cur !== 'object' || Array.isArray(cur)) return manual();
+  const notes = [];
+  let changed = false;
+  for (const [n, def] of Object.entries(ours)) {
+    if (cur[n] === undefined) { cur[n] = def; changed = true; }
+    else if (!isDeepStrictEqual(cur[n], def)) notes.push(`kept your existing ${n} entry in ${path} (not updated)`);
+  }
+  const indent = text.match(/\n([ \t]+)\S/)?.[1] ?? 2;
+  return { next: changed ? JSON.stringify(cfg, null, indent) + '\n' : null, notes };
 }
 
 function snippet(id) {
@@ -47,27 +64,35 @@ function snippet(id) {
 }
 
 export function installAgent(root, agentId) {
-  const a = Object.hasOwn(AGENTS, agentId) ? AGENTS[agentId] : null;
+  const id = String(agentId).toLowerCase();
+  const a = Object.hasOwn(AGENTS, id) ? AGENTS[id] : null;
   if (!a) throw new Error(`unknown agent "${agentId}"; valid: ${agentIds().join(', ')}, all`);
-  if (agentId === 'claude') {
+  if (id === 'claude') {
     return { written: [], printed: `/plugin marketplace add ${REPO_SLUG}\n/plugin install getpbiwright@${REPO_SLUG.split('/')[1]}` };
   }
-  const written = [];
-  const put = (rel, next, prev) => {
-    if (next !== prev) { writeText(join(root, rel), next); written.push(rel); }
+  // Phase 1: validate and plan everything (may throw); phase 2: write.
+  const plan = [];
+  const notes = [];
+  const stage = (rel, raw, next) => {
+    const prev = raw.replace(/\r\n/g, '\n');
+    if (next !== null && next !== prev) plan.push({ rel, text: /\r\n/.test(raw) ? next.replace(/\n/g, '\r\n') : next });
   };
   if (a.rulesPath) {
-    const abs = join(root, a.rulesPath);
-    const prev = readText(abs);
-    const fresh = renderAdapter(agentId, readText(RULES));
-    put(a.rulesPath, a.rulesMode === 'block' ? mergeBlock(a.rulesPath, prev, fresh) : fresh, prev);
+    const raw = readText(join(root, a.rulesPath));
+    const fresh = renderAdapter(id, readText(RULES));
+    stage(a.rulesPath, raw, a.rulesMode === 'block' ? mergeBlock(a.rulesPath, raw.replace(/\r\n/g, '\n'), fresh) : fresh);
   }
-  let printed = '';
   if (a.mcp) {
-    const abs = join(root, a.mcp.path);
-    put(a.mcp.path, mergeMcp(a.mcp.path, abs, a.mcp.key, a.mcp.key === 'servers'), readText(abs));
+    const raw = readText(join(root, a.mcp.path));
+    const { next, notes: n } = planMcp(a.mcp.path, raw.replace(/\r\n/g, '\n'), a.mcp.key, a.mcp.key === 'servers');
+    stage(a.mcp.path, raw, next);
+    notes.push(...n);
   } else {
-    printed = snippet(agentId);
+    notes.push(snippet(id));
   }
-  return { written, printed };
+  for (const p of plan) {
+    mkdirSync(dirname(join(root, p.rel)), { recursive: true });
+    writeFileSync(join(root, p.rel), p.text, 'utf8');
+  }
+  return { written: plan.map((p) => p.rel), printed: notes.join('\n') };
 }
