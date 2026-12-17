@@ -7,7 +7,11 @@ export const FACT_TYPES = ['column-meaning', 'use-this-source', 'measure', 'gotc
 
 const mdFiles = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')).sort() : []);
 const factsDir = (root) => join(root, 'kb', 'facts');
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
 
 export function parseFact(text) {
   const m = text.replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
@@ -33,9 +37,15 @@ export function addFact(root, { type, subject, body, source, project, date = tod
   body = (body ?? '').trim();
   if (!subject) throw new Error('subject is required');
   if (!body) throw new Error('body is required');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`invalid date: ${date}`);
+  for (const [k, v] of Object.entries({ subject, source: source ?? '', project: project ?? '' })) {
+    if (/[\r\n]|\s#/.test(v)) throw new Error(`invalid ${k}: must not contain a newline or ' #'`);
+  }
   const dup = listFacts(root).find((f) => f.meta.type === type && (f.meta.subject ?? '').toLowerCase() === subject.toLowerCase());
-  if (dup) return { status: 'exists', file: dup.file };
-  const file = `${date}-${slugify(subject)}-${type}.md`;
+  if (dup) { buildIndex(root); return { status: 'exists', file: dup.file }; }
+  const slug = slugify(subject) || 'fact';
+  let file = `${date}-${slug}-${type}.md`;
+  for (let n = 2; existsSync(join(factsDir(root), file)); n++) file = `${date}-${slug}-${n}-${type}.md`;
   const fm = [`type: ${type}`, `subject: ${subject}`, `source: ${source ?? ''}`, ...(project ? [`project: ${project}`] : []), `verified: ${date}`];
   writeText(join(factsDir(root), file), `---\n${fm.join('\n')}\n---\n${body}\n`);
   buildIndex(root);
@@ -69,10 +79,10 @@ export function buildIndex(root) {
 export function findFacts(root, term) {
   const t = term.toLowerCase();
   const hit = (prefix, l) => l.toLowerCase().includes(t) && `${prefix}: ${l}`;
-  const index = readText(join(root, 'kb', 'INDEX.md')).split('\n').filter((l) => l.startsWith('- '));
+  const index = readText(join(root, 'kb', 'INDEX.md')).split(/\r?\n/).filter((l) => l.startsWith('- '));
   const out = index.map((l) => hit('INDEX.md', l));
   for (const f of mdFiles(join(root, 'kb', 'schema'))) {
-    for (const l of readText(join(root, 'kb', 'schema', f)).split('\n')) out.push(hit(`schema/${f}`, l));
+    for (const l of readText(join(root, 'kb', 'schema', f)).split(/\r?\n/)) out.push(hit(`schema/${f}`, l));
   }
   return out.filter(Boolean);
 }
@@ -89,7 +99,7 @@ export function staleFacts(root) {
     if (!f) return true;
     if (!col) return false;
     const prefix = `- ${col.toLowerCase()} `;
-    return !readText(join(dir, f)).split('\n').some((l) => l.toLowerCase().startsWith(prefix));
+    return !readText(join(dir, f)).split(/\r?\n/).some((l) => l.toLowerCase().startsWith(prefix));
   }).map((f) => f.file);
 }
 

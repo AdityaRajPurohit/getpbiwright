@@ -21,7 +21,15 @@ export default function run(args, ctx) {
     if (sub === 'add') {
       const sep = rest.indexOf('--');
       const flags = {};
-      for (let i = 0; i < (sep < 0 ? rest.length : sep); i += 2) flags[rest[i].replace(/^--/, '')] = rest[i + 1];
+      const end = sep < 0 ? rest.length : sep;
+      for (let i = 0; i < end; i += 2) {
+        const v = rest[i + 1];
+        if (!['--type', '--subject', '--source', '--project'].includes(rest[i]) || i + 1 >= end || v.startsWith('--')) {
+          ctx.err(USAGE.add);
+          return 2;
+        }
+        flags[rest[i].slice(2)] = v;
+      }
       const body = sep < 0 ? '' : rest.slice(sep + 1).join(' ');
       if (!flags.type || !flags.subject || !flags.source || !body.trim()) { ctx.err(USAGE.add); return 2; }
       const r = addFact(root, { ...flags, body });

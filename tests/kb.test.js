@@ -127,3 +127,39 @@ test('pbi kb CLI', async () => {
     rmSync(out, { recursive: true, force: true });
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
+
+test('fix round: collisions, value validation, flag whitelist, CRLF, local date', async () => {
+  const d = ws();
+  try {
+    const a = addFact(d, { type: 'gotcha', subject: 'Sales.Amount', source: 'user', body: 'one', date: '2026-12-17' });
+    const b = addFact(d, { type: 'gotcha', subject: 'Sales Amount', source: 'user', body: 'two', date: '2026-12-17' });
+    assert.notEqual(a.file, b.file);
+    assert.equal(b.file, '2026-12-17-sales-amount-2-gotcha.md');
+    const c = addFact(d, { type: 'gotcha', subject: 'Größe', source: 'user', body: 'x', date: '2026-12-17' });
+    assert.match(c.file, /-gr-e-gotcha\.md$/);
+    const e = addFact(d, { type: 'gotcha', subject: '日本', source: 'user', body: 'x', date: '2026-12-17' });
+    assert.equal(e.file, '2026-12-17-fact-gotcha.md');
+    assert.deepEqual(listFacts(d).map((f) => f.body).sort(), ['one', 'two', 'x', 'x']);
+    for (const bad of ['Top # 10', 'a\nb', 'a\r\nb']) {
+      assert.throws(() => addFact(d, { type: 'rule', subject: bad, source: 'user', body: 'x' }), /invalid subject/);
+    }
+    assert.throws(() => addFact(d, { type: 'rule', subject: 's', source: 'u #x', body: 'x' }), /invalid source/);
+    assert.throws(() => addFact(d, { type: 'rule', subject: 's', source: 'u', project: 'p\nq', body: 'x' }), /invalid project/);
+    assert.throws(() => addFact(d, { type: 'rule', subject: 's', source: 'u', body: 'x', date: '../../x' }), /invalid date/);
+    const r = await cli(['kb', 'add', '--type', 'rule', '--subject', 's', '--source', 'u', '--date', '../../escaped', '--', 'x'], d);
+    assert.equal(r.code, 2);
+    assert.equal((await cli(['kb', 'add', '--type', 'rule', '--subject', '--source', 'u', '--', 'x'], d)).code, 2);
+    assert.equal((await cli(['kb', 'add', '--type', 'rule', '--subject', 's', '--source'], d)).code, 2);
+    assert.equal(listFacts(d).length, 4);
+    writeFileSync(join(d, 'kb/schema/Sales.md'), '- Amount (decimal)\r\n- Qty (int)\r\n');
+    assert.deepEqual(findFacts(d, 'qty'), ['schema/Sales.md: - Qty (int)']);
+    // Sales.Amount resolves despite CRLF; the two non-ASCII subjects have no schema file
+    assert.deepEqual(staleFacts(d), ['2026-12-17-fact-gotcha.md', '2026-12-17-gr-e-gotcha.md']);
+    const now = new Date();
+    const local = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    assert.ok(addFact(d, { type: 'rule', subject: 'dated', source: 'u', body: 'x' }).file.startsWith(local));
+    rmSync(join(d, 'kb/INDEX.md'));
+    assert.equal(addFact(d, { type: 'rule', subject: 'dated', source: 'u', body: 'x' }).status, 'exists');
+    assert.match(readFileSync(join(d, 'kb/INDEX.md'), 'utf8'), /# KB index/);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
