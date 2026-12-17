@@ -18,7 +18,7 @@ Requires Node 22+.
 **Claude Code (full features: skills, hooks, status line)**
 
 ```
-/plugin marketplace add getdatawright/getpbiwright
+/plugin marketplace add AdityaRajPurohit/getpbiwright
 /plugin install getpbiwright@getpbiwright
 /pbi-init
 ```

@@ -65,7 +65,7 @@ test('claude writes nothing and prints plugin commands; unknown throws', () => {
   const d = ws();
   const r = installAgent(d, 'claude');
   assert.deepEqual(r.written, []);
-  assert.equal(r.printed, '/plugin marketplace add getdatawright/getpbiwright\n/plugin install getpbiwright@getpbiwright');
+  assert.equal(r.printed, '/plugin marketplace add AdityaRajPurohit/getpbiwright\n/plugin install getpbiwright@getpbiwright');
   assert.throws(() => installAgent(d, 'nope'), /cursor/);
 });
 

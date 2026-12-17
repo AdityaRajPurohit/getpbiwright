@@ -7,7 +7,7 @@ Agents marked **verified** have an adapter checked against that agent's document
 ## Claude Code (verified)
 
 ```
-/plugin marketplace add getdatawright/getpbiwright
+/plugin marketplace add AdityaRajPurohit/getpbiwright
 /plugin install getpbiwright@getpbiwright
 /pbi-init
 ```
