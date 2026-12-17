@@ -42,6 +42,14 @@ test('name with quote still gives valid JSON', () => {
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
+test('name with $& and $$ is inserted literally', () => {
+  const d = tmp();
+  try {
+    initWorkspace(d, { name: 'A$&B$$C' });
+    for (const f of ['AGENTS.md', 'CLAUDE.md']) assert.ok(readFileSync(join(d, f), 'utf8').includes('A$&B$$C'), f);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
 test('findWorkspace walks up; null without marker', () => {
   const d = tmp();
   try {

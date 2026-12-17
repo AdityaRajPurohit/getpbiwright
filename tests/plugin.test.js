@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { MCP_SERVERS } from '../cli/lib/agents.js';
+import { MCP_SERVERS, MARKETPLACE } from '../cli/lib/agents.js';
 
 const rd = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const pkg = rd('../package.json');
@@ -39,4 +39,8 @@ test('hooks/hooks.json wires the 3 events to existing scripts', () => {
     assert.ok(m, command);
     assert.ok(existsSync(new URL(`../${m[1]}`, import.meta.url)), m[1]);
   }
+});
+
+test('marketplace name matches MARKETPLACE used in the Claude install line', () => {
+  assert.equal(market.name, MARKETPLACE);
 });

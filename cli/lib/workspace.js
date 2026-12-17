@@ -37,7 +37,7 @@ export function initWorkspace(dir, { name }) {
     const dest = join(dir, out);
     if (existsSync(dest)) { skipped.push(out); continue; }
     if (rel === MARKER) writeJson(dest, { ...JSON.parse(readText(join(TEMPLATE_ROOT, rel))), name });
-    else if (NAMED.has(rel)) writeText(dest, readText(join(TEMPLATE_ROOT, rel)).replaceAll('{{name}}', name));
+    else if (NAMED.has(rel)) writeText(dest, readText(join(TEMPLATE_ROOT, rel)).replaceAll('{{name}}', () => name));
     else writeText(dest, readText(join(TEMPLATE_ROOT, rel)));
     created.push(out);
   }

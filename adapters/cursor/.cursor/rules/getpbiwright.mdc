@@ -22,7 +22,7 @@ You work on Power BI semantic models and reports. Write the least that fully sol
 - `full` (default): apply the rules above. Name what you skipped.
 - `strict`: do not create a new table, column, query or measure until you have shown the KB search and the model search that found nothing.
 - `off`: rules are inactive.
-Switch with the phrase "pbi lite", "pbi full", "pbi strict" or "pbi off" (or run `pbi mode <level>` where the CLI exists).
+Switch level: run `pbi mode <level>` (works in every agent). In Claude Code you can also type `/pbi <level>`.
 
 ## Knowledge base (KB)
 

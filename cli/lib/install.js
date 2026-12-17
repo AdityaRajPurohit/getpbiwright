@@ -1,7 +1,7 @@
 import { join, dirname } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { AGENTS, MCP_SERVERS, REPO_SLUG, renderAdapter, tomlString } from './agents.js';
+import { AGENTS, MCP_SERVERS, REPO_SLUG, MARKETPLACE, renderAdapter, tomlString } from './agents.js';
 import { readText } from './fsutil.js';
 
 const START = '<!-- getpbiwright:start -->';
@@ -68,7 +68,7 @@ export function installAgent(root, agentId) {
   const a = Object.hasOwn(AGENTS, id) ? AGENTS[id] : null;
   if (!a) throw new Error(`unknown agent "${agentId}"; valid: ${agentIds().join(', ')}, all`);
   if (id === 'claude') {
-    return { written: [], printed: `/plugin marketplace add ${REPO_SLUG}\n/plugin install getpbiwright@${REPO_SLUG.split('/')[1]}` };
+    return { written: [], printed: `/plugin marketplace add ${REPO_SLUG}\n/plugin install getpbiwright@${MARKETPLACE}` };
   }
   // Phase 1: validate and plan everything (may throw); phase 2: write.
   const plan = [];
