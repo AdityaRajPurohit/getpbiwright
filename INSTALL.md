@@ -59,7 +59,7 @@ The two MCP servers written or printed: `powerbi-modeling` (`@microsoft/powerbi-
 1. `npm i -g getpbiwright`, then in your workspace folder run `pbi init` and `pbi install --agent copilot`.
 2. Open that folder in VS Code and switch Copilot Chat to **Agent** mode.
 3. Open `.vscode/mcp.json` and click **Start** above `powerbi-modeling` (and `fabric` if you use it). Check the tools icon in chat shows them enabled.
-4. First session only: the agent asks you to accept Microsoft's Power BI Authoring MCP EULA (https://go.microsoft.com/fwlink/?LinkId=2381247) before it touches the model. It never accepts for you. Read it, then say "I accepted the EULA" and it records the acceptance. (Whether later sessions reuse it is still being checked.)
+4. First session only: the agent asks you to accept Microsoft's Power BI Authoring MCP EULA (https://go.microsoft.com/fwlink/?LinkId=2381247) before it touches the model. It never accepts for you. Read it, then say "I accepted the EULA" and it records the acceptance. Later sessions reuse it (checked 2026-12-19: a fresh Claude Code session connected to an open model with no EULA prompt).
 5. Ask for the change. The rules in `.github/copilot-instructions.md` tell the agent to use the modeling MCP, not hand-edit TMDL. Check with `pbi doctor`.
 
 If Desktop shows "Fix this" errors after a file-level edit, close Desktop without saving and reopen the .pbip: Desktop holds the old model in memory.
