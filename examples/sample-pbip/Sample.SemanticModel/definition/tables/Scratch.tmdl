@@ -1,0 +1,5 @@
+table Scratch
+
+	column Note
+		dataType: string
+		sourceColumn: Note

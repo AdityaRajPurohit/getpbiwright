@@ -1,0 +1,10 @@
+table LocalDateTable_8d1f2a
+	isHidden
+
+	column Date
+		dataType: dateTime
+		sourceColumn: Date
+
+	column Year
+		dataType: int64
+		sourceColumn: Year

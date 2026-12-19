@@ -90,9 +90,10 @@ A workspace is one client or organisation. It is your own folder, ideally your o
 | `pbi mode [lite\|full\|strict\|off]` | show or set the level |
 | `pbi install --agent <id\|all>` | write agent rules and MCP config |
 | `pbi doctor` | check the setup |
-| `pbi audit`, `pbi db`, `pbi edit`, `pbi shot` | coming |
+| `pbi audit [path] [--strict] [--json]` | find waste in a Power BI project: auto date tables, unguarded `/`, bidirectional links without a reason, duplicate dims, unused tables and columns. Exit 1 on errors. |
+| `pbi db`, `pbi edit`, `pbi shot` | coming |
 
-Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/pbi-init`, `/pbi-new`, `/pbi-doctor`. `/pbi-audit` is coming. Gemini CLI and OpenCode get the same commands where their format supports them.
+Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/pbi-init`, `/pbi-new`, `/pbi-doctor`, `/pbi-audit`. Gemini CLI and OpenCode get the same commands where their format supports them.
 
 Client data never leaves your workspace. `pbi doctor` asks npm for the latest versions, and `npx` downloads the Microsoft MCP servers; neither sends client data.
 

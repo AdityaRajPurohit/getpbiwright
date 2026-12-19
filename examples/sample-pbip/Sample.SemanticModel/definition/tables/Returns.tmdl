@@ -1,0 +1,11 @@
+table Returns
+
+	measure 'Total Returns' = SUM(Returns[Quantity])
+
+	column CustomerKey
+		dataType: int64
+		sourceColumn: CustomerKey
+
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity

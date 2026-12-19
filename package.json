@@ -8,5 +8,5 @@
     "test": "node --test \"tests/**/*.test.js\"",
     "build:rules": "node scripts/build-rules.js"
   },
-  "files": ["bin/", "cli/", "hooks/", "rules/", "skills/", "templates/", "adapters/", "commands/", ".claude-plugin/", "gemini-extension.json", "GEMINI.md", ".opencode/", "LICENSE", "README.md", "INSTALL.md"]
+  "files": ["bin/", "cli/", "hooks/", "rules/", "skills/", "templates/", "adapters/", "patterns/", "examples/", "commands/", ".claude-plugin/", "gemini-extension.json", "GEMINI.md", ".opencode/", "LICENSE", "README.md", "INSTALL.md"]
 }

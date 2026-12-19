@@ -1,0 +1,20 @@
+{
+  "name": "v1",
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            { "field": { "Column": { "Expression": { "SourceRef": { "Entity": "Customer" } }, "Property": "Region" } } },
+            { "field": { "Column": { "Expression": { "SourceRef": { "Entity": "Sales" } }, "Property": "OrderId" } } },
+            { "field": { "Column": { "Expression": { "SourceRef": { "Entity": "Sales" } }, "Property": "ProductName" } } },
+            { "field": { "Column": { "Expression": { "SourceRef": { "Entity": "Sales" } }, "Property": "Category" } } },
+            { "field": { "Measure": { "Expression": { "SourceRef": { "Entity": "Sales" } }, "Property": "Total Sales" } } },
+            { "field": { "Measure": { "Expression": { "SourceRef": { "Entity": "Returns" } }, "Property": "Total Returns" } } }
+          ]
+        }
+      }
+    }
+  }
+}
