@@ -1,0 +1,18 @@
+/// reason: the slicer on Customer must also filter Sales and its Returns view
+relationship sales-customer
+	crossFilteringBehavior: bothDirections
+	fromColumn: Sales.CustomerKey
+	toColumn: Customer.CustomerKey
+
+relationship returns-customer
+	crossFilteringBehavior: bothDirections
+	fromColumn: Returns.CustomerKey
+	toColumn: Customer.CustomerKey
+
+relationship sales-product
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship sales-date
+	fromColumn: Sales.OrderDate
+	toColumn: LocalDateTable_8d1f2a.Date

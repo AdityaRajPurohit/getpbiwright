@@ -12,6 +12,7 @@ Commands:
   kb        manage the knowledge base
   mode      show or set the level (lite|full|strict|off)
   install   install agent rules and hooks
+  audit     find waste in a Power BI project
   doctor    check the setup
   help      show this help
 
