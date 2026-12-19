@@ -33,6 +33,28 @@ test('online ok and plugin detection', () => {
   assert.equal(by('claude powerbi-authoring').status, 'ok');
 });
 
+test('local data is ok when git output is null', () => {
+  const r = doctor({ exec: () => null, root: '/w', home: home() });
+  assert.equal(r.find((c) => c.check === 'local data').detail, 'not tracked by git');
+});
+
+test('local data is ok when git output is empty', () => {
+  const r = doctor({ exec: () => '', root: '/w', home: home() });
+  assert.equal(r.find((c) => c.check === 'local data').status, 'ok');
+});
+
+test('local data fails when git tracks a workspace file', () => {
+  const r = doctor({ exec: () => '.getpbiwright/board.html\n', root: '/w', home: home() });
+  const check = r.find((c) => c.check === 'local data');
+  assert.equal(check.status, 'fail');
+  assert.match(check.detail, /\.getpbiwright\/board\.html/);
+});
+
+test('local data check is absent without a workspace root', () => {
+  const r = doctor({ exec: () => null, root: null, home: home() });
+  assert.equal(r.some((c) => c.check === 'local data'), false);
+});
+
 test('exec that throws never throws', () => {
   const r = doctor({ exec: () => { throw new Error('boom'); }, root: null, home: home() });
   assert.equal(r.find((c) => c.check === 'fabric MCP').status, 'warn');
