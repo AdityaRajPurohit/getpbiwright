@@ -8,7 +8,7 @@ export default function run(args, ctx) {
   const root = findWorkspace(ctx.cwd);
   if (!root) { ctx.err('not in a getPbiWright workspace (run pbi init)\n'); return 1; }
   let code = 0;
-  for (const a of id === 'all' ? agentIds().filter((x) => x !== 'claude') : [id]) {
+  for (const a of id === 'all' ? agentIds().filter((x) => x !== 'claude' && x !== 'claude-md') : [id]) {
     try {
       const r = installAgent(root, a);
       for (const p of r.written) ctx.out(`wrote ${p}\n`);

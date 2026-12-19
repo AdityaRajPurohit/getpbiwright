@@ -25,6 +25,16 @@ Requires Node 22+.
 
 While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH. For Claude's PowerShell tool, and on hosted Claude surfaces (claude.ai, Cowork) that may not allow plugins with a `bin/` folder, also run `npm i -g getpbiwright`.
 
+**Claude Code without the plugin** (VS Code extension where `/plugin` is missing, or no Claude app). Use the file route:
+
+```
+npm i -g getpbiwright
+pbi init
+pbi install --agent claude-md
+```
+
+This writes the rules into `CLAUDE.md` and the two Microsoft MCP servers into `.mcp.json`. Restart Claude Code and approve the project MCP servers when asked. You lose the slash commands and status line; `pbi …` commands still work.
+
 **Any other agent** (Codex, Cursor, Copilot, Gemini CLI, Windsurf, Kiro, Cline, OpenCode, Qoder). Run in the folder where you want the workspace:
 
 ```
@@ -36,6 +46,16 @@ pbi install --agent <id>
 The agent runs `pbi …` commands, so the global install puts `pbi` on PATH. To try it without installing: `npx getpbiwright init` (the agent then needs `npx getpbiwright` in place of `pbi`).
 
 `<id>`: `codex`, `cursor`, `copilot`, `gemini`, `windsurf`, `kiro`, `cline`, `opencode`, `qoder`, or `all`. Details per agent: [INSTALL.md](INSTALL.md).
+
+## GitHub Copilot (VS Code) in 5 steps
+
+1. `npm i -g getpbiwright`, then in your workspace folder run `pbi init` and `pbi install --agent copilot`.
+2. Open that folder in VS Code and switch Copilot Chat to **Agent** mode.
+3. Open `.vscode/mcp.json` and click **Start** above `powerbi-modeling` (and `fabric` if you use it). Check the tools icon in chat shows them enabled.
+4. First session only: the agent asks you to accept Microsoft's Power BI Authoring MCP EULA (https://go.microsoft.com/fwlink/?LinkId=2381247) before it touches the model. It never accepts for you. Read it, then say "I accepted the EULA" and it records the acceptance. Later sessions reuse it.
+5. Ask for the change. The rules in `.github/copilot-instructions.md` tell the agent to use the modeling MCP, not hand-edit TMDL. Check with `pbi doctor`.
+
+If Desktop shows "Fix this" errors after a file-level edit, close Desktop without saving and reopen the .pbip: Desktop holds the old model in memory.
 
 ## Workspace
 

@@ -8,6 +8,7 @@ const cursor = (r) => CURSOR_HEAD + r;
 
 export const AGENTS = {
   claude:   { label: 'Claude Code', verified: true, rulesPath: null, rulesMode: 'file', wrap: id, mcp: null },
+  'claude-md': { label: 'Claude Code without the plugin (VS Code extension, CLI)', verified: true, rulesPath: 'CLAUDE.md', rulesMode: 'block', wrap: block, mcp: { path: '.mcp.json', key: 'mcpServers' } },
   codex:    { label: 'OpenAI Codex', verified: true, rulesPath: 'AGENTS.md', rulesMode: 'block', wrap: block, mcp: null },
   cursor:   { label: 'Cursor', verified: true, rulesPath: '.cursor/rules/getpbiwright.mdc', rulesMode: 'file', wrap: cursor, mcp: { path: '.cursor/mcp.json', key: 'mcpServers' } },
   copilot:  { label: 'GitHub Copilot (VS Code)', verified: true, rulesPath: '.github/copilot-instructions.md', rulesMode: 'block', wrap: block, mcp: { path: '.vscode/mcp.json', key: 'servers' } },

@@ -14,6 +14,10 @@ Agents marked **verified** have an adapter checked against that agent's document
 
 While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH (the plugin ships `bin/pbi`). Claude's PowerShell tool does not get it: run `npm i -g getpbiwright` once. Hosted Claude surfaces (claude.ai, Cowork) may not allow plugins with `bin/`; use the global install there too.
 
+### Claude Code without the plugin
+
+If `/plugin` is not available (some VS Code setups, no Claude app), run in your workspace: `npm i -g getpbiwright`, `pbi init`, `pbi install --agent claude-md`. It writes the rules block into `CLAUDE.md` and the MCP servers into `.mcp.json`. Restart Claude Code and approve the project MCP servers. No slash commands or status line. `--agent all` does not include it, so the plugin and the file route never double up.
+
 The marketplace also lists Microsoft's `powerbi-authoring` plugin. Install it with `/plugin install powerbi-authoring@getpbiwright`.
 
 **Status line (optional).** Add to `~/.claude/settings.json`:
@@ -47,6 +51,16 @@ No-install alternative: replace `pbi` with `npx getpbiwright` (the agent must do
 | Qoder | `qoder` | generated, community-tested | `.qoder/rules/getpbiwright.md` | snippet |
 
 The two MCP servers written or printed: `powerbi-modeling` (`@microsoft/powerbi-modeling-mcp@latest`) and `fabric` (`@microsoft/fabric-mcp@latest`). `@latest` means they update on every launch.
+
+## GitHub Copilot (VS Code) in 5 steps
+
+1. `npm i -g getpbiwright`, then in your workspace folder run `pbi init` and `pbi install --agent copilot`.
+2. Open that folder in VS Code and switch Copilot Chat to **Agent** mode.
+3. Open `.vscode/mcp.json` and click **Start** above `powerbi-modeling` (and `fabric` if you use it). Check the tools icon in chat shows them enabled.
+4. First session only: the agent asks you to accept Microsoft's Power BI Authoring MCP EULA (https://go.microsoft.com/fwlink/?LinkId=2381247) before it touches the model. It never accepts for you. Read it, then say "I accepted the EULA" and it records the acceptance. Later sessions reuse it.
+5. Ask for the change. The rules in `.github/copilot-instructions.md` tell the agent to use the modeling MCP, not hand-edit TMDL. Check with `pbi doctor`.
+
+If Desktop shows "Fix this" errors after a file-level edit, close Desktop without saving and reopen the .pbip: Desktop holds the old model in memory.
 
 ## Check
 
