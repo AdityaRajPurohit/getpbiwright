@@ -82,6 +82,9 @@ test('cli: pbi board and pbi board record', async () => {
     r = await cli(['board', '--client'], d);
     assert.equal(r.code, 0, r.err);
     assert.match(r.out, /board\.html/);
-    assert.equal(readFileSync(join(d, '.getpbiwright', 'board.html'), 'utf8').includes('cost_usd'), false);
+    const html = readFileSync(join(d, '.getpbiwright', 'board.html'), 'utf8');
+    const data = JSON.parse(html.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+    assert.deepEqual(data.sessions, []);
+    assert.equal(data.client, true);
   } finally { delete process.env.GETPBIWRIGHT_HOME; }
 });
