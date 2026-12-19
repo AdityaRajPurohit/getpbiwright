@@ -34,7 +34,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
 .n{font-family:var(--num);font-variant-numeric:tabular-nums}
 h2{font-size:15px;font-weight:600;margin:0}
 button,select,input{font:inherit;color:inherit}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.sr{position:absolute;top:0;left:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
 /* shell */
 header.shell{background:var(--shell);color:var(--shell-ink);display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding:14px 28px}
@@ -81,7 +81,7 @@ main{padding:16px 28px 40px;display:grid;gap:16px;max-width:1600px;margin:0 auto
 .kpi.static{cursor:default}.kpi.static:hover{background:none}
 
 /* delivery line */
-.line-wrap{overflow-x:auto}
+.line-wrap{overflow-x:auto;position:relative}
 .line{display:grid;grid-template-columns:220px repeat(8,minmax(96px,1fr));min-width:1000px;padding:8px 8px 14px 0}
 .line .lab{padding:0 16px;display:flex;flex-direction:column;justify-content:center;gap:2px;position:sticky;left:0;z-index:2;background:var(--surface)}
 .line .lab b{font-size:13px;display:flex;align-items:center;gap:8px}
@@ -113,7 +113,7 @@ main{padding:16px 28px 40px;display:grid;gap:16px;max-width:1600px;margin:0 auto
 
 /* matrices */
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-.scroll{overflow-x:auto}
+.scroll{overflow-x:auto;position:relative}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th{font-weight:600;color:var(--ink-2);font-size:12px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);white-space:nowrap;background:var(--surface)}
 td{padding:7px 10px;border-bottom:1px solid var(--rule-2);vertical-align:middle}

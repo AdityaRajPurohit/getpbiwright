@@ -3,7 +3,7 @@ import { recordSession, writeBoards } from '../lib/board.js';
 
 const USAGE = `usage: pbi board [--client] [--open]   write .getpbiwright/board.html and the global board
        pbi board record '<json row>'     add or update this session's ledger row, then rewrite the boards
-  --client  leave out sessions, cost and tokens (a page you can show this client)
+  --client  write .getpbiwright/board-client.html without sessions, cost or tokens (a page you can show this client)
 `;
 
 export default async function run(args, ctx) {

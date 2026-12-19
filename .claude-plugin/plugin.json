@@ -6,6 +6,7 @@
     "name": "getDataWright"
   },
   "license": "MIT",
+  "types": "./hooks/band/types.d.ts",
   "mcpServers": {
     "powerbi-modeling": {
       "command": "npx",

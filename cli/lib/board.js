@@ -114,7 +114,8 @@ export function writeBoards(root, o = {}) {
   const out = {};
   if (root) {
     const data = boardData(root, o);
-    out.workspace = join(root, '.getpbiwright', 'board.html');
+    // The client copy is its own file, so the rebuild after every turn never overwrites it.
+    out.workspace = join(root, '.getpbiwright', o.client ? 'board-client.html' : 'board.html');
     writeText(out.workspace, renderBoard(data));
   }
   out.global = join(homeDir(o), 'board.html');

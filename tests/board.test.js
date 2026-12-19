@@ -81,8 +81,8 @@ test('cli: pbi board and pbi board record', async () => {
     assert.equal(r.code, 0, r.err);
     r = await cli(['board', '--client'], d);
     assert.equal(r.code, 0, r.err);
-    assert.match(r.out, /board\.html/);
-    const html = readFileSync(join(d, '.getpbiwright', 'board.html'), 'utf8');
+    assert.match(r.out, /board-client\.html/);
+    const html = readFileSync(join(d, '.getpbiwright', 'board-client.html'), 'utf8');
     const data = JSON.parse(html.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
     assert.deepEqual(data.sessions, []);
     assert.equal(data.client, true);
