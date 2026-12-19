@@ -1,0 +1,426 @@
+// Requirements registry. One REQ-###.md per requirement is the source of truth; INDEX.md and
+// DASHBOARD.md are generated from those files; audit.jsonl is an append-only, hash-chained log.
+import { readdirSync, existsSync, openSync, closeSync, appendFileSync, statSync, rmSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
+import { readText, writeText } from './fsutil.js';
+
+export const STATUSES = ['New', 'Under Analysis', 'Approved', 'In Progress', 'Implemented', 'Tested', 'Completed', 'Deprecated'];
+export const EVIDENCE_REQUIRED = new Set(['Approved', 'Implemented', 'Tested', 'Completed']);
+export const CLOSED = new Set(['Completed', 'Deprecated']);
+export const RELATIONS = ['depends_on', 'enhances', 'modifies', 'conflicts_with', 'supersedes', 'blocks', 'related_to'];
+export const IMPACT_RELATIONS = ['modifies', 'supersedes', 'conflicts_with'];
+export const TRACE = ['branch', 'pr', 'commit', 'test', 'release'];
+export const HOLDS = ['blocked', 'deferred'];
+export const SECTIONS = ['Original request', 'Interpretation (AI)', 'Acceptance criteria'];
+export const FIELDS = ['id', 'title', 'status', 'version', 'change_state', 'source', 'external_ref', 'external_url',
+  'created', 'updated', 'evidence', 'hold', ...RELATIONS, ...TRACE, 'impact'];
+const SETTABLE = new Set(['title', 'source', 'external_ref', 'external_url', ...RELATIONS]);
+const AUDIT_KEYS = ['event_id', 'ts', 'req_id', 'type', 'field', 'old', 'new', 'reason', 'source', 'session', 'actor', 'prev_hash'];
+const ID_RE = /^REQ-\d{3,}$/;
+const FILE_RE = /^REQ-(\d{3,})\.md$/;
+
+// Token-like strings. Requirements, evidence and the audit log must never hold a credential.
+const SECRET = new RegExp([
+  'gh[pousr]_[A-Za-z0-9]{20,}', 'github_pat_\\w{20,}', '\\bsk-[A-Za-z0-9_-]{20,}', '\\bAKIA[0-9A-Z]{16}\\b',
+  'xox[baprs]-[\\w-]{10,}', '\\beyJ[\\w-]{10,}\\.[\\w-]{10,}\\.[\\w-]{10,}', '-----BEGIN [A-Z ]*PRIVATE KEY-----',
+  'AccountKey=[^;\\s]{10,}', 'SharedAccessSignature=[^;\\s]{10,}',
+  '\\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\\s*[:=]\\s*[^\\s,;]{6,}',
+].join('|'), 'i');
+
+export function assertNoSecret(text, label) {
+  if (SECRET.test(String(text ?? ''))) throw new Error(`refused: ${label} looks like it contains a credential or token; remove it (never store credentials)`);
+}
+export const hasSecret = (text) => SECRET.test(String(text ?? ''));
+
+export const today = () => {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+export const splitList = (v) => String(v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+
+// ---------- projects ----------
+
+export function listProjects(root) {
+  const d = join(root, 'projects');
+  if (!existsSync(d)) return [];
+  return readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('_')).map((e) => e.name).sort();
+}
+
+export function resolveProject(root, name) {
+  const all = listProjects(root);
+  if (name) {
+    if (!all.includes(name)) throw new Error(`no such project: ${name} (projects: ${all.join(', ') || 'none'})`);
+    return name;
+  }
+  if (all.length === 1) return all[0];
+  if (!all.length) throw new Error('no project yet: run pbi new <name> first');
+  throw new Error(`several projects: pass --project <name> (${all.join(', ')})`);
+}
+
+export const reqDir = (root, project) => join(root, 'projects', project, 'requirements');
+
+// ---------- file format ----------
+
+export function parseSections(body) {
+  const t = String(body ?? '').replace(/\r\n/g, '\n');
+  const pos = [];
+  let from = 0;
+  for (const h of [...SECTIONS, 'History']) {
+    const m = t.slice(from).match(new RegExp(`^## ${esc(h)}[ \\t]*$`, 'm'));
+    if (!m) continue;
+    const start = from + m.index;
+    pos.push({ h, start, end: start + m[0].length });
+    from = start + m[0].length;
+  }
+  const sections = {};
+  pos.forEach((p, i) => { sections[p.h] = t.slice(p.end, pos[i + 1]?.start ?? t.length).replace(/^\n+/, '').replace(/\s+$/, ''); });
+  return sections;
+}
+
+export function parseReq(text) {
+  const t = String(text ?? '').replace(/\r\n/g, '\n');
+  const m = t.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  const meta = {};
+  if (m) for (const line of m[1].split('\n')) {
+    const kv = line.match(/^([\w-]+):[ \t]?(.*)$/);
+    if (kv) meta[kv[1]] = kv[2].trim();
+  }
+  const s = parseSections(m ? m[2] : t);
+  const sections = Object.fromEntries(SECTIONS.map((k) => [k, s[k] ?? '']));
+  return { meta, sections, history: s.History ?? '' };
+}
+
+export function renderReq({ meta, sections, history }) {
+  const fm = FIELDS.map((k) => `${k}: ${meta[k] ?? ''}`.trimEnd());
+  const sec = SECTIONS.map((k) => `## ${k}\n\n${(sections[k] ?? '').trim()}`.trimEnd()).join('\n\n');
+  return `---\n${fm.join('\n')}\n---\n# ${meta.id}: ${meta.title}\n\n`
+    + 'Project decisions and open items: [NOTES.md](../NOTES.md). INDEX.md and DASHBOARD.md are generated from these files.\n\n'
+    + `${sec}\n\n## History\n\n${history.trim()}\n`;
+}
+
+function checkField(k, v) {
+  v = String(v ?? '');
+  if (/[\r\n]/.test(v)) throw new Error(`invalid ${k}: must be one line`);
+  if (RELATIONS.includes(k)) for (const id of splitList(v)) if (!ID_RE.test(id)) throw new Error(`invalid ${k}: ${id} is not a REQ id`);
+  if (k === 'status' && !STATUSES.includes(v)) throw new Error(`invalid status: ${v} (valid: ${STATUSES.join(', ')})`);
+  if (k === 'hold' && v && !HOLDS.includes(v)) throw new Error(`invalid hold: ${v} (valid: ${HOLDS.join(', ')}, none)`);
+  assertNoSecret(v, k);
+  return v.trim();
+}
+
+export function listReqs(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => FILE_RE.test(f))
+    .sort((a, b) => Number(a.match(FILE_RE)[1]) - Number(b.match(FILE_RE)[1]))
+    .map((file) => ({ file, ...parseReq(readText(join(dir, file))) }))
+    .filter((r) => r.meta.id); // an empty file is an ID being allocated right now
+}
+
+function loadReq(dir, id) {
+  if (!ID_RE.test(id ?? '')) throw new Error(`invalid id: ${id}`);
+  const p = join(dir, `${id}.md`);
+  const r = parseReq(readText(p));
+  if (!r.meta.id) throw new Error(`no such requirement: ${id}`);
+  return { path: p, ...r };
+}
+
+// Next free number, claimed with an exclusive create so parallel sessions never share an ID.
+export function allocateId(dir, prefix = 'REQ') {
+  mkdirSync(dir, { recursive: true });
+  const re = new RegExp(`^${prefix}-(\\d+)\\.md$`);
+  let n = Math.max(0, ...readdirSync(dir).map((f) => Number(f.match(re)?.[1] ?? 0))) + 1;
+  for (;; n++) {
+    const id = `${prefix}-${String(n).padStart(3, '0')}`;
+    try { closeSync(openSync(join(dir, `${id}.md`), 'wx')); return id; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
+}
+
+// ---------- audit log ----------
+
+const auditPath = (dir) => join(dir, 'audit.jsonl');
+export const readAuditLines = (dir) => readText(auditPath(dir)).split('\n').map((l) => l.replace(/\r$/, '')).filter((l) => l.trim());
+export function readAudit(dir) {
+  return readAuditLines(dir).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+}
+
+function withLock(dir, fn) {
+  mkdirSync(dir, { recursive: true });
+  const lock = join(dir, '.audit.lock');
+  const deadline = Date.now() + 15000;
+  for (;;) {
+    try { closeSync(openSync(lock, 'wx')); break; } catch (e) {
+      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+      try { if (Date.now() - statSync(lock).mtimeMs > 10000) rmSync(lock, { force: true }); } catch { /* gone already */ }
+      if (Date.now() > deadline) throw new Error('audit log is locked: if no other pbi is running, delete requirements/.audit.lock');
+      sleep(5 + Math.floor(Math.random() * 20));
+    }
+  }
+  try { return fn(); } finally { rmSync(lock, { force: true }); }
+}
+
+const eventBody = (o) => Object.fromEntries(AUDIT_KEYS.map((k) => [k, o[k] == null ? '' : String(o[k])]));
+
+export function appendEvent(dir, ev) {
+  for (const k of ['old', 'new', 'reason', 'source']) assertNoSecret(ev[k], `audit ${k}`);
+  return withLock(dir, () => {
+    const lines = readAuditLines(dir);
+    let prev = '';
+    if (lines.length) { try { prev = JSON.parse(lines.at(-1)).hash ?? ''; } catch { prev = 'unreadable'; } }
+    const body = eventBody({
+      ...ev, event_id: `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`, ts: new Date().toISOString(), prev_hash: prev,
+    });
+    appendFileSync(auditPath(dir), JSON.stringify({ ...body, hash: sha256(JSON.stringify(body)) }) + '\n');
+    return body.event_id;
+  });
+}
+
+export function verifyAudit(dir) {
+  const errors = [];
+  let prev = '';
+  readAuditLines(dir).forEach((line, i) => {
+    let o;
+    try { o = JSON.parse(line); } catch { errors.push(`audit.jsonl line ${i + 1}: not JSON`); prev = 'unreadable'; return; }
+    const body = eventBody(o);
+    if (body.prev_hash !== prev) errors.push(`audit.jsonl line ${i + 1}: chain broken (a line was edited, removed or reordered)`);
+    if (o.hash !== sha256(JSON.stringify(body))) errors.push(`audit.jsonl line ${i + 1}: hash mismatch (line was edited)`);
+    prev = o.hash ?? '';
+  });
+  return errors;
+}
+
+// ---------- operations ----------
+
+const who = (o) => ({ session: o.session ?? process.env.PBI_SESSION ?? '', actor: o.actor ?? 'agent' });
+
+function readDraft(o) {
+  const out = {};
+  if (o.draft) {
+    const t = readText(o.draft);
+    if (!t.trim()) throw new Error(`draft is empty or missing: ${o.draft}`);
+    const s = parseSections(t);
+    for (const k of SECTIONS) if (s[k] !== undefined) out[k] = s[k];
+    if (!Object.keys(out).length) out['Original request'] = t.trim();
+  }
+  if (o.original !== undefined) out['Original request'] = o.original;
+  if (o.interpretation !== undefined) out['Interpretation (AI)'] = o.interpretation;
+  if (o.acceptance !== undefined) out['Acceptance criteria'] = o.acceptance;
+  for (const [k, v] of Object.entries(out)) { out[k] = String(v).replace(/\r\n/g, '\n').replace(/^\n+/, '').replace(/\s+$/, ''); assertNoSecret(out[k], k); }
+  return out;
+}
+
+function checkSet(set = {}) {
+  const out = {};
+  for (const [k, v] of Object.entries(set)) {
+    if (!SETTABLE.has(k)) throw new Error(`cannot set ${k} (settable: ${[...SETTABLE].join(', ')}; use pbi req status/link/hold for the rest)`);
+    out[k] = checkField(k, v);
+  }
+  return out;
+}
+
+export function findByExternalRef(reqs, ref) {
+  const r = String(ref ?? '').trim().toLowerCase();
+  return r ? reqs.find((q) => (q.meta.external_ref ?? '').toLowerCase() === r) : undefined;
+}
+
+export function addReq(root, o) {
+  const project = resolveProject(root, o.project);
+  const dir = reqDir(root, project);
+  const text = readDraft(o);
+  const set = checkSet({ ...(o.set ?? {}), ...(o.title !== undefined ? { title: o.title } : {}),
+    ...(o.external_ref ? { external_ref: o.external_ref } : {}), ...(o.external_url ? { external_url: o.external_url } : {}) });
+  if (!set.title) throw new Error('title is required (--title)');
+  if (!text['Original request']) throw new Error("the user's original words are required (-- <text> or --draft <file>)");
+  const source = checkField('source', o.source ?? 'chat') || 'chat';
+  if (o.approved && !o.evidence) throw new Error('refused: --approved needs --evidence (the user\'s explicit approval)');
+  const evidence = o.evidence ? checkField('evidence', o.evidence) : '';
+  const dup = findByExternalRef(listReqs(dir), set.external_ref);
+  if (dup) throw new Error(`duplicate: ${dup.meta.id} already has external_ref ${set.external_ref} (use pbi req change ${dup.meta.id})`);
+  const id = allocateId(dir);
+  const state = o.approved ? 'approved' : 'proposed';
+  const date = today();
+  const meta = { ...set, id, status: 'New', version: '1', change_state: state, source, created: date, updated: date, evidence };
+  const history = `### v1 (${date}, ${state})\n\n- created from ${source}${evidence ? ` (evidence: ${evidence})` : ''}`;
+  writeText(join(dir, `${id}.md`), renderReq({ meta, sections: text, history }));
+  appendEvent(dir, { req_id: id, type: 'create', field: '', old: '', new: set.title, reason: o.reason ?? '', source, ...who(o) });
+  if (o.approved) appendEvent(dir, { req_id: id, type: 'approve', field: 'change_state', old: 'proposed', new: 'approved', reason: `evidence: ${evidence}`, source, ...who(o) });
+  refreshViews(root, project);
+  return { id, project, file: join('projects', project, 'requirements', `${id}.md`) };
+}
+
+export function changeReq(root, o) {
+  const project = resolveProject(root, o.project);
+  const dir = reqDir(root, project);
+  const r = loadReq(dir, o.id);
+  if (!o.reason?.trim()) throw new Error('a change needs --reason');
+  assertNoSecret(o.reason, 'reason');
+  const text = readDraft(o);
+  const set = checkSet(o.set);
+  if (o.approved && !o.evidence) throw new Error('refused: --approved needs --evidence (the user\'s explicit approval)');
+  const evidence = o.evidence ? checkField('evidence', o.evidence) : '';
+  if (set.external_ref) {
+    const other = findByExternalRef(listReqs(dir), set.external_ref);
+    if (other && other.meta.id !== r.meta.id) throw new Error(`duplicate: ${other.meta.id} already has external_ref ${set.external_ref}`);
+  }
+  const secChanged = SECTIONS.filter((k) => text[k] !== undefined && text[k] !== r.sections[k]);
+  const fieldChanged = Object.keys(set).filter((k) => set[k] !== (r.meta[k] ?? ''));
+  if (!secChanged.length && !fieldChanged.length) throw new Error(`no change: ${r.meta.id} already says that`);
+  const oldV = Number(r.meta.version) || 1;
+  const newV = oldV + 1;
+  const state = o.approved ? 'approved' : 'proposed';
+  const date = today();
+  const entry = [`### v${oldV} (${r.meta.updated || r.meta.created}, ${r.meta.change_state || 'proposed'}), replaced by v${newV} on ${date} (${state}): ${o.reason.trim()}`];
+  for (const k of fieldChanged) entry.push(`- ${k}: ${r.meta[k] || '(empty)'} → ${set[k] || '(empty)'}`);
+  for (const k of secChanged) entry.push(`#### ${k} (v${oldV})\n\n${r.sections[k] || '(empty)'}`);
+  const meta = { ...r.meta, ...set, version: String(newV), change_state: state, updated: date, ...(evidence ? { evidence } : {}) };
+  const sections = { ...r.sections, ...text };
+  writeText(r.path, renderReq({ meta, sections, history: `${r.history}\n\n${entry.join('\n\n')}` }));
+  const base = { req_id: r.meta.id, reason: o.reason.trim(), source: o.source ?? 'chat', ...who(o) };
+  appendEvent(dir, { ...base, type: 'version', field: 'version', old: String(oldV), new: String(newV) });
+  for (const k of fieldChanged) appendEvent(dir, { ...base, type: 'change', field: k, old: r.meta[k] ?? '', new: set[k] });
+  for (const k of secChanged) appendEvent(dir, { ...base, type: 'change', field: k, old: r.sections[k], new: text[k] });
+  if (o.approved) appendEvent(dir, { ...base, type: 'approve', field: 'change_state', old: 'proposed', new: 'approved', reason: `evidence: ${evidence}` });
+  const impactFor = IMPACT_RELATIONS.filter((k) => fieldChanged.includes(k) && set[k]);
+  refreshViews(root, project);
+  return { id: r.meta.id, project, version: newV, changed: [...fieldChanged, ...secChanged], impactFor };
+}
+
+// Workflow updates (status, approval, hold, links) add a History line and an audit event, no new version.
+function updateMeta(root, o, type, field, value, line, reason) {
+  const project = resolveProject(root, o.project);
+  const dir = reqDir(root, project);
+  const r = loadReq(dir, o.id);
+  const old = r.meta[field] ?? '';
+  if (old === value && field !== 'change_state') throw new Error(`no change: ${field} is already ${value || '(empty)'}`);
+  const meta = { ...r.meta, [field]: value, updated: today(), ...(o.extraMeta ?? {}) };
+  writeText(r.path, renderReq({ meta, sections: r.sections, history: `${r.history}\n- ${today()}: ${line}` }));
+  appendEvent(dir, { req_id: r.meta.id, type, field, old, new: value, reason, source: o.source ?? 'chat', ...who(o) });
+  if (!o.noRefresh) refreshViews(root, project);
+  return { id: r.meta.id, project, old, new: value };
+}
+
+export function setStatus(root, o) {
+  const status = checkField('status', o.status);
+  const evidence = o.evidence ? checkField('evidence', o.evidence) : '';
+  if (EVIDENCE_REQUIRED.has(status) && !evidence)
+    throw new Error(`refused: status ${status} needs --evidence (commit, PR, test result or the user's explicit approval); never invent status`);
+  if (o.reason) assertNoSecret(o.reason, 'reason');
+  const why = [o.reason, evidence && `evidence: ${evidence}`].filter(Boolean).join('; ');
+  return updateMeta(root, { ...o, extraMeta: evidence ? { evidence } : {} }, 'status', 'status', status,
+    `status → ${status}${evidence ? ` (evidence: ${evidence})` : ''}${o.reason ? `: ${o.reason}` : ''}`, why);
+}
+
+export function approveReq(root, o) {
+  if (!o.evidence) throw new Error('refused: approve needs --evidence (the user\'s explicit approval)');
+  const evidence = checkField('evidence', o.evidence);
+  return updateMeta(root, { ...o, extraMeta: { evidence } }, 'approve', 'change_state', 'approved',
+    `current version approved (evidence: ${evidence})`, `evidence: ${evidence}`);
+}
+
+export function setHold(root, o) {
+  const hold = o.hold === 'none' ? '' : checkField('hold', o.hold);
+  if (o.reason) assertNoSecret(o.reason, 'reason');
+  return updateMeta(root, o, 'hold', 'hold', hold, `hold → ${hold || 'none'}${o.reason ? `: ${o.reason}` : ''}`, o.reason ?? '');
+}
+
+export function linkReq(root, o) {
+  const entries = Object.entries(o.links ?? {}).filter(([, v]) => v);
+  if (!entries.length) throw new Error(`nothing to link (use ${TRACE.map((k) => `--${k}`).join(', ')})`);
+  let res;
+  for (const [k, v] of entries) {
+    if (!TRACE.includes(k)) throw new Error(`unknown link type: ${k}`);
+    const project = resolveProject(root, o.project);
+    const cur = loadReq(reqDir(root, project), o.id).meta[k] ?? '';
+    const val = splitList(`${cur},${checkField(k, v)}`).filter((x, i, a) => a.indexOf(x) === i).join(', ');
+    if (val === cur) continue;
+    res = updateMeta(root, { ...o, noRefresh: true }, 'link', k, val, `linked ${k}: ${v}`, '');
+  }
+  if (!res) throw new Error('no change: already linked');
+  refreshViews(root, res.project);
+  return res;
+}
+
+// ---------- generated views and summaries ----------
+
+const cell = (s) => String(s ?? '').replace(/\|/g, '\\|');
+const GEN = (cmd) => `GENERATED by \`${cmd}\` from REQ-*.md. Do not edit and never read it back as the truth: the REQ files are.`;
+
+export function relationText(meta) {
+  return RELATIONS.filter((k) => meta[k]).map((k) => `${k} ${meta[k]}`).join('; ');
+}
+
+export function buildIndex(root, project) {
+  const dir = reqDir(root, project);
+  const reqs = listReqs(dir);
+  const open = reqs.filter((r) => !CLOSED.has(r.meta.status)).length;
+  const lines = [`# Requirements index: ${project}`, '', GEN('pbi req index'), '', `${reqs.length} requirements · ${open} open`, ''];
+  if (reqs.length) {
+    lines.push('| ID | Title | Status | v | Change | Relations | External |', '|---|---|---|---|---|---|---|');
+    for (const { meta: m, file } of reqs)
+      lines.push(`| [${m.id}](${file}) | ${cell(m.title)} | ${cell(m.status)}${m.hold ? ` (${m.hold})` : ''} | ${cell(m.version)} | ${cell(m.change_state)} | ${cell(relationText(m))} | ${cell(m.external_ref)} |`);
+  }
+  const text = lines.join('\n') + '\n';
+  writeText(join(dir, 'INDEX.md'), text);
+  return text;
+}
+
+// Every write regenerates the views, so they never drift from the REQ files.
+export function refreshViews(root, project) {
+  buildIndex(root, project);
+}
+
+export function reqSummary(root) {
+  let total = 0, open = 0;
+  for (const p of listProjects(root)) for (const r of listReqs(reqDir(root, p))) { total++; if (!CLOSED.has(r.meta.status)) open++; }
+  return { total, open };
+}
+
+// ---------- validation ----------
+
+export function validateProject(root, project) {
+  const dir = reqDir(root, project);
+  const errors = [], warnings = [];
+  const pre = (m) => `${project}: ${m}`;
+  for (const e of verifyAudit(dir)) errors.push(pre(e));
+  const events = readAudit(dir);
+  for (const l of readAuditLines(dir)) if (hasSecret(l)) { errors.push(pre('audit.jsonl contains a credential-like string')); break; }
+  const reqs = listReqs(dir);
+  const ids = new Set(reqs.map((r) => r.meta.id));
+  for (const r of reqs) {
+    const m = r.meta;
+    const at = (s) => pre(`${r.file}: ${s}`);
+    if (`${m.id}.md` !== r.file) errors.push(at(`id ${m.id} does not match the file name`));
+    if (!STATUSES.includes(m.status)) errors.push(at(`invalid status ${m.status}`));
+    if (!['proposed', 'approved'].includes(m.change_state)) errors.push(at(`change_state must be proposed or approved`));
+    if (m.hold && !HOLDS.includes(m.hold)) errors.push(at(`invalid hold ${m.hold}`));
+    if (EVIDENCE_REQUIRED.has(m.status) && !m.evidence) errors.push(at(`status ${m.status} without evidence`));
+    if (!r.sections['Original request']) errors.push(at('no Original request'));
+    const mine = events.filter((e) => e.req_id === m.id);
+    if (!mine.some((e) => e.type === 'create')) errors.push(at('no create event in audit.jsonl (written by hand?)'));
+    const v = Number(m.version);
+    const bumps = mine.filter((e) => e.type === 'version').length;
+    if (!Number.isInteger(v) || v !== 1 + bumps) errors.push(at(`version ${m.version} but audit.jsonl records ${1 + bumps} (edited outside pbi req?)`));
+    const lastStatus = mine.filter((e) => e.type === 'status').at(-1)?.new ?? 'New';
+    if (m.status !== lastStatus) errors.push(at(`status ${m.status} but audit.jsonl says ${lastStatus}`));
+    for (const k of RELATIONS) for (const id of splitList(m[k])) if (!ids.has(id)) warnings.push(at(`${k} ${id}: no such requirement`));
+    if (hasSecret(readText(join(dir, r.file)))) errors.push(at('contains a credential-like string'));
+    if (m.status === 'Completed' && !TRACE.some((k) => m[k])) warnings.push(at('Completed but no branch/PR/commit/test/release link (pbi req link)'));
+    if (!r.sections['Acceptance criteria'] && !CLOSED.has(m.status)) warnings.push(at('no acceptance criteria'));
+  }
+  return { errors, warnings };
+}
+
+export function validate(root, project) {
+  const projects = project ? [resolveProject(root, project)] : listProjects(root);
+  const out = { errors: [], warnings: [] };
+  for (const p of projects) {
+    const r = validateProject(root, p);
+    out.errors.push(...r.errors);
+    out.warnings.push(...r.warnings);
+  }
+  return out;
+}

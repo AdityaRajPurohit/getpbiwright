@@ -36,7 +36,7 @@ test('agents table matches the contract', () => {
 
 test('every skill has name = folder and a description', () => {
   const dirs = readdirSync(join(root, 'skills'));
-  assert.equal(dirs.length, 8);
+  assert.equal(dirs.length, 9);
   for (const d of dirs) {
     const t = readText(join(root, 'skills', d, 'SKILL.md')).replace(/\r\n/g, '\n');
     const m = t.match(/^---\nname: (.+)\ndescription: (.+)\n---\n/);
@@ -55,6 +55,7 @@ test('rules file is lean and names the kb commands', () => {
   const t = readText(join(root, 'rules', 'getpbiwright.md'));
   assert.ok(t.split('\n').length <= 80);
   assert.ok(t.includes('pbi kb find') && t.includes('pbi kb add'));
+  assert.ok(t.includes('pbi req') && t.includes('--evidence') && t.includes('verbatim'));
 });
 
 test('TOML escaping', () => {

@@ -8,3 +8,4 @@ Rules for AI agents working in this workspace:
 4. Keep each project's state in `projects/<Project>/NOTES.md` (State, Decisions, Open items, Next step).
 5. Move superseded material to `_archive/`; never delete it.
 6. Never put credentials in this folder; use environment variables.
+7. Capture every requirement or change with `pbi req` in `projects/<Project>/requirements/`: propose the draft, write only after the user confirms. REQ-*.md files are the truth; INDEX.md and DASHBOARD.md are generated.
