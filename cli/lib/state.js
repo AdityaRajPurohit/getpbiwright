@@ -86,6 +86,15 @@ export function markNudged(root, id) {
   const s = load(root);
   if (!s) return false;
   const sessions = sessionsOf(s);
-  save(root, { ...s, sessions: cap({ ...sessions, [id]: { startedMs: sessions[id]?.startedMs ?? Date.now(), nudged: true } }) });
+  save(root, { ...s, sessions: cap({ ...sessions, [id]: { ...sessions[id], startedMs: sessions[id]?.startedMs ?? Date.now(), nudged: true } }) });
+  return true;
+}
+
+// Merges fields into one session entry; false (nothing saved) when the state file is unreadable.
+export function updateSession(root, id, patch) {
+  const s = load(root);
+  if (!s) return false;
+  const sessions = sessionsOf(s);
+  save(root, { ...s, sessions: cap({ ...sessions, [id]: { nudged: false, ...sessions[id], startedMs: sessions[id]?.startedMs ?? Date.now(), ...patch } }) });
   return true;
 }

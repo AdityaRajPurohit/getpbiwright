@@ -538,6 +538,38 @@ export function reqSummary(root) {
   return { total, open };
 }
 
+// ---------- capture reminders (hooks) ----------
+
+// Best-effort heuristic: a user line that reads like a requirement or a change. It can be wrong both ways.
+const STRONG = /\bas an? [\w -]{2,40},? i (want|need)\b|\bacceptance criteria\b|\buser story\b|\bwork item\b/i;
+const MEDIUM = /\b(must|should|needs? to|has to|have to|required|requirement|i want|we want|i need|we need|(client|customer|business|user|stakeholder)s? (wants?|asked|needs?|requested)|instead of|change (it|this|that|the [\w ]{1,30}) to|add (a|an|the) [\w ]{2,30}(column|measure|page|visual|filter|slicer|kpi|report|table|field))\b/i;
+const NOT_REQ = /^\s*(\/|<|please (run|commit|push|show|read|open|explain)|(run|commit|push|show|read|open|explain|go|yes|no|ok|thanks|start|wrap up|save state)\b)/i;
+
+export function looksLikeRequirement(text) {
+  const t = String(text ?? '').trim();
+  if (t.length < 25 || NOT_REQ.test(t) || /<(command-|local-command|system-reminder)/.test(t)) return false;
+  return STRONG.test(t) || MEDIUM.test(t);
+}
+
+const reqWords = (s) => new Set(String(s).toLowerCase().match(/[a-z0-9]{3,}/g) ?? []);
+// Share of the statement's words that appear in one REQ's title + original request.
+function coverage(statement, req) {
+  const a = reqWords(statement), b = reqWords(`${req.meta.title}\n${req.sections['Original request']}`);
+  if (!a.size) return 1;
+  let n = 0;
+  for (const w of a) if (b.has(w)) n++;
+  return n / a.size;
+}
+
+// Counts what this session captured (audit events carrying its id) and lists statements no REQ covers.
+export function captureReport(root, sessionId, statements) {
+  const reqs = listProjects(root).flatMap((p) => listReqs(reqDir(root, p)));
+  const captured = listProjects(root).flatMap((p) => readAudit(reqDir(root, p)))
+    .filter((e) => e.session === sessionId && (e.type === 'create' || e.type === 'version')).length;
+  const missed = statements.filter(looksLikeRequirement).filter((s) => !reqs.some((r) => coverage(s, r) >= 0.6));
+  return { captured, missed: [...new Set(missed)] };
+}
+
 // ---------- validation ----------
 
 export function validateProject(root, project) {
