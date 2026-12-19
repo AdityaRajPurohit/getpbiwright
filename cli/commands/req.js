@@ -3,6 +3,7 @@ import { findWorkspace } from '../lib/workspace.js';
 import {
   addReq, changeReq, setStatus, approveReq, setHold, linkReq, refreshViews, validate, resolveProject, listProjects, TRACE,
 } from '../lib/req.js';
+import { planImport, formatPlan, applyImport } from '../lib/req-import.js';
 
 const USAGE = `usage: pbi req <command> [--project P]
   add     --title T [--source S] [--external-ref ID] [--external-url URL] [--set rel=REQ-x] [--draft F] [--interpretation T] [--acceptance T] -- <user's words>
@@ -11,6 +12,7 @@ const USAGE = `usage: pbi req <command> [--project P]
   approve <REQ-id> --evidence E
   hold    <REQ-id> blocked|deferred|none [--reason R]
   link    <REQ-id> [--branch B] [--pr P] [--commit C] [--test T] [--release R]
+  import  [file] [--apply] [--include-possible]   (no file: every file in requirements/inbox/)
   index | validate
 common: --session ID --actor NAME
 `;
@@ -24,6 +26,7 @@ const SPEC = {
   approve: { values: [...COMMON, 'evidence'] },
   hold: { values: [...COMMON, 'reason'] },
   link: { values: [...COMMON, ...TRACE] },
+  import: { values: COMMON, bools: ['apply', 'include-possible'] },
   index: { values: COMMON },
   validate: { values: COMMON },
 };
@@ -105,6 +108,10 @@ export default function run(args, ctx) {
       need(a.pos[0], 'link needs a REQ id');
       const r = linkReq(root, { ...base, id: a.pos[0], links: Object.fromEntries(TRACE.map((k) => [k, f[k]])) });
       ctx.out(`${r.id}: linked\n`);
+    } else if (sub === 'import') {
+      const o = { ...base, file: path(a.pos[0]), includePossible: f['include-possible'] };
+      if (!f.apply) ctx.out(formatPlan(root, planImport(root, o)));
+      else for (const l of applyImport(root, o).results) ctx.out(l + '\n');
     } else if (sub === 'index') {
       const ps = f.project ? [resolveProject(root, f.project)] : listProjects(root);
       for (const p of ps) { refreshViews(root, p); ctx.out(`regenerated projects/${p}/requirements/INDEX.md\n`); }
