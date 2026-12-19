@@ -15,7 +15,7 @@ Requirements live in `projects/<P>/requirements/`. One `REQ-###.md` per requirem
    - Change: `pbi req change REQ-x --project <P> --reason "<why>" --draft <file> [--set modifies=REQ-y] --session <id>`
    - Import: `pbi req import [file] --project <P> --apply` (moves the original to `processed/`).
    The session id is in the SessionStart line. Add `--approved --evidence "<the user's words>"` only when the user explicitly approved the wording.
-5. When `pbi req change` prints `impact analysis needed`, run `pbi req impact new REQ-x --project <P> [--objects "<model/report objects the user named>"]` and show the IMPACT file. The decision is the user's: `pbi req impact decide IMPACT-### --decision "<their words>"`.
+5. When add or change sets modifies, supersedes or conflicts_with, pbi creates `impact/IMPACT-###.md` and says so. Show it to the user. Add model/report objects only when the user names them: `pbi req impact IMPACT-### --objects "Sales[Margin], Overview page"`. The decision is the user's: `pbi req impact IMPACT-### --decision "<their words>"`. A decision never approves the change.
 6. Status: `pbi req status REQ-x "In Progress"`. Approved, Implemented, Tested and Completed need `--evidence` (commit, PR, test result or the user's explicit approval). Never invent status. Link work with `pbi req link REQ-x --pr <url> --commit <sha>`.
 7. Run `pbi req validate` and reply with one line: what was captured (REQ ids) and the next action.
 

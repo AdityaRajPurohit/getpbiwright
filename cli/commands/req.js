@@ -1,7 +1,7 @@
 import { isAbsolute, resolve } from 'node:path';
 import { findWorkspace } from '../lib/workspace.js';
 import {
-  addReq, changeReq, setStatus, approveReq, setHold, linkReq, refreshViews, validate, resolveProject, listProjects, TRACE,
+  addReq, changeReq, setStatus, approveReq, setHold, linkReq, refreshViews, createImpact, updateImpact, validate, resolveProject, listProjects, TRACE,
 } from '../lib/req.js';
 import { planImport, formatPlan, applyImport } from '../lib/req-import.js';
 
@@ -12,6 +12,7 @@ const USAGE = `usage: pbi req <command> [--project P]
   approve <REQ-id> --evidence E
   hold    <REQ-id> blocked|deferred|none [--reason R]
   link    <REQ-id> [--branch B] [--pr P] [--commit C] [--test T] [--release R]
+  impact  new <REQ-id> [--objects "A, B"]  |  impact <IMPACT-id> [--objects "A, B"] [--decision D]
   import  [file] [--apply] [--include-possible]   (no file: every file in requirements/inbox/)
   index | validate
 common: --session ID --actor NAME
@@ -20,12 +21,13 @@ common: --session ID --actor NAME
 class UsageError extends Error {}
 const COMMON = ['project', 'session', 'actor', 'source'];
 const SPEC = {
-  add: { values: [...COMMON, 'title', 'external-ref', 'external-url', 'draft', 'interpretation', 'acceptance', 'evidence', 'reason'], multi: ['set'], bools: ['approved'] },
-  change: { values: [...COMMON, 'reason', 'draft', 'original', 'interpretation', 'acceptance', 'evidence'], multi: ['set'], bools: ['approved'] },
+  add: { values: [...COMMON, 'objects', 'title', 'external-ref', 'external-url', 'draft', 'interpretation', 'acceptance', 'evidence', 'reason'], multi: ['set'], bools: ['approved'] },
+  change: { values: [...COMMON, 'objects', 'reason', 'draft', 'original', 'interpretation', 'acceptance', 'evidence'], multi: ['set'], bools: ['approved'] },
   status: { values: [...COMMON, 'evidence', 'reason'] },
   approve: { values: [...COMMON, 'evidence'] },
   hold: { values: [...COMMON, 'reason'] },
   link: { values: [...COMMON, ...TRACE] },
+  impact: { values: [...COMMON, 'objects', 'decision'] },
   import: { values: COMMON, bools: ['apply', 'include-possible'] },
   index: { values: COMMON },
   validate: { values: COMMON },
@@ -80,18 +82,19 @@ export default function run(args, ctx) {
       const r = addReq(root, {
         ...base, title: f.title, external_ref: f['external-ref'], external_url: f['external-url'], set: sets(f.set),
         draft: path(f.draft), original: body, interpretation: f.interpretation, acceptance: f.acceptance,
-        approved: f.approved, evidence: f.evidence, reason: f.reason,
+        approved: f.approved, evidence: f.evidence, reason: f.reason, objects: f.objects,
       });
       ctx.out(`created ${r.id} (${r.file})\n`);
+      if (r.impact) ctx.out(`impact analysis ${r.impact} created: show it to the user; the decision is theirs\n`);
     } else if (sub === 'change') {
       need(a.pos[0], 'change needs a REQ id');
       const body = a.body ?? (a.pos.length > 1 ? a.pos.slice(1).join(' ') : undefined);
       const r = changeReq(root, {
         ...base, id: a.pos[0], reason: f.reason, draft: path(f.draft), original: f.original ?? body,
-        interpretation: f.interpretation, acceptance: f.acceptance, set: sets(f.set), approved: f.approved, evidence: f.evidence,
+        interpretation: f.interpretation, acceptance: f.acceptance, set: sets(f.set), approved: f.approved, evidence: f.evidence, objects: f.objects,
       });
       ctx.out(`changed ${r.id} to v${r.version} (${r.changed.join(', ')})\n`);
-      if (r.impactFor.length) ctx.out(`impact analysis needed: ${r.id} ${r.impactFor.join(', ')}\n`);
+      if (r.impact) ctx.out(`impact analysis ${r.impact} created (${r.impactFor.join(', ')}): show it to the user; the decision is theirs\n`);
     } else if (sub === 'status') {
       need(a.pos.length >= 2, 'status needs a REQ id and a status');
       const r = setStatus(root, { ...base, id: a.pos[0], status: a.pos.slice(1).join(' '), evidence: f.evidence, reason: f.reason });
@@ -108,6 +111,16 @@ export default function run(args, ctx) {
       need(a.pos[0], 'link needs a REQ id');
       const r = linkReq(root, { ...base, id: a.pos[0], links: Object.fromEntries(TRACE.map((k) => [k, f[k]])) });
       ctx.out(`${r.id}: linked\n`);
+    } else if (sub === 'impact') {
+      if (a.pos[0] === 'new') {
+        need(a.pos[1], 'impact new needs a REQ id');
+        const r = createImpact(root, { ...base, id: a.pos[1], objects: f.objects });
+        ctx.out(`created ${r.id} (affected: ${r.affected.map((x) => x.id).join(', ') || 'none'})\n`);
+      } else {
+        need(a.pos[0], 'impact needs new <REQ-id> or an IMPACT id');
+        const r = updateImpact(root, { ...base, impact: a.pos[0], objects: f.objects, decision: f.decision });
+        ctx.out(`updated ${r.id}\n`);
+      }
     } else if (sub === 'import') {
       const o = { ...base, file: path(a.pos[0]), includePossible: f['include-possible'] };
       if (!f.apply) ctx.out(formatPlan(root, planImport(root, o)));
