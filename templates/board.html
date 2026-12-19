@@ -130,6 +130,7 @@ tr:last-child td{border-bottom:0}
 .sq.empty{background:none;border:1.5px dashed var(--mute)}
 .sq.dev{--c:var(--dev)}.sq.cl{--c:var(--client)}
 .orph td{background:var(--dev-soft)}
+.linkbtn{all:unset;cursor:pointer;color:var(--client);text-decoration:underline;text-underline-offset:2px;font-weight:600}
 .mx td.c button{position:relative}.cellmk{position:absolute;top:4px;right:4px;width:10px;height:10px;color:var(--bad);background-color:var(--surface)}
 .tag{font:11px var(--sans);color:var(--ink-2);margin-left:6px}
 .rowh{font-family:var(--num);font-weight:600;white-space:nowrap}
@@ -304,10 +305,10 @@ function statusPriority(reqs) {
   const counts = PRIORITIES.map((p) => cols.map((s) => cell(p, s).length));
   const stuckIn = PRIORITIES.map((p) => cols.map((s) => cell(p, s).filter(isStuck).length));
   const max = Math.max(1, ...counts.flat());
-  const tint = mxOrigin === 'developer' ? '208,138,30' : '15,123,138';
+  const tint = mxOrigin === 'developer' ? 'var(--dev)' : 'var(--client)';
   const body = PRIORITIES.map((p, i) => counts[i].some(Boolean) || p ? `<tr><td>${p ? esc(p) : '<span style="color:var(--ink-2)">No priority</span>'}</td>${counts[i].map((n, j) => {
     const a = n ? 0.12 + 0.6 * (n / max) : 0;
-    return n ? `<td class="c" style="background:rgba(${tint},${a.toFixed(2)});${a > 0.45 ? 'color:#fff' : ''}"><button type="button" data-prio="${esc(p)}" data-status="${esc(cols[j])}" aria-label="${n} ${esc(p || 'no priority')} at ${esc(cols[j])}${stuckIn[i][j] ? `, ${stuckIn[i][j]} blocked or deferred` : ''}">${stuckIn[i][j] ? '<span class="mk hatch cellmk" aria-hidden="true"></span>' : ''}${n}</button></td>` : '<td class="c z">0</td>';
+    return n ? `<td class="c" style="background:color-mix(in srgb,${tint} ${Math.round(a * 100)}%,transparent);${a > 0.45 ? 'color:#fff' : ''}"><button type="button" data-prio="${esc(p)}" data-status="${esc(cols[j])}" aria-label="${n} ${esc(p || 'no priority')} at ${esc(cols[j])}${stuckIn[i][j] ? `, ${stuckIn[i][j]} blocked or deferred` : ''}">${stuckIn[i][j] ? '<span class="mk hatch cellmk" aria-hidden="true"></span>' : ''}${n}</button></td>` : '<td class="c z">0</td>';
   }).join('')}</tr>` : '').join('');
   const seg = ['client', 'developer', ''].map((o) => `<button type="button" data-mx="${o}" aria-pressed="${mxOrigin === o}">${o ? (o === 'client' ? 'Client' : 'Developer') : 'All'}</button>`).join('');
   return `<section class="panel" aria-labelledby="sp-h"><div class="ph"><h2 id="sp-h">Status × priority</h2><p>count of requirements</p><span class="seg" role="group" aria-label="Origin">${seg}</span></div>
