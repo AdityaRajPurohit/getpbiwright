@@ -99,6 +99,21 @@ test('two parallel adds get different IDs and a valid audit chain', async () => 
   assert.ok(!existsSync(join(dir(d), '.audit.lock')));
 });
 
+test('parallel changes to one REQ never lose an update', async () => {
+  const d = ws();
+  addReq(d, STORY);
+  const bin = fileURLToPath(new URL('../cli/pbi.js', import.meta.url));
+  const one = (n) => new Promise((res) => {
+    const c = spawn(process.execPath, [bin, 'req', 'change', 'REQ-001', '--reason', `edit ${n}`, '--interpretation', `version from ${n}`], { cwd: d });
+    c.on('close', res);
+  });
+  assert.deepEqual(await Promise.all([1, 2, 3, 4].map(one)), [0, 0, 0, 0]);
+  const q = listReqs(dir(d))[0];
+  assert.equal(q.meta.version, '5');
+  assert.equal((q.history.match(/^### v\d/gm) ?? []).length, 5);
+  assert.deepEqual(validate(d).errors, []);
+});
+
 test('tampering with audit.jsonl fails validate', async () => {
   const d = ws();
   addReq(d, STORY);

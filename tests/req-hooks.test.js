@@ -72,4 +72,9 @@ test('looksLikeRequirement heuristic and coverage', () => {
   const d = ws();
   addReq(d, { title: 'Fiscal slicer', original: 'We need a slicer for the fiscal year on every page.' });
   assert.deepEqual(captureReport(d, 'none', ['We need a slicer for the fiscal year on every page!']).missed, []);
+  // Two stories pasted in one message, captured as two REQs: nothing missed; a third uncaptured one is listed alone.
+  addReq(d, { title: 'Return rate', original: 'As a store manager I want the return rate by store per month.' });
+  const two = 'We need a slicer for the fiscal year on every page.\n\nAs a store manager I want the return rate by store per month.';
+  assert.deepEqual(captureReport(d, 'none', [two]).missed, []);
+  assert.deepEqual(captureReport(d, 'none', [`${two}\n\nThe overview page must show stock cover in days.`]).missed, ['The overview page must show stock cover in days.']);
 });

@@ -149,7 +149,11 @@ export function readAudit(dir) {
   return readAuditLines(dir).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 }
 
+// One lock per requirements folder, reentrant within this process: every read-modify-write and
+// every audit append runs under it, so parallel sessions never lose an update or fork the chain.
+const held = new Map();
 function withLock(dir, fn) {
+  if (held.get(dir)) { held.set(dir, held.get(dir) + 1); try { return fn(); } finally { held.set(dir, held.get(dir) - 1); } }
   mkdirSync(dir, { recursive: true });
   const lock = join(dir, '.audit.lock');
   const deadline = Date.now() + 15000;
@@ -161,8 +165,11 @@ function withLock(dir, fn) {
       sleep(5 + Math.floor(Math.random() * 20));
     }
   }
-  try { return fn(); } finally { rmSync(lock, { force: true }); }
+  held.set(dir, 1);
+  try { return fn(); } finally { held.delete(dir); rmSync(lock, { force: true }); }
 }
+const locked = (fn) => (root, o) => withLock(reqDir(root, resolveProject(root, o.project)), () => fn(root, o));
+export const withProjectLock = (root, project, fn) => withLock(reqDir(root, resolveProject(root, project)), fn);
 
 const eventBody = (o) => Object.fromEntries(AUDIT_KEYS.map((k) => [k, o[k] == null ? '' : String(o[k])]));
 
@@ -228,7 +235,7 @@ export function findByExternalRef(reqs, ref) {
   return r ? reqs.find((q) => (q.meta.external_ref ?? '').toLowerCase() === r) : undefined;
 }
 
-export function addReq(root, o) {
+export const addReq = locked(function addReq(root, o) {
   const project = resolveProject(root, o.project);
   const dir = reqDir(root, project);
   const text = readDraft(o);
@@ -253,9 +260,9 @@ export function addReq(root, o) {
   const impact = impactFor.length ? createImpact(root, { ...o, project, id, noRefresh: true }).id : '';
   refreshViews(root, project);
   return { id, project, file: join('projects', project, 'requirements', `${id}.md`), impact };
-}
+});
 
-export function changeReq(root, o) {
+export const changeReq = locked(function changeReq(root, o) {
   const project = resolveProject(root, o.project);
   const dir = reqDir(root, project);
   const r = loadReq(dir, o.id);
@@ -292,7 +299,7 @@ export function changeReq(root, o) {
   const impact = impactFor.length ? createImpact(root, { ...o, project, id: r.meta.id, noRefresh: true }).id : '';
   refreshViews(root, project);
   return { id: r.meta.id, project, version: newV, changed: [...fieldChanged, ...secChanged], impactFor, impact };
-}
+});
 
 // Workflow updates (status, approval, hold, links) add a History line and an audit event, no new version.
 function updateMeta(root, o, type, field, value, line, reason) {
@@ -308,7 +315,7 @@ function updateMeta(root, o, type, field, value, line, reason) {
   return { id: r.meta.id, project, old, new: value };
 }
 
-export function setStatus(root, o) {
+export const setStatus = locked(function setStatus(root, o) {
   const status = checkField('status', o.status);
   const evidence = o.evidence ? checkField('evidence', o.evidence) : '';
   if (EVIDENCE_REQUIRED.has(status) && !evidence)
@@ -317,22 +324,22 @@ export function setStatus(root, o) {
   const why = [o.reason, evidence && `evidence: ${evidence}`].filter(Boolean).join('; ');
   return updateMeta(root, { ...o, extraMeta: evidence ? { evidence } : {} }, 'status', 'status', status,
     `status → ${status}${evidence ? ` (evidence: ${evidence})` : ''}${o.reason ? `: ${o.reason}` : ''}`, why);
-}
+});
 
-export function approveReq(root, o) {
+export const approveReq = locked(function approveReq(root, o) {
   if (!o.evidence) throw new Error('refused: approve needs --evidence (the user\'s explicit approval)');
   const evidence = checkField('evidence', o.evidence);
   return updateMeta(root, { ...o, extraMeta: { evidence } }, 'approve', 'change_state', 'approved',
     `current version approved (evidence: ${evidence})`, `evidence: ${evidence}`);
-}
+});
 
-export function setHold(root, o) {
+export const setHold = locked(function setHold(root, o) {
   const hold = o.hold === 'none' ? '' : checkField('hold', o.hold);
   if (o.reason) assertNoSecret(o.reason, 'reason');
   return updateMeta(root, o, 'hold', 'hold', hold, `hold → ${hold || 'none'}${o.reason ? `: ${o.reason}` : ''}`, o.reason ?? '');
-}
+});
 
-export function linkReq(root, o) {
+export const linkReq = locked(function linkReq(root, o) {
   const entries = Object.entries(o.links ?? {}).filter(([, v]) => v);
   if (!entries.length) throw new Error(`nothing to link (use ${TRACE.map((k) => `--${k}`).join(', ')})`);
   let res;
@@ -347,7 +354,7 @@ export function linkReq(root, o) {
   if (!res) throw new Error('no change: already linked');
   refreshViews(root, res.project);
   return res;
-}
+});
 
 // ---------- impact analysis ----------
 
@@ -380,7 +387,7 @@ function renderImpact(m, body) {
   return `---\n${fm.join('\n')}\n---\n${body.trim()}\n`;
 }
 
-export function createImpact(root, o) {
+export const createImpact = locked(function createImpact(root, o) {
   const project = resolveProject(root, o.project);
   const dir = reqDir(root, project);
   const r = loadReq(dir, o.id);
@@ -400,9 +407,9 @@ export function createImpact(root, o) {
   writeText(r.path, renderReq({ meta: { ...r.meta, impact: [...cur, id].join(', ') }, sections: r.sections, history: `${r.history}\n- ${today()}: impact analysis ${id} created` }));
   if (!o.noRefresh) refreshViews(root, project);
   return { id, project, affected };
-}
+});
 
-export function updateImpact(root, o) {
+export const updateImpact = locked(function updateImpact(root, o) {
   const project = resolveProject(root, o.project);
   const dir = reqDir(root, project);
   if (!/^IMPACT-\d{3,}$/.test(o.impact ?? '')) throw new Error(`invalid impact id: ${o.impact}`);
@@ -428,7 +435,7 @@ export function updateImpact(root, o) {
   writeText(p, renderImpact(m, body));
   refreshViews(root, project);
   return { id: o.impact, project };
-}
+});
 
 // ---------- generated views and summaries ----------
 
@@ -566,7 +573,9 @@ export function captureReport(root, sessionId, statements) {
   const reqs = listProjects(root).flatMap((p) => listReqs(reqDir(root, p)));
   const captured = listProjects(root).flatMap((p) => readAudit(reqDir(root, p)))
     .filter((e) => e.session === sessionId && (e.type === 'create' || e.type === 'version')).length;
-  const missed = statements.filter(looksLikeRequirement).filter((s) => !reqs.some((r) => coverage(s, r) >= 0.6));
+  // Paragraphs, so one message holding two stories captured as two REQs counts as covered.
+  const paras = statements.flatMap((s) => String(s).split(/\n\s*\n/)).map((s) => s.trim()).filter(Boolean);
+  const missed = paras.filter(looksLikeRequirement).filter((s) => !reqs.some((r) => coverage(s, r) >= 0.6));
   return { captured, missed: [...new Set(missed)] };
 }
 

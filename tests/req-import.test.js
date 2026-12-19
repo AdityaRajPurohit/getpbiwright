@@ -106,6 +106,17 @@ test('csv and Excel-style xlsx: one item per row, columns kept verbatim, batch d
   assert.ok(listReqs(dir(d)).every((q) => q.meta.status === 'New'));
 });
 
+test('same file name imported twice in one second keeps both originals', () => {
+  const d = ws();
+  inbox(d, 'story.md', 'Title: One\n\nFirst story about stock cover.');
+  applyImport(d, {});
+  inbox(d, 'story.md', 'Title: Two\n\nSecond story about return rates.');
+  applyImport(d, {});
+  const kept = readdirSync(join(dir(d), 'processed')).filter((f) => f.endsWith('.md')).map((f) => readFileSync(join(dir(d), 'processed', f), 'utf8'));
+  assert.equal(kept.length, 2);
+  assert.ok(kept.some((t) => /First/.test(t)) && kept.some((t) => /Second/.test(t)));
+});
+
 test('credentials in an inbox file are refused and the file stays', () => {
   const d = ws();
   inbox(d, 'bad.md', 'Connect to the warehouse with password=Sup3rSecret!');

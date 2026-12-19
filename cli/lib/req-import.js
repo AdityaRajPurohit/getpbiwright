@@ -1,10 +1,10 @@
 // Import requirements from pasted text saved as a file, or from files in requirements/inbox/.
 // Default is a dry run that prints proposals; apply writes through addReq/changeReq and moves the original.
-import { readdirSync, readFileSync, existsSync, copyFileSync, rmSync, mkdirSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, copyFileSync, rmSync, mkdirSync, constants } from 'node:fs';
 import { join, basename, extname, resolve, relative } from 'node:path';
 import { parseCsv, readXlsx } from './table.js';
 import {
-  resolveProject, reqDir, listReqs, addReq, changeReq, appendEvent, findByExternalRef, hasSecret, sha256, refreshViews,
+  resolveProject, reqDir, listReqs, addReq, changeReq, appendEvent, findByExternalRef, hasSecret, sha256, refreshViews, withProjectLock,
 } from './req.js';
 
 export const IMPORT_EXT = ['.md', '.txt', '.csv', '.xlsx'];
@@ -150,7 +150,12 @@ export function formatPlan(root, { project, plan }) {
 
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
 
+// Planning and writing under one lock: a parallel import cannot add the same external_ref twice.
 export function applyImport(root, o) {
+  return withProjectLock(root, o.project, () => applyLocked(root, o));
+}
+
+function applyLocked(root, o) {
   const planned = planImport(root, o);
   const { project } = planned;
   const dir = reqDir(root, project);
@@ -179,9 +184,14 @@ export function applyImport(root, o) {
     // A file with items left for the user to decide stays in the inbox.
     if (skippedPossible || f.items.some((p) => p.kind === 'refused')) { results.push(`${basename(f.file)}: ${done.join(', ')}; kept in inbox`); continue; }
     const buf = readFileSync(f.file);
-    const dest = join(dir, 'processed', `${stamp()}-${basename(f.file)}`);
     mkdirSync(join(dir, 'processed'), { recursive: true });
-    copyFileSync(f.file, dest);
+    // Never overwrite an archived original: claim the name exclusively, add -2, -3 on a clash.
+    let dest;
+    for (let n = 1; ; n++) {
+      const ext = extname(f.file), stem = basename(f.file, ext);
+      dest = join(dir, 'processed', `${stamp()}-${stem}${n > 1 ? `-${n}` : ''}${ext}`);
+      try { copyFileSync(f.file, dest, constants.COPYFILE_EXCL); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    }
     const inInbox = resolve(f.file).toLowerCase().startsWith(resolve(inbox).toLowerCase());
     if (inInbox) rmSync(f.file);
     appendEvent(dir, { req_id: done.map((d) => d.match(/REQ-\d+/)?.[0]).filter(Boolean).join(', '), type: 'import', field: 'file',
