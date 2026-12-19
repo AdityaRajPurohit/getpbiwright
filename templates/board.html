@@ -7,7 +7,7 @@
 <style>
 :root{
   --shell:#13202b;--shell-ink:#ffffff;--shell-dim:#a9b8c4;
-  --bg:#f3f5f7;--surface:#ffffff;--ink:#13202b;--ink-2:#4f5d6a;--mute:#8a96a3;--rule:#dde2e7;--rule-2:#eef1f4;
+  --bg:#f3f5f7;--surface:#ffffff;--ink:#13202b;--ink-2:#4f5d6a;--mute:#6b7682;--rule:#dde2e7;--rule-2:#eef1f4;
   --client:#0f7b8a;--client-soft:#0f7b8a1f;--dev:#b8740f;--dev-soft:#d08a1e24;--bad:#c8372d;--bad-soft:#c8372d14;--good:#1f7a4d;
   --focus:#0f7b8a;--num:ui-monospace,"Cascadia Mono",Consolas,monospace;
   --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",sans-serif;
@@ -15,13 +15,13 @@
 }
 :root[data-theme="dark"]{
   --shell:#0a1117;--shell-ink:#e8eef3;--shell-dim:#8fa1ae;
-  --bg:#0e161d;--surface:#15202a;--ink:#e3e9ee;--ink-2:#a3b1bc;--mute:#6f7f8c;--rule:#26343f;--rule-2:#1c2832;
+  --bg:#0e161d;--surface:#15202a;--ink:#e3e9ee;--ink-2:#a3b1bc;--mute:#8595a2;--rule:#26343f;--rule-2:#1c2832;
   --client:#3fb3c2;--client-soft:#3fb3c22b;--dev:#e3a04a;--dev-soft:#e3a04a26;--bad:#ef6a5e;--bad-soft:#ef6a5e1c;--good:#5cc98f;
   --focus:#3fb3c2;color-scheme:dark;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --shell:#0a1117;--shell-ink:#e8eef3;--shell-dim:#8fa1ae;
-  --bg:#0e161d;--surface:#15202a;--ink:#e3e9ee;--ink-2:#a3b1bc;--mute:#6f7f8c;--rule:#26343f;--rule-2:#1c2832;
+  --bg:#0e161d;--surface:#15202a;--ink:#e3e9ee;--ink-2:#a3b1bc;--mute:#8595a2;--rule:#26343f;--rule-2:#1c2832;
   --client:#3fb3c2;--client-soft:#3fb3c22b;--dev:#e3a04a;--dev-soft:#e3a04a26;--bad:#ef6a5e;--bad-soft:#ef6a5e1c;--good:#5cc98f;
   --focus:#3fb3c2;color-scheme:dark;
 }}
@@ -39,7 +39,7 @@ button,select,input{font:inherit;color:inherit}
 /* shell */
 header.shell{background:var(--shell);color:var(--shell-ink);display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding:14px 28px}
 .brand{font-weight:700;font-size:16px;letter-spacing:.01em}.brand em{font-style:normal;color:#5fc4d0}
-.ws{display:flex;flex-direction:column;line-height:1.2}.ws small{color:var(--shell-dim);font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.ws{line-height:1.2}
 .ws b{font-weight:600}
 .pill{border:1px solid #ffffff40;border-radius:999px;padding:2px 10px;font-size:12px}
 .grow{flex:1}
@@ -86,7 +86,7 @@ main{padding:16px 28px 40px;display:grid;gap:16px;max-width:1600px;margin:0 auto
 .line .lab{padding:0 16px;display:flex;flex-direction:column;justify-content:center;gap:2px;position:sticky;left:0;z-index:2;background:var(--surface)}
 .line .lab b{font-size:13px;display:flex;align-items:center;gap:8px}
 .line .lab b i{width:22px;height:6px;border-radius:3px;background:var(--c)}
-.line .lab small{color:var(--ink-2);font-size:12px}
+.line .lab small{color:var(--ink-2);font-size:12px;font-family:var(--sans)}
 .sname{text-align:center;font-size:12px;font-weight:600;color:var(--ink-2);padding:6px 4px 10px}
 .stop{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 2px 8px;cursor:pointer;border-radius:6px}
 .stop::before{content:"";position:absolute;top:15px;left:0;right:0;height:7px;background:var(--c);z-index:0}
@@ -112,7 +112,7 @@ main{padding:16px 28px 40px;display:grid;gap:16px;max-width:1600px;margin:0 auto
 .legend .ro svg{width:10px;height:10px}
 
 /* matrices */
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 .scroll{overflow-x:auto;position:relative}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th{font-weight:600;color:var(--ink-2);font-size:12px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);white-space:nowrap;background:var(--surface)}
@@ -128,9 +128,10 @@ tr:last-child td{border-bottom:0}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
 .sq{display:inline-block;width:13px;height:13px;border-radius:2px;vertical-align:middle;background:var(--c,var(--ink))}
 .sq.empty{background:none;border:1.5px dashed var(--mute)}
-.sq.dev{--c:var(--dev)}
+.sq.dev{--c:var(--dev)}.sq.cl{--c:var(--client)}
 .orph td{background:var(--dev-soft)}
-.tag{font:11px var(--num);color:var(--ink-2);margin-left:6px}
+.mx td.c button{position:relative}.cellmk{position:absolute;top:4px;right:4px;width:10px;height:10px;color:var(--bad);background-color:var(--surface)}
+.tag{font:11px var(--sans);color:var(--ink-2);margin-left:6px}
 .rowh{font-family:var(--num);font-weight:600;white-space:nowrap}
 
 /* activity */
@@ -167,7 +168,7 @@ details.day li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
 footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 0}
 
 @media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi:nth-child(3n){border-right:0}.kpi:nth-child(-n+3){border-bottom:1px solid var(--rule)}.two{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:640px){.line{grid-template-columns:132px repeat(8,minmax(84px,1fr));min-width:820px}.line .lab{padding:0 10px}main{padding:12px}header.shell{padding:12px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi{border-bottom:1px solid var(--rule)}.kpi:nth-child(3n){border-right:1px solid var(--rule)}.kpi:nth-child(2n){border-right:0}.tools input{width:100%}.heat{grid-template-columns:1fr}.heat .ax{grid-column:1}.next{flex-wrap:wrap}}
+@media (max-width:640px){.line{grid-template-columns:repeat(8,84px);min-width:672px}.line>div:first-child{display:none}.line .lab{grid-column:1/-1;flex-direction:row;align-items:baseline;justify-content:flex-start;gap:10px;padding:10px 10px 4px;width:max-content}td.title{min-width:18ch}main{padding:12px}header.shell{padding:12px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi{border-bottom:1px solid var(--rule)}.kpi:nth-child(3n){border-right:1px solid var(--rule)}.kpi:nth-child(2n){border-right:0}.tools input{width:100%}.heat{grid-template-columns:1fr}.heat .ax{grid-column:1}.next{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{header.shell .sbtn,.tools{display:none}body{background:#fff}}
 </style>
@@ -223,7 +224,7 @@ if (D.kind === 'global') return renderGlobal();
 // ---------- workspace board ----------
 const projects = D.projects || [];
 let current = projects.length > 1 ? '' : (projects[0]?.name ?? '');
-const filter = { origin: '', status: '', priority: '', q: '', kpi: '', object: '' };
+const filter = { origin: '', status: '', priority: '', q: '', kpi: '', object: '', devStatus: '' };
 let mxOrigin = 'client';
 
 const reqsOf = () => projects.filter((p) => !current || p.name === current).flatMap((p) => p.reqs.map((r) => ({ ...r, project: p.name })));
@@ -234,7 +235,7 @@ function shell() {
     ? `<label class="sr" for="proj">Project</label><select id="proj"><option value="">All projects</option>${projects.map((p) => `<option ${p.name === current ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : '';
   el('shell').innerHTML = `
     <span class="brand">get<em>Pbi</em>Wright</span>
-    <span class="ws"><small>Workspace</small><b>${esc(D.workspace)}${projects.length === 1 ? ` · ${esc(projects[0].name)}` : ''}</b></span>
+    <span class="ws"><b>${esc(D.workspace)}${projects.length === 1 ? ` · ${esc(projects[0].name)}` : ''}</b></span>
     ${D.level ? `<span class="pill" title="Agent level (pbi mode)">${esc(D.level)}</span>` : ''}
     ${D.client ? '<span class="pill">Client view</span>' : ''}
     ${opts}<span class="grow"></span>
@@ -256,12 +257,12 @@ function kpis(reqs) {
   const tile = (key, label, value, sub, cls = '') => `<button class="kpi ${cls}" type="button" data-kpi="${key}" aria-pressed="${filter.kpi === key}"><span class="l">${label}</span><span class="v">${value}</span><span class="s">${sub}</span></button>`;
   return `<section class="kpis" aria-label="Key figures">
     ${tile('open', 'Open client requests', open.length, `${reqs.filter((r) => r.origin === 'client').length} in total`)}
-    ${tile('awaiting', 'Awaiting approval', awaiting.length, 'client has not said yes')}
-    ${tile('blocked', `<span class="mk hatch" style="color:var(--bad);width:10px;height:10px"></span>Blocked`, blocked.length, blocked.length ? 'needs you or the client' : 'nothing stuck', blocked.length ? 'bad' : '')}
+    ${tile('awaiting', 'Awaiting approval', awaiting.length, (D.client ? 'waiting for your yes' : 'client has not said yes'))}
+    ${tile('blocked', `<span class="mk hatch" style="color:var(--bad);width:10px;height:10px"></span>Blocked`, blocked.length, blocked.length ? (D.client ? 'on hold' : 'needs you or the client') : 'nothing stuck', blocked.length ? 'bad' : '')}
     ${tile('noEvidence', 'Missing evidence', noEv.length, 'done without proof or link')}
     ${tile('devWeek', 'Developer changes this week', devWeek.length, `${visible.length} client-visible`)}
     ${D.client ? tile('done', 'Completed', reqs.filter((r) => r.origin === 'client' && r.status === 'Completed').length, 'client requests delivered')
-    : `<div class="kpi static"><span class="l">Time &amp; cost this week</span><span class="v">${fmtMin(minutes)}</span><span class="s n">$${cost.toFixed(2)} · ${week.length} session${week.length === 1 ? '' : 's'}</span></div>`}
+    : tile('time', 'Time &amp; cost this week', fmtMin(minutes), `<span class="n">$${cost.toFixed(2)} · ${week.length} session${week.length === 1 ? '' : 's'}</span>`)}
   </section>`;
 }
 
@@ -276,11 +277,11 @@ function deliveryLine(reqs) {
       const chips = show.map((r) => isStuck(r)
         ? `<span class="chip bad"><i class="hatch"></i>${esc(r.id)} ${r.blockedWhy ? 'blocked' : 'deferred'}</span>`
         : `<span class="chip">${esc(r.id)}</span>`).join('') + (at.length > 3 ? `<span class="chip more">+${at.length - 3}</span>` : '');
-      const pressed = filter.origin === origin && filter.status === s;
+      const pressed = origin === 'developer' ? filter.devStatus === s : filter.origin === origin && filter.status === s;
       return `<button class="stop ${i === 0 ? 'first' : ''} ${i === 7 ? 'last' : ''}" type="button" data-origin="${origin}" data-status="${esc(s)}" aria-pressed="${pressed}" aria-label="${esc(label)}: ${at.length} at ${esc(s)}${stuck.length ? `, ${stuck.length} stuck` : ''}">
         ${roundel(kind)}<span class="cnt ${at.length ? '' : 'z'}">${at.length}</span><span class="chips">${chips}</span></button>`;
     }).join('');
-    return `<div class="lab"><b><i></i>${esc(label)}</b><small class="n">${mine.length} ${origin === 'client' ? 'requirements' : 'logged'}</small></div>${stops}`
+    return `<div class="lab"><b><i></i>${esc(label)}</b><small>${mine.length} ${origin === 'client' ? 'requirements' : 'logged'}</small></div>${stops}`
       .replace('<div class="lab">', `<div class="lab" style="--c:${c}">`).replace(/<button class="stop/g, `<button style="--c:${c}" class="stop`);
   };
   return `<section class="panel" aria-labelledby="dl-h">
@@ -299,12 +300,14 @@ function deliveryLine(reqs) {
 function statusPriority(reqs) {
   const set = reqs.filter((r) => !mxOrigin || r.origin === mxOrigin);
   const cols = STATUSES.filter((s) => s !== 'Deprecated');
-  const counts = PRIORITIES.map((p) => cols.map((s) => set.filter((r) => (r.priority || '') === p && r.status === s).length));
+  const cell = (p, s) => set.filter((r) => (r.priority || '') === p && r.status === s);
+  const counts = PRIORITIES.map((p) => cols.map((s) => cell(p, s).length));
+  const stuckIn = PRIORITIES.map((p) => cols.map((s) => cell(p, s).filter(isStuck).length));
   const max = Math.max(1, ...counts.flat());
   const tint = mxOrigin === 'developer' ? '208,138,30' : '15,123,138';
   const body = PRIORITIES.map((p, i) => counts[i].some(Boolean) || p ? `<tr><td>${p ? esc(p) : '<span style="color:var(--ink-2)">No priority</span>'}</td>${counts[i].map((n, j) => {
     const a = n ? 0.12 + 0.6 * (n / max) : 0;
-    return n ? `<td class="c" style="background:rgba(${tint},${a.toFixed(2)});${a > 0.45 ? 'color:#fff' : ''}"><button type="button" data-prio="${esc(p)}" data-status="${esc(cols[j])}" aria-label="${n} ${esc(p || 'no priority')} at ${esc(cols[j])}">${n}</button></td>` : '<td class="c z">0</td>';
+    return n ? `<td class="c" style="background:rgba(${tint},${a.toFixed(2)});${a > 0.45 ? 'color:#fff' : ''}"><button type="button" data-prio="${esc(p)}" data-status="${esc(cols[j])}" aria-label="${n} ${esc(p || 'no priority')} at ${esc(cols[j])}${stuckIn[i][j] ? `, ${stuckIn[i][j]} blocked or deferred` : ''}">${stuckIn[i][j] ? '<span class="mk hatch cellmk" aria-hidden="true"></span>' : ''}${n}</button></td>` : '<td class="c z">0</td>';
   }).join('')}</tr>` : '').join('');
   const seg = ['client', 'developer', ''].map((o) => `<button type="button" data-mx="${o}" aria-pressed="${mxOrigin === o}">${o ? (o === 'client' ? 'Client' : 'Developer') : 'All'}</button>`).join('');
   return `<section class="panel" aria-labelledby="sp-h"><div class="ph"><h2 id="sp-h">Status × priority</h2><p>count of requirements</p><span class="seg" role="group" aria-label="Origin">${seg}</span></div>
@@ -319,7 +322,7 @@ function traceability(reqs) {
   const noObj = reqs.filter((r) => r.origin === 'client' && r.open && !r.objects.length);
   if (!objs.length) return `<section class="panel"><div class="ph"><h2>Traceability</h2><p>requirement to model object</p></div><div class="pb" style="color:var(--ink-2)">No model objects named yet. Add them with <span class="n">pbi req impact &lt;IMPACT-id&gt; --objects "Sales[Margin]"</span> or log a developer change with <span class="n">--objects</span>.</div></section>`;
   const shown = withObj.slice(0, 40);
-  const rows = shown.map((r) => `<tr><td><span class="rowh">${esc(r.id)}</span><span class="tag">${esc(r.status.toLowerCase())}${r.origin === 'developer' ? ' · dev' : ''}</span></td>${objs.map((o) => `<td>${r.objects.includes(o) ? `<span class="sq ${r.origin === 'developer' ? 'dev' : ''}" title="${esc(r.id)} touches ${esc(o)}"></span>` : ''}</td>`).join('')}</tr>`).join('');
+  const rows = shown.map((r) => `<tr><td><span class="rowh">${esc(r.id)}</span><span class="tag">${esc(r.status.toLowerCase())}${r.origin === 'developer' ? ' · dev' : ''}</span></td>${objs.map((o) => `<td>${r.objects.includes(o) ? `<span class="sq ${r.origin === 'developer' ? 'dev' : 'cl'}" title="${esc(r.id)} touches ${esc(o)}"></span>` : ''}</td>`).join('')}</tr>`).join('');
   const orph = orphans.length ? `<tr class="orph"><td><b>Only developer changes</b><span class="tag">no client requirement</span></td>${objs.map((o) => `<td>${orphans.includes(o) ? '<span class="sq dev"></span>' : ''}</td>`).join('')}</tr>` : '';
   return `<section class="panel" aria-labelledby="tr-h"><div class="ph"><h2 id="tr-h">Traceability</h2><p>requirement to model object${withObj.length > shown.length ? ` · first ${shown.length} of ${withObj.length}` : ''}</p></div>
     <div class="scroll"><table class="mx"><thead><tr><th>Requirement</th>${objs.map((o) => `<th class="n">${esc(o)}</th>`).join('')}</tr></thead><tbody>${rows}${orph}</tbody></table></div>
@@ -358,7 +361,7 @@ function requirementsTable(reqs) {
     .filter((r) => !q || `${r.id} ${r.title} ${r.objects.join(' ')}`.toLowerCase().includes(q))
     .filter((r) => ({ open: r.open, awaiting: aw.has(`${r.project}/${r.id}`), blocked: r.open && r.blockedWhy, noEvidence: ne.has(`${r.project}/${r.id}`), done: r.status === 'Completed' }[filter.kpi] ?? true));
   const body = rows.length ? rows.map((r) => `<tr>
-      <td class="rowh">${esc(r.id)}</td><td>${esc(r.title)}${projects.length > 1 ? ` <span class="tag">${esc(r.project)}</span>` : ''}</td>
+      <td class="rowh">${esc(r.id)}</td><td class="title">${esc(r.title)}${projects.length > 1 ? ` <span class="tag">${esc(r.project)}</span>` : ''}</td>
       <td>${esc(r.priority || '–')}</td><td>${statusBadge(r)}${r.blockedWhy ? ` <span class="hold"><i class="hatch"></i>${esc(r.blockedWhy)}</span>` : r.hold === 'deferred' ? ' <span class="hold"><i class="hatch"></i>deferred</span>' : ''}</td>
       <td>${r.approved ? 'approved' : '<span style="color:var(--ink-2)">proposed</span>'}</td><td class="n" style="font-size:12px">${esc(r.objects.join(', ') || '–')}</td><td class="n" style="font-size:12px;white-space:nowrap">${esc(r.updated)}</td></tr>`).join('')
     : '<tr class="empty-row"><td colspan="7">No client requirement matches these filters. <button type="button" class="linkbtn" data-clear>Clear filters</button></td></tr>';
@@ -374,12 +377,13 @@ function requirementsTable(reqs) {
 }
 
 function developerWork(reqs) {
-  const dev = reqs.filter((r) => r.origin === 'developer').sort((a, b) => String(b.created).localeCompare(String(a.created)));
-  if (!dev.length) return `<section class="panel"><div class="ph"><h2>Developer fixes and improvements</h2></div><div class="pb" style="color:var(--ink-2)">None logged yet. Log one with <span class="n">pbi req dev "what you changed" --kind fix --objects "Sales[Margin]"</span>.</div></section>`;
+  const all = reqs.filter((r) => r.origin === 'developer');
+  const dev = all.filter((r) => !filter.devStatus || r.status === filter.devStatus).sort((a, b) => String(b.created).localeCompare(String(a.created)));
+  if (!all.length) return `<section class="panel"><div class="ph"><h2>Developer fixes and improvements</h2></div><div class="pb" style="color:var(--ink-2)">None logged yet. Log one with <span class="n">pbi req dev "what you changed" --kind fix --objects "Sales[Margin]"</span>.</div></section>`;
   const byDay = {};
   for (const r of dev) (byDay[r.created] ??= []).push(r);
   const days = Object.entries(byDay);
-  return `<section class="panel" aria-labelledby="dv-h"><div class="ph"><h2 id="dv-h">Developer fixes and improvements</h2><p>Logged, no client approval needed. Changes the client can see are marked.</p></div>
+  return `<section class="panel" aria-labelledby="dv-h"><div class="ph"><h2 id="dv-h">Developer fixes and improvements</h2><p>Logged, no client approval needed. Changes the client can see are marked.</p>${filter.devStatus ? `<p><b>${dev.length} at ${esc(filter.devStatus)}</b> <button type="button" class="linkbtn" data-devclear>Show all</button></p>` : ''}</div>
     ${days.map(([d, list], i) => `<details class="day" ${i === 0 ? 'open' : ''}><summary><b>${esc(d)}</b><span>${list.length} change${list.length > 1 ? 's' : ''}${list.some((r) => r.client_visible) ? ` · ${list.filter((r) => r.client_visible).length} client-visible` : ''}</span></summary>
       <ul>${list.map((r) => `<li><span class="rowh">${esc(r.id)}</span><span>${esc(r.title)}</span><span class="tag">${esc(r.kind || 'improve')}</span>${r.client_visible ? '<span class="vis">client-visible</span>' : ''}${r.objects.length ? `<span class="n" style="font-size:12px;color:var(--ink-2)">${esc(r.objects.join(', '))}</span>` : ''}</li>`).join('')}</ul></details>`).join('')}</section>`;
 }
@@ -406,7 +410,7 @@ function draw() {
   shell();
   const reqs = reqsOf();
   const n = D.next || { tone: 'clear', text: '' };
-  const lead = { broken: 'Fix first', blocked: 'Next', waiting: 'Next', evidence: 'Next', visible: 'Tell the client', clear: 'All clear' }[n.tone] || 'Next';
+  const lead = { broken: 'Fix first', blocked: 'Next', waiting: 'Next', evidence: 'Next', visible: D.client ? 'Note' : 'Tell the client', clear: 'All clear' }[n.tone] || 'Next';
   el('app').innerHTML = `
     <section class="next t-${esc(n.tone)}" aria-live="polite">
       <span class="mk ${['broken', 'blocked', 'waiting'].includes(n.tone) ? 'hatch' : ''}" style="color:${['broken', 'blocked'].includes(n.tone) ? 'var(--bad)' : n.tone === 'clear' ? 'var(--good)' : 'var(--client)'}"></span>
@@ -428,14 +432,15 @@ function wire() {
   const app = el('app');
   app.querySelectorAll('[data-kpi]').forEach((b) => b.onclick = () => {
     const k = b.dataset.kpi;
-    if (k === 'devWeek') { app.querySelector('#dv-h')?.scrollIntoView({ block: 'start' }); return; }
+    if (k === 'devWeek' || k === 'time') { app.querySelector(k === 'time' ? '#ss-h' : '#dv-h')?.scrollIntoView({ block: 'start' }); return; }
     Object.assign(filter, { kpi: filter.kpi === k ? '' : k, status: '', priority: '' }); draw(); toTable();
   });
   app.querySelectorAll('.stop').forEach((b) => b.onclick = () => {
-    if (b.dataset.origin === 'developer') { app.querySelector('#dv-h')?.scrollIntoView({ block: 'start' }); return; }
+    if (b.dataset.origin === 'developer') { filter.devStatus = filter.devStatus === b.dataset.status ? '' : b.dataset.status; draw(); app.querySelector('#dv-h')?.scrollIntoView({ block: 'start' }); return; }
     const same = filter.status === b.dataset.status;
     Object.assign(filter, { origin: same ? '' : 'client', status: same ? '' : b.dataset.status, kpi: '', priority: '' }); draw(); toTable();
   });
+  app.querySelectorAll('[data-devclear]').forEach((b) => b.onclick = () => { filter.devStatus = ''; draw(); });
   app.querySelectorAll('[data-mx]').forEach((b) => b.onclick = () => { mxOrigin = b.dataset.mx; draw(); });
   app.querySelectorAll('[data-prio]').forEach((b) => b.onclick = () => { Object.assign(filter, { status: b.dataset.status, priority: b.dataset.prio || '-', kpi: '' }); draw(); toTable(); });
   app.querySelectorAll('[data-clear]').forEach((b) => b.onclick = () => { Object.assign(filter, { origin: '', status: '', priority: '', q: '', kpi: '' }); draw(); });
@@ -459,7 +464,7 @@ function renderGlobal() {
   const ws = Object.values(by).sort((a, b) => b.last.localeCompare(a.last));
   const week = rows.filter((s) => inWeek(s.started));
   const sum = (list, k) => list.reduce((a, s) => a + num(s[k]), 0);
-  el('shell').innerHTML = `<span class="brand">get<em>Pbi</em>Wright</span><span class="ws"><small>Board</small><b>All workspaces</b></span><span class="grow"></span>
+  el('shell').innerHTML = `<span class="brand">get<em>Pbi</em>Wright</span><span class="ws"><b>All workspaces</b></span><span class="grow"></span>
     <span class="gen">Generated <span class="n">${esc(generated)}</span></span><button class="sbtn" id="theme" type="button">Theme</button>`;
   el('theme').onclick = toggleTheme;
   const days = Array.from({ length: 84 }, (_, i) => dayKey(new Date(Date.now() - (83 - i) * 864e5)));

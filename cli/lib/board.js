@@ -69,20 +69,22 @@ function projectData(root, p) {
 }
 
 // The single most urgent thing, in this order: broken audit chain, blocked, awaiting approval, missing evidence,
-// client-visible developer changes nobody told the client about yet.
-function nextAction(projects) {
+// client-visible developer changes nobody told the client about yet. The client view says it to the client.
+function nextAction(projects, client = false) {
   const all = projects.flatMap((p) => p.reqs.map((r) => ({ ...r, project: p.name })));
   const bad = projects.find((p) => !p.chainOk);
-  if (bad) return { tone: 'broken', text: `${bad.name}: audit chain broken. Run pbi req validate and restore audit.jsonl from git.` };
+  if (bad) return { tone: 'broken', text: client ? `${bad.name}: the change log failed its integrity check.` : `${bad.name}: audit chain broken. Run pbi req validate and restore audit.jsonl from git.` };
   const b = all.find((r) => r.open && r.blockedWhy);
-  if (b) return { tone: 'blocked', text: `${b.id} ${b.title} is blocked (${b.blockedWhy}). Unblock it or tell the client.` };
+  // "hold: blocked" says nothing new next to "blocked"; a depends_on reason does.
+  const why = b && b.blockedWhy.replace(/^hold:\s*/, '');
+  if (b) return { tone: 'blocked', text: client ? `${b.id} ${b.title} is on hold${why === 'blocked' ? '' : ` (${why})`}.` : `${b.id} ${b.title} is blocked${why === 'blocked' ? '' : ` (${why})`}. Unblock it or tell the client.` };
   const a = projects.flatMap((p) => p.awaiting.map((id) => all.find((r) => r.id === id && r.project === p.name)))[0];
-  if (a) return { tone: 'waiting', text: `${a.id} ${a.title} waits for client approval. Ask, then pbi req approve ${a.id} --evidence "...".` };
-  const e = projects.flatMap((p) => p.noEvidence.map((id) => all.find((r) => r.id === id && r.project === p.name)))[0];
+  if (a) return { tone: 'waiting', text: client ? `${a.id} ${a.title} waits for your approval.` : `${a.id} ${a.title} waits for client approval. Ask, then pbi req approve ${a.id} --evidence "...".` };
+  const e = client ? undefined : projects.flatMap((p) => p.noEvidence.map((id) => all.find((r) => r.id === id && r.project === p.name)))[0];
   if (e) return { tone: 'evidence', text: `${e.id} ${e.title} is ${e.status} without evidence or a link. Add it with pbi req link ${e.id}.` };
   const v = all.filter((r) => r.origin === 'developer' && r.client_visible && Date.now() - Date.parse(`${r.created}T00:00:00`) < 7 * 864e5);
-  if (v.length) return { tone: 'visible', text: `${v.length} developer change${v.length > 1 ? 's' : ''} this week touch what the client sees. Mention them in your next update.` };
-  return { tone: 'clear', text: 'Nothing needs you right now.' };
+  if (v.length) return { tone: 'visible', text: client ? `${v.length} improvement${v.length > 1 ? 's' : ''} this week change${v.length > 1 ? '' : 's'} what you see; listed under Developer fixes and improvements.` : `${v.length} developer change${v.length > 1 ? 's' : ''} this week touch what the client sees. Mention them in your next update.` };
+  return { tone: 'clear', text: client ? 'Nothing is waiting on you.' : 'Nothing needs you right now.' };
 }
 
 export function boardData(root, o = {}) {
@@ -90,8 +92,8 @@ export function boardData(root, o = {}) {
   const sessions = o.client ? [] : readLedger(localLedger(root));
   return {
     kind: 'workspace', client: Boolean(o.client), generated: new Date().toISOString(), workspace: basename(root),
-    level: getLevel(root), summary: boardSummary(root), chainOk: projects.every((p) => p.chainOk),
-    next: nextAction(projects), projects, sessions,
+    level: o.client ? '' : getLevel(root), summary: boardSummary(root), chainOk: projects.every((p) => p.chainOk),
+    next: nextAction(projects, Boolean(o.client)), projects, sessions,
   };
 }
 

@@ -127,16 +127,21 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
     if (ran.deny !== undefined || ran.isError) return ran
-    const b = await load($)
-    if (b.summary === null) return ran
-    const ev = e as unknown as { readonly tool: string } & Record<string, unknown>
-    const file = typeof ev.file_path === 'string' ? ev.file_path : ''
-    const object = ev.tool === 'Edit' || ev.tool === 'Write' || ev.tool === 'MultiEdit' ? tmdlObject(file) : mcpObject(ev)
-    if (object === undefined) return ran
-    const after = await update($, band, x => ({ ...EMPTY, ...x, objects: [...new Set([...x.objects, object])] }))
-    if (!after.toasted) {
-      await update($, band, x => ({ ...x, toasted: true }))
-      $.ui.toast(`Model changed (${object}). Log it: pbi req dev "<what and why>" --objects "${object}"`)
+    // After next(e) nothing may throw: the .catch below would run the tool a second time.
+    try {
+      const b = await load($)
+      if (b.summary === null) return ran
+      const ev = e as unknown as { readonly tool: string } & Record<string, unknown>
+      const file = typeof ev.file_path === 'string' ? ev.file_path : ''
+      const object = ev.tool === 'Edit' || ev.tool === 'Write' || ev.tool === 'MultiEdit' ? tmdlObject(file) : mcpObject(ev)
+      if (object === undefined) return ran
+      const after = await update($, band, x => ({ ...EMPTY, ...x, objects: [...new Set([...x.objects, object])] }))
+      if (!after.toasted) {
+        await update($, band, x => ({ ...x, toasted: true }))
+        $.ui.toast(`Model changed (${object}). Log it: pbi req dev "<what and why>" --objects "${object}"`)
+      }
+    } catch {
+      // bookkeeping only; the tool already ran
     }
     return ran
   }).catch(($, e, next) => next(e))
