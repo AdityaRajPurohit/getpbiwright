@@ -68,6 +68,12 @@ function mcpObject(e: { readonly tool: string } & Record<string, unknown>): stri
   return typeof name === 'string' && name !== '' ? `${kind}: ${name}` : kind
 }
 
+// Local wall-clock time, as the person reads it on the board (toISOString would give UTC).
+const localStamp = (ms: number) => {
+  const d = new Date(ms)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
 const minutes = (ms: number) => String(Math.round(ms / 60000))
 const elapsed = (ms: number) => {
   const m = Math.round(ms / 60000)
@@ -88,7 +94,7 @@ async function start($: EngineInterface) {
       summary: s,
       level: l,
       key,
-      started: new Date(startedMs).toISOString().slice(0, 16).replace('T', ' '),
+      started: localStamp(startedMs),
       doneAtStart: same ? b.doneAtStart : (s?.doneWeek ?? 0),
       visibleAtStart: same ? b.visibleAtStart : (s?.clientVisibleWeek ?? 0),
     }
