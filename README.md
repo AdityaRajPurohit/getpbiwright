@@ -1,21 +1,99 @@
-# getPbiWright
+<h1 align="center">getPbiWright</h1>
 
-getPbiWright, by getDataWright: lean agent mode for Power BI
+<p align="center">
+  <em>The smallest Power BI change that fully works. And an agent that remembers what it learned.</em>
+</p>
 
-It gives your AI agent a lean Power BI mode (make the smallest change that fully works, reuse what exists) and a private, self-improving knowledge base (KB) per client. Works with Claude Code (full features) and 9 other agents (rules + CLI).
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license">
+  <img src="https://img.shields.io/badge/node-22%2B-111111?style=flat-square" alt="Node 22+">
+  <img src="https://img.shields.io/badge/works%20with-10%20agents-111111?style=flat-square" alt="Works with 10 agents">
+  <img src="https://img.shields.io/badge/by-getDataWright-111111?style=flat-square" alt="by getDataWright">
+</p>
+
+You ask your AI agent for one new number on a report. It adds a table, writes a fresh SQL query, wraps the logic in three nested `IF`s, and next week it does the same thing again because it forgot what it found.
+
+getPbiWright puts a careful senior Power BI developer inside your agent. It looks at what already exists before it builds anything, and it writes down what it learns in a private knowledge base for each client.
 
 ## What goes wrong without it
 
-- The agent creates a new table for a column that already exists on another table.
+- The agent creates a new table for a column that already sits on another table.
 - It writes a new SQL query when an existing view already answers the question.
 - It over-complicates simple logic (DAX and one-off scripts).
-- It re-troubleshoots the same gotcha in every project, because findings stayed in one project's notes.
+- It hand-edits TMDL files, then Power BI Desktop shows "Fix this" errors.
+- It re-troubleshoots the same gotcha in every project, because the finding stayed in one chat.
+
+## Before and after
+
+You ask: *"Show product category on the sales report."*
+
+| Without getPbiWright | With getPbiWright |
+|---|---|
+| Creates a `Product` dimension table, a relationship, and a refresh step. | Searches the model first, sees `Sales[Category]` already exists, uses it. |
+| Writes a new view for product data. | Runs `pbi kb find product`, finds the view you already use, reuses it. |
+| 3 new objects to maintain. | 0 new objects. It tells you what it skipped and why. |
+
+## The audit finds the same waste in finished models
+
+`pbi audit` reads a Power BI project folder and lists waste with `file:line`. This is its real output on the sample project in [examples/sample-pbip](examples/sample-pbip), which has one planted problem per rule:
+
+```
+$ pbi audit examples/sample-pbip
+Sample.SemanticModel/definition/relationships.tmdl:7: error relationship-no-reason returns-customer: bidirectional relationship without a "/// reason:" comment above it
+Sample.SemanticModel/definition/tables/LocalDateTable_8d1f2a.tmdl:1: error auto-date-table LocalDateTable_8d1f2a: auto date/time table: turn off auto date/time and use one shared date table
+Sample.SemanticModel/definition/tables/Product.tmdl:1: warning dim-duplicates-fact-column Product: every column already exists on Sales, which is its only fact: use them there (a dim pays off only when 2+ facts share it)
+Sample.SemanticModel/definition/tables/Sales.tmdl:12: error divide-unguarded Sales[Avg Price]: uses "/" so a zero or blank denominator errors: use DIVIDE()
+Sample.SemanticModel/definition/tables/Sales.tmdl:47: warning unused-column Sales[LegacyFlag]: no relationship, measure or report field uses this column
+Sample.SemanticModel/definition/tables/Scratch.tmdl:1: warning unused-table Scratch: no relationship, measure or report field uses this table
+3 errors, 3 warnings
+```
+
+Errors exit with code 1, so it works in CI. `--strict` turns warnings into errors, `--json` prints machine-readable output. Each rule has a bad/good example in [patterns/](patterns/). If a flagged item is deliberate, add a `/// reason: ...` line above it and the audit accepts it.
+
+## How it works
+
+The agent follows six rules, in order. It takes the first one that works.
+
+1. **Does it need to exist?** If not, skip it and say what was skipped.
+2. **Already in the model?** Use the existing column or measure. A dimension for a column already on the fact is waste, unless 2 or more facts share it.
+3. **Already in the KB or the source?** Reuse the existing view or query.
+4. **Built-in feature first.** Field parameters, calculation groups and built-in visuals before custom DAX tables or Python.
+5. **Simplest correct DAX.** Guard `DIVIDE`, handle blanks and single-member filters.
+6. **Never cut** correct relationships, RLS, refresh safety, or what you actually asked for.
+
+The agent also uses Microsoft's `powerbi-modeling` MCP for model changes instead of editing files by hand, because the MCP checks each change against a real engine.
+
+Three levels: `lite` (advises only), `full` (default), `strict` (no new table, column, query or measure until it has shown the searches that found nothing). Switch with `pbi mode <level>`.
+
+The rules live in one file, [rules/getpbiwright.md](rules/getpbiwright.md). Everything else in this repo loads that file into different agents.
+
+## The knowledge base
+
+Each client gets a private workspace folder with a `kb/` inside it. One fact per Markdown file: what a column really means, which view to use and why, a measure definition, a gotcha, a decision.
+
+```
+<Client> Power BI/
+├── pbi-workspace.json     name, level, db connection name (never credentials)
+├── AGENTS.md / CLAUDE.md  "read kb/INDEX.md first" plus workspace rules
+├── kb/                    private knowledge base
+├── projects/
+│   └── _template/         copied by `pbi new <name>`: NOTES.md, model/, report/, requirements/, sql/
+├── theme/
+└── _archive/              superseded material; move here, never delete
+```
+
+- The agent searches before it builds: `pbi kb find <term>`.
+- It saves what it learns: `pbi kb add`. An exact duplicate is refused.
+- `pbi kb stale` lists facts that point at a table or column that no longer exists.
+- `pbi kb promote` prints a scrubbed draft you can submit as a public pattern. It only prints. Nothing is uploaded.
+
+Client data stays in your workspace. Keep that folder in your own private git repo.
 
 ## Install (30 seconds)
 
 Requires Node 22+.
 
-**Claude Code (full features: skills, hooks, status line)**
+**Claude Code (full features: slash commands, hooks, status line)**
 
 ```
 /plugin marketplace add AdityaRajPurohit/getpbiwright
@@ -25,7 +103,7 @@ Requires Node 22+.
 
 While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH. For Claude's PowerShell tool, and on hosted Claude surfaces (claude.ai, Cowork) that may not allow plugins with a `bin/` folder, also run `npm i -g getpbiwright`.
 
-**Claude Code without the plugin** (VS Code extension where `/plugin` is missing, or no Claude app). Use the file route:
+**Claude Code without the plugin** (VS Code extension where `/plugin` is missing, or no Claude app):
 
 ```
 npm i -g getpbiwright
@@ -33,7 +111,7 @@ pbi init
 pbi install --agent claude-md
 ```
 
-This writes the rules into `CLAUDE.md` and the two Microsoft MCP servers into `.mcp.json`. Restart Claude Code and approve the project MCP servers when asked. You lose the slash commands and status line; `pbi …` commands still work.
+This writes the rules into `CLAUDE.md` and the two Microsoft MCP servers into `.mcp.json`. Restart Claude Code and approve the project MCP servers when asked. You lose the slash commands and status line; `pbi ...` commands still work.
 
 **Any other agent** (Codex, Cursor, Copilot, Gemini CLI, Windsurf, Kiro, Cline, OpenCode, Qoder). Run in the folder where you want the workspace:
 
@@ -43,58 +121,61 @@ pbi init
 pbi install --agent <id>
 ```
 
-The agent runs `pbi …` commands, so the global install puts `pbi` on PATH. To try it without installing: `npx getpbiwright init` (the agent then needs `npx getpbiwright` in place of `pbi`).
+`<id>` is `codex`, `cursor`, `copilot`, `gemini`, `windsurf`, `kiro`, `cline`, `opencode`, `qoder`, or `all`. Details per agent: [INSTALL.md](INSTALL.md). To try it without installing: `npx getpbiwright init` (the agent then needs `npx getpbiwright` in place of `pbi`).
 
-`<id>`: `codex`, `cursor`, `copilot`, `gemini`, `windsurf`, `kiro`, `cline`, `opencode`, `qoder`, or `all`. Details per agent: [INSTALL.md](INSTALL.md).
-
-## GitHub Copilot (VS Code) in 5 steps
+### GitHub Copilot (VS Code) in 5 steps
 
 1. `npm i -g getpbiwright`, then in your workspace folder run `pbi init` and `pbi install --agent copilot`.
 2. Open that folder in VS Code and switch Copilot Chat to **Agent** mode.
 3. Open `.vscode/mcp.json` and click **Start** above `powerbi-modeling` (and `fabric` if you use it). Check the tools icon in chat shows them enabled.
-4. First session only: the agent asks you to accept Microsoft's Power BI Authoring MCP EULA (https://go.microsoft.com/fwlink/?LinkId=2381247) before it touches the model. It never accepts for you. Read it, then say "I accepted the EULA" and it records the acceptance. Later sessions reuse it.
+4. First session only: the agent asks you to accept Microsoft's Power BI Authoring MCP EULA (https://go.microsoft.com/fwlink/?LinkId=2381247) before it touches the model. It never accepts for you. Read it, then say "I accepted the EULA" and it records the acceptance.
 5. Ask for the change. The rules in `.github/copilot-instructions.md` tell the agent to use the modeling MCP, not hand-edit TMDL. Check with `pbi doctor`.
 
-If Desktop shows "Fix this" errors after a file-level edit, close Desktop without saving and reopen the .pbip: Desktop holds the old model in memory.
-
-## Workspace
-
-A workspace is one client or organisation. It is your own folder, ideally your own private git repo. Created by `pbi init`:
-
-```
-<Client> Power BI/
-├── pbi-workspace.json     name, mode level, db connection name (never credentials)
-├── AGENTS.md / CLAUDE.md  "read kb/INDEX.md first" + workspace rules
-├── kb/                    private knowledge base
-├── projects/
-│   └── _template/         copied by `pbi new <name>`: NOTES.md, model/, report/, requirements/, sql/
-├── theme/
-└── _archive/              superseded material; move here, never delete
-```
-
-## Knowledge base
-
-- One fact per Markdown file in `kb/facts/`: type, subject, source, verified date, short body.
-- The agent searches `kb/` before creating a table, column, query or measure (`pbi kb find <term>`).
-- New findings are saved with `pbi kb add`; an exact subject+type duplicate is refused.
-- `pbi kb stale` lists facts whose table or column is missing from `kb/schema/`; `pbi kb touch <file>` updates a fact's verified date.
-- `pbi kb promote` prints a scrubbed draft you can submit as a pattern. It only prints; nothing is uploaded.
+If Desktop shows "Fix this" errors after a file-level edit, close Desktop without saving and reopen the `.pbip`. Desktop holds the old model in memory.
 
 ## Commands
 
-| Command | Does |
+| Command | What it does |
 |---|---|
-| `pbi init [--name X]` | create a workspace in the current folder |
-| `pbi new <name>` | add a report project folder |
-| `pbi kb add\|find\|index\|stale\|touch\|promote` | manage the knowledge base |
-| `pbi mode [lite\|full\|strict\|off]` | show or set the level |
-| `pbi install --agent <id\|all>` | write agent rules and MCP config |
-| `pbi doctor` | check the setup |
-| `pbi audit [path] [--strict] [--json]` | find waste in a Power BI project: auto date tables, unguarded `/`, bidirectional links without a reason, duplicate dims, unused tables and columns. Exit 1 on errors. |
-| `pbi db`, `pbi edit`, `pbi shot` | coming |
+| `pbi init [--name X]` | Create a workspace in the current folder. |
+| `pbi new <name>` | Add a report project folder. |
+| `pbi kb add\|find\|index\|stale\|touch\|promote` | Manage the knowledge base. |
+| `pbi audit [path] [--strict] [--json]` | Find waste in a Power BI project. Exit 1 on errors. |
+| `pbi mode [lite\|full\|strict\|off]` | Show or set the level. |
+| `pbi install --agent <id\|all>` | Write agent rules and MCP config. |
+| `pbi doctor` | Check the setup. |
+| `pbi db`, `pbi edit`, `pbi shot` | Planned. |
 
-Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/pbi-init`, `/pbi-new`, `/pbi-doctor`, `/pbi-audit`. Gemini CLI and OpenCode get the same commands where their format supports them.
+Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/pbi-init`, `/pbi-new`, `/pbi-doctor`, `/pbi-audit`. Gemini CLI and OpenCode get the same commands where their format supports them. In other agents, say the phrases "save state", "wrap up" or "pbi prompt <ask>" and the rules do the same.
 
-Client data never leaves your workspace. `pbi doctor` asks npm for the latest versions, and `npx` downloads the Microsoft MCP servers; neither sends client data.
+| Command | What it does |
+|---|---|
+| `/pbi-prompt <rough ask>` | Rewrites a vague ask into Goal, Targets, Data fields, Steps, Done, Ask me first. Waits for your `go`. |
+| `/pbi-save` | Writes the current state, decisions and next step into the project's `NOTES.md`. |
+| `/pbi-wrap` | Saves state, records new findings in the KB, adds a 3-line entry to the project log. |
+| `/pbi-audit` | Runs `pbi audit` and explains each finding. |
 
-Inspired by Ponytail (Dietrich Gebert). MIT licensed. More at [getdatawright.com](https://getdatawright.com).
+## FAQ
+
+**Does it need a config file?**
+No. `pbi init` creates a workspace, and `pbi mode` changes the level.
+
+**Does it send my client data anywhere?**
+No. Client facts stay in your workspace. `pbi doctor` asks npm for the latest versions, and `npx` downloads the Microsoft MCP servers. Neither sends client data.
+
+**Why does the agent ask me about an EULA?**
+Microsoft's Power BI Authoring MCP requires you to accept its EULA once. The agent never accepts for you. It shows the link and waits.
+
+**How well is each agent supported?**
+Claude Code gets everything (slash commands, hooks, status line). Codex, Cursor, GitHub Copilot and Gemini CLI have adapters checked against each agent's documented format. The rest are generated and marked community-tested in [INSTALL.md](INSTALL.md). All adapters are format-checked in CI.
+
+**What if I really need the extra table?**
+Say so. The agent builds it. It just has to name what it skipped first, and in `strict` mode it has to show that it searched.
+
+## Contributing a pattern
+
+Patterns are generic rules with a bad and a good example, with invented names only. See [patterns/](patterns/). Never paste client tables, columns or numbers.
+
+## License
+
+MIT. By [getDataWright](https://getdatawright.com). Inspired by [Ponytail](https://github.com/DietrichGebert/ponytail) (Dietrich Gebert).
