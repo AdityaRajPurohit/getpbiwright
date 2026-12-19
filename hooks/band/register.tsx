@@ -62,9 +62,11 @@ const MODEL_TOOL = /powerbi-modeling.*__(measure|table|column|relationship|secur
 const WRITE_OP = /^(create|update|delete|rename)/i
 function mcpObject(e: { readonly tool: string } & Record<string, unknown>): string | undefined {
   const kind = MODEL_TOOL.exec(e.tool)?.[1]
-  if (kind === undefined || !WRITE_OP.test(String(e.operation ?? ''))) return undefined
-  const defs = Array.isArray(e.definitions) ? (e.definitions as Record<string, unknown>[]) : []
-  const name = defs[0]?.name ?? e.name
+  // The MCP wraps its arguments in `request`: { request: { operation, definitions, renameDefinitions } }.
+  const r = (typeof e.request === 'object' && e.request !== null ? e.request : e) as Record<string, unknown>
+  if (kind === undefined || !WRITE_OP.test(String(r.operation ?? ''))) return undefined
+  const first = (k: string) => (Array.isArray(r[k]) ? (r[k] as Record<string, unknown>[])[0] : undefined)
+  const name = first('renameDefinitions')?.newName ?? first('definitions')?.name ?? first('references')?.name
   return typeof name === 'string' && name !== '' ? `${kind}: ${name}` : kind
 }
 
