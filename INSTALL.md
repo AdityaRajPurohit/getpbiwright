@@ -52,12 +52,14 @@ No-install alternative: replace `pbi` with `npx getpbiwright` (the agent must do
 
 The two MCP servers written or printed: `powerbi-modeling` (`@microsoft/powerbi-modeling-mcp@latest`) and `fabric` (`@microsoft/fabric-mcp@latest`). `@latest` means they update on every launch.
 
+**Antigravity** needs no `pbi install` step. It reads the `AGENTS.md` that `pbi init` writes into the workspace, which tells it to read `kb/INDEX.md` and run `pbi kb find` first (checked 2026-12-19 in a read-only run: it read both files and planned the KB search before touching the model). Add the two MCP servers in Antigravity's own MCP settings, using the snippet that `pbi install --agent codex` prints as a guide.
+
 ## GitHub Copilot (VS Code) in 5 steps
 
 1. `npm i -g getpbiwright`, then in your workspace folder run `pbi init` and `pbi install --agent copilot`.
 2. Open that folder in VS Code and switch Copilot Chat to **Agent** mode.
 3. Open `.vscode/mcp.json` and click **Start** above `powerbi-modeling` (and `fabric` if you use it). Check the tools icon in chat shows them enabled.
-4. First session only: the agent asks you to accept Microsoft's Power BI Authoring MCP EULA (https://go.microsoft.com/fwlink/?LinkId=2381247) before it touches the model. It never accepts for you. Read it, then say "I accepted the EULA" and it records the acceptance. Later sessions reuse it.
+4. First session only: the agent asks you to accept Microsoft's Power BI Authoring MCP EULA (https://go.microsoft.com/fwlink/?LinkId=2381247) before it touches the model. It never accepts for you. Read it, then say "I accepted the EULA" and it records the acceptance. (Whether later sessions reuse it is still being checked.)
 5. Ask for the change. The rules in `.github/copilot-instructions.md` tell the agent to use the modeling MCP, not hand-edit TMDL. Check with `pbi doctor`.
 
 If Desktop shows "Fix this" errors after a file-level edit, close Desktop without saving and reopen the .pbip: Desktop holds the old model in memory.
