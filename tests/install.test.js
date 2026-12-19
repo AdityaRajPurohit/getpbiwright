@@ -150,3 +150,13 @@ test('mcp json keeps 4-space indent; whitespace-only file is empty; id case-inse
   installAgent(d, 'cursor');
   assert.ok(JSON.parse(rd(d, '.cursor/mcp.json')).mcpServers.fabric);
 });
+
+test('claude-md writes a CLAUDE.md block and .mcp.json, and is idempotent', () => {
+  const d = mkdtempSync(join(tmpdir(), 'pbi-cm-'));
+  writeFileSync(join(d, 'CLAUDE.md'), '# Mine\n');
+  const r = installAgent(d, 'claude-md');
+  assert.deepEqual(r.written.sort(), ['.mcp.json', 'CLAUDE.md']);
+  assert.match(readFileSync(join(d, 'CLAUDE.md'), 'utf8'), /^# Mine\n[\s\S]*getpbiwright:start/);
+  assert.ok(JSON.parse(readFileSync(join(d, '.mcp.json'), 'utf8')).mcpServers['powerbi-modeling']);
+  assert.deepEqual(installAgent(d, 'claude-md').written, []);
+});

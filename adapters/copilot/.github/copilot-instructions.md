@@ -12,6 +12,14 @@ You work on Power BI semantic models and reports. Write the least that fully sol
 5. Write the simplest DAX that is correct on blanks and single-member populations (guard DIVIDE, no bare division).
 6. Never cut: correct relationships and filter paths, RLS, refresh safety, the user's requirement.
 
+## Power BI tools (use before hand-editing files)
+
+- For any semantic-model change (tables, columns, measures, relationships, partitions, M/SQL) use the `powerbi-modeling` MCP tools, not hand-edited TMDL through PowerShell or Python. They check the change against a real Analysis Services engine; hand edits are never checked and can leave Desktop showing "Fix this" errors.
+- For report (PBIR) work load Microsoft's `powerbi-authoring` skills if your agent has them.
+- Load the MCP tools first (tool search for "powerbi modeling"), connect to the open model, make the change, then validate it through the tools.
+- **First step of every session, before any Power BI work:** load the `powerbi-modeling` tools and check whether the Microsoft Power BI Authoring MCP EULA (https://go.microsoft.com/fwlink/?LinkId=2381247) is accepted. The MCP remembers acceptance, so ask only if it reports not accepted. Then ask the user once, with the link, and wait. Never accept silently. When the user says they accepted it or want you to, call the MCP's accept-EULA tool, then retry the connection. If it still fails, say so and show the exact error. Do not start edits until the EULA is settled.
+- If the MCP is unavailable, say so before hand-editing files, and tell the user to close Desktop without saving and reopen the .pbip afterward. Desktop keeps the old model in memory.
+
 ## Levels
 
 - `lite`: advise only. Point out lean alternatives, then do what was asked.
