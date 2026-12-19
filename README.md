@@ -171,24 +171,24 @@ Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/p
 
 ## Band and delivery board
 
-The Claude Code band is a row above the prompt. Its level button cycles through `lite`, `full`, `strict` and `off` using `pbi mode`. It shows open, awaiting and blocked requirements; developer changes this week and the client-visible count; audit chain status; and session time and cost.
+The Claude Code band is a row above the prompt. Its level button cycles through `lite`, `full`, `strict` and `off` using `pbi mode`. It shows open, awaiting and blocked work; work done this week and how much of it the client can see; audit chain status; and session time and cost.
 
 After a model edit to a `.tmdl` file or a write through the Power BI modeling MCP, the band shows one toast per session. The toast reminds you to log the change; it never blocks a tool call. At the end of each turn, the band records the session with `pbi board record`.
 
 **Log change** copies a command to fill in and run:
 
 ```sh
-pbi req dev "<what and why>" --kind fix --objects "..."
+pbi req log "<what and why>" --kind fix --objects "..."
 ```
 
-Developer changes use the `developer` origin; requests from the client use `client`. Developer changes are logged as completed and do not need client approval. Use `/pbi-board` or the band’s **Board** button to open the board.
+`pbi req log` records work that is already done as a Completed item in one step. All work follows the same rule: approval and evidence are optional, and the board shows what is missing without blocking anything. A change to a measure, column, relationship, role, page or filter is marked client-visible. Use `/pbi-board` or the band’s **Board** button to open the board.
 
 Run `pbi board` to write the workspace board and global board. Add `--open` to open the board. Use `pbi board --client` to write a client view without session rows, cost or tokens.
 
 | Board | What it shows |
 |---|---|
-| Workspace (`.getpbiwright/board.html`) | Requirement status and next action, audit chain, developer changes and client-visible count, plus workspace sessions with time, cost and tokens. |
-| Client (`.getpbiwright/board-client.html`) | Requirement status and next action, audit chain, and developer changes; no sessions, cost or tokens. |
+| Workspace (`.getpbiwright/board.html`) | Work by status and next action, audit chain, work done this week and the client-visible count, plus workspace sessions with time, cost and tokens. |
+| Client (`.getpbiwright/board-client.html`) | Work by status and next action, audit chain, and work done; no sessions, cost or tokens. |
 | Global (`~/.config/getpbiwright/board.html`, or `$GETPBIWRIGHT_HOME/board.html` when set) | Session and work counts across workspaces; its stored copy has no requirement names, titles or model objects. |
 
 The `.getpbiwright/` folder is gitignored because it holds workspace data. `pbi doctor` fails if files in it are tracked by git.

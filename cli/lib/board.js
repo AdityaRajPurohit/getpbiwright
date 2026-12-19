@@ -11,7 +11,7 @@ import {
 } from './req.js';
 
 export const LEDGER_COLS = ['key', 'started', 'workspace', 'project', 'name', 'wall_min', 'agent_min', 'turns', 'cost_usd',
-  'tokens_total', 'tokens_output', 'reqs_touched', 'objects_touched', 'dev_changes', 'client_visible', 'validate', 'level', 'model'];
+  'tokens_total', 'tokens_output', 'reqs_touched', 'objects_touched', 'done', 'client_visible', 'validate', 'level', 'model'];
 
 export const homeDir = (o = {}) => o.home ?? process.env.GETPBIWRIGHT_HOME ?? join(homedir(), '.config', 'getpbiwright');
 const localLedger = (root) => join(root, '.getpbiwright', 'ledger.csv');
@@ -45,17 +45,15 @@ const day = (ts) => String(ts ?? '').slice(0, 10);
 
 function projectData(root, p) {
   const d = dashboardData(root, p);
-  const origin = new Map(d.reqs.map((r) => [r.meta.id, r.meta.origin || 'client']));
   const impacts = listImpacts(root, p).map((i) => ({ id: i.meta.id, req: i.meta.req, objects: splitList(i.meta.objects), decision: i.meta.decision_state }));
   const activity = {};
   for (const e of readAudit(reqDir(root, p))) {
     const k = day(e.ts);
-    activity[k] ??= { client: 0, developer: 0 };
-    activity[k][origin.get(e.req_id) === 'developer' ? 'developer' : 'client']++;
+    activity[k] = (activity[k] ?? 0) + 1;
   }
   const blocked = new Map(d.blocked.map((b) => [b.r.meta.id, b.why]));
   const reqs = d.reqs.map(({ meta: m, sections }) => ({
-    id: m.id, title: m.title, status: m.status, priority: m.priority ?? '', origin: m.origin || 'client', kind: m.kind ?? '',
+    id: m.id, title: m.title, status: m.status, priority: m.priority ?? '', kind: m.kind ?? '',
     hold: m.hold ?? '', blockedWhy: blocked.get(m.id) ?? '', approved: m.change_state === 'approved', evidence: m.evidence ?? '',
     trace: Object.fromEntries(TRACE.map((k) => [k, m[k] ?? ''])), created: m.created, updated: m.updated,
     objects: [...new Set([...splitList(m.objects), ...impacts.filter((i) => i.req === m.id).flatMap((i) => i.objects)])],
@@ -69,7 +67,7 @@ function projectData(root, p) {
 }
 
 // The single most urgent thing, in this order: broken audit chain, blocked, awaiting approval, missing evidence,
-// client-visible developer changes nobody told the client about yet. The client view says it to the client.
+// client-visible work finished this week. The client view says it to the client.
 function nextAction(projects, client = false) {
   const all = projects.flatMap((p) => p.reqs.map((r) => ({ ...r, project: p.name })));
   const bad = projects.find((p) => !p.chainOk);
@@ -80,10 +78,11 @@ function nextAction(projects, client = false) {
   if (b) return { tone: 'blocked', text: client ? `${b.id} ${b.title} is on hold${why === 'blocked' ? '' : ` (${why})`}.` : `${b.id} ${b.title} is blocked${why === 'blocked' ? '' : ` (${why})`}. Unblock it or tell the client.` };
   const a = projects.flatMap((p) => p.awaiting.map((id) => all.find((r) => r.id === id && r.project === p.name)))[0];
   if (a) return { tone: 'waiting', text: client ? `${a.id} ${a.title} waits for your approval.` : `${a.id} ${a.title} waits for client approval. Ask, then pbi req approve ${a.id} --evidence "...".` };
-  const e = client ? undefined : projects.flatMap((p) => p.noEvidence.map((id) => all.find((r) => r.id === id && r.project === p.name)))[0];
+  // Only approved work: a quick fix logged after the fact has no proof by design and must not crowd this line.
+  const e = client ? undefined : projects.flatMap((p) => p.noEvidence.map((id) => all.find((r) => r.id === id && r.project === p.name))).find((r) => r?.approved);
   if (e) return { tone: 'evidence', text: `${e.id} ${e.title} is ${e.status} without evidence or a link. Add it with pbi req link ${e.id}.` };
-  const v = all.filter((r) => r.origin === 'developer' && r.client_visible && Date.now() - Date.parse(`${r.created}T00:00:00`) < 7 * 864e5);
-  if (v.length) return { tone: 'visible', text: client ? `${v.length} improvement${v.length > 1 ? 's' : ''} this week change${v.length > 1 ? '' : 's'} what you see; listed under Developer fixes and improvements.` : `${v.length} developer change${v.length > 1 ? 's' : ''} this week touch what the client sees. Mention them in your next update.` };
+  const v = all.filter((r) => r.status === 'Completed' && r.client_visible && Date.now() - Date.parse(`${r.updated}T00:00:00`) < 7 * 864e5);
+  if (v.length) return { tone: 'visible', text: client ? `${v.length} change${v.length > 1 ? 's' : ''} finished this week change${v.length > 1 ? '' : 's'} what you see: ${v.slice(0, 3).map((r) => r.id).join(', ')}.` : `${v.length} change${v.length > 1 ? 's' : ''} finished this week touch what the client sees (${v.slice(0, 3).map((r) => r.id).join(', ')}). Mention them in your next update.` };
   return { tone: 'clear', text: client ? 'Nothing is waiting on you.' : 'Nothing needs you right now.' };
 }
 

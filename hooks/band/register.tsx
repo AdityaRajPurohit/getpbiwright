@@ -17,7 +17,7 @@ const EMPTY: Band = {
   tokensTotal: 0,
   tokensOutput: 0,
   objects: [],
-  devAtStart: 0,
+  doneAtStart: 0,
   visibleAtStart: 0,
   toasted: false,
   model: '',
@@ -89,7 +89,7 @@ async function start($: EngineInterface) {
       level: l,
       key,
       started: new Date(startedMs).toISOString().slice(0, 16).replace('T', ' '),
-      devAtStart: same ? b.devAtStart : (s?.devWeek ?? 0),
+      doneAtStart: same ? b.doneAtStart : (s?.doneWeek ?? 0),
       visibleAtStart: same ? b.visibleAtStart : (s?.clientVisibleWeek ?? 0),
     }
   })
@@ -138,7 +138,7 @@ export const register: Register = on => {
       const after = await update($, band, x => ({ ...EMPTY, ...x, objects: [...new Set([...x.objects, object])] }))
       if (!after.toasted) {
         await update($, band, x => ({ ...x, toasted: true }))
-        $.ui.toast(`Model changed (${object}). Log it: pbi req dev "<what and why>" --objects "${object}"`)
+        $.ui.toast(`Model changed (${object}). Log it: pbi req log "<what and why>" --objects "${object}"`)
       }
     } catch {
       // bookkeeping only; the tool already ran
@@ -179,7 +179,7 @@ export const register: Register = on => {
         tokens_total: String(b.tokensTotal),
         tokens_output: String(b.tokensOutput),
         objects_touched: b.objects.join(', '),
-        dev_changes: String(Math.max(0, (s?.devWeek ?? 0) - b.devAtStart)),
+        done: String(Math.max(0, (s?.doneWeek ?? 0) - b.doneAtStart)),
         client_visible: String(Math.max(0, (s?.clientVisibleWeek ?? 0) - b.visibleAtStart)),
         level: b.level,
         model: b.model,
@@ -210,7 +210,7 @@ export const register: Register = on => {
     const board = () => openBoard($).catch(() => $.ui.toast('getPbiWright: could not open the board'))
     const log = async () => {
       const objects = b.objects.join(', ')
-      const text = `pbi req dev "<what and why>" --kind fix${objects ? ` --objects "${objects}"` : ''}`
+      const text = `pbi req log "<what and why>" --kind fix${objects ? ` --objects "${objects}"` : ''}`
       const done = await $.ui.copy({ text, surface: e.surface })
       $.ui.toast(done.isCopied ? 'Command copied: paste it, then fill in the title' : `Copy failed: ${done.reason}`)
     }
@@ -226,9 +226,9 @@ export const register: Register = on => {
         <Text dimColor={s.open === 0}>{s.open} open</Text>
         {s.awaiting > 0 && <Text>{s.awaiting} awaiting</Text>}
         {s.blocked > 0 && <Text color="error">{s.blocked} blocked</Text>}
-        {s.devWeek > 0 && (
+        {s.doneWeek > 0 && (
           <Text dimColor>
-            dev {s.devWeek}
+            {s.doneWeek} done
             {s.clientVisibleWeek > 0 ? ` (${s.clientVisibleWeek} visible)` : ''}
           </Text>
         )}

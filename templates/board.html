@@ -49,6 +49,10 @@ header.shell{background:var(--shell);color:var(--shell-ink);display:flex;flex-wr
 .chain svg{width:14px;height:14px}
 .sbtn{height:32px;padding:0 12px;border-radius:4px;border:1px solid #ffffff55;background:transparent;color:var(--shell-ink);cursor:pointer;font-size:12px;font-weight:600}
 .sbtn:hover{background:#ffffff14}
+.tsw{display:inline-flex;border:1px solid #ffffff55;border-radius:4px;overflow:hidden}
+.tsw button{border:0;background:none;color:var(--shell-dim);height:30px;padding:0 12px;font-size:12px;font-weight:600;cursor:pointer}
+.tsw button:hover{color:var(--shell-ink)}
+.tsw button[aria-pressed="true"]{background:var(--shell-ink);color:var(--shell)}
 header select{height:32px;border-radius:4px;border:1px solid #ffffff55;background:var(--shell);color:var(--shell-ink);padding:0 8px}
 
 main{padding:16px 28px 40px;display:grid;gap:16px;max-width:1600px;margin:0 auto}
@@ -129,7 +133,6 @@ tr:last-child td{border-bottom:0}
 .sq{display:inline-block;width:13px;height:13px;border-radius:2px;vertical-align:middle;background:var(--c,var(--ink))}
 .sq.empty{background:none;border:1.5px dashed var(--mute)}
 .sq.dev{--c:var(--dev)}.sq.cl{--c:var(--client)}
-.orph td{background:var(--dev-soft)}
 .linkbtn{all:unset;cursor:pointer;color:var(--client);text-decoration:underline;text-underline-offset:2px;font-weight:600}
 .mx td.c button{position:relative}.cellmk{position:absolute;top:4px;right:4px;width:10px;height:10px;color:var(--bad);background-color:var(--surface)}
 .tag{font:11px var(--sans);color:var(--ink-2);margin-left:6px}
@@ -171,7 +174,7 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:4px 0 0}
 @media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi:nth-child(3n){border-right:0}.kpi:nth-child(-n+3){border-bottom:1px solid var(--rule)}.two{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.line{grid-template-columns:repeat(8,84px);min-width:672px}.line>div:first-child{display:none}.line .lab{grid-column:1/-1;flex-direction:row;align-items:baseline;justify-content:flex-start;gap:10px;padding:10px 10px 4px;width:max-content}td.title{min-width:18ch}main{padding:12px}header.shell{padding:12px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi{border-bottom:1px solid var(--rule)}.kpi:nth-child(3n){border-right:1px solid var(--rule)}.kpi:nth-child(2n){border-right:0}.tools input{width:100%}.heat{grid-template-columns:1fr}.heat .ax{grid-column:1}.next{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media print{header.shell .sbtn,.tools{display:none}body{background:#fff}}
+@media print{header.shell .sbtn,header.shell .tsw,.tools{display:none}body{background:#fff}}
 </style>
 </head>
 <body>
@@ -203,11 +206,17 @@ const generated = D.generated ? new Date(D.generated).toLocaleString(undefined, 
 const root = document.documentElement;
 const savedTheme = (() => { try { return localStorage.getItem('pbi-board-theme'); } catch { return null; } })();
 if (savedTheme) root.dataset.theme = savedTheme;
-const toggleTheme = () => {
-  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  root.dataset.theme = dark ? 'light' : 'dark';
-  try { localStorage.setItem('pbi-board-theme', root.dataset.theme); } catch { /* file:// may block storage */ }
-};
+const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+function wireTheme() {
+  document.querySelectorAll('[data-theme-set]').forEach((b) => {
+    b.setAttribute('aria-pressed', String((b.dataset.themeSet === 'dark') === isDark()));
+    b.onclick = () => {
+      root.dataset.theme = b.dataset.themeSet;
+      try { localStorage.setItem('pbi-board-theme', root.dataset.theme); } catch { /* file:// may block storage */ }
+      wireTheme();
+    };
+  });
+}
 
 // State is drawn by fill as well as colour: ring = nothing yet, solid = moving, hatched = stuck, check = done.
 function roundel(kind) {
@@ -215,9 +224,10 @@ function roundel(kind) {
   return `<span class="ro ${kind === 'hatch' ? 'hatch' : kind === 'solid' ? 'solid' : ''}"></span>`;
 }
 const isStuck = (r) => Boolean(r.blockedWhy) || r.hold === 'deferred';
+const isDoneWeek = (r) => r.status === 'Completed' && inWeek(r.updated);
 function statusBadge(r) {
   const kind = r.status === 'Completed' ? 'done' : isStuck(r) ? 'hatch' : ['New', 'Deprecated'].includes(r.status) ? 'ring' : 'solid';
-  return `<span class="status" style="--c:${r.origin === 'developer' ? 'var(--dev)' : 'var(--client)'}">${roundel(kind)}${esc(r.status)}</span>`;
+  return `<span class="status" style="--c:var(--client)">${roundel(kind)}${esc(r.status)}</span>`;
 }
 
 if (D.kind === 'global') return renderGlobal();
@@ -225,8 +235,7 @@ if (D.kind === 'global') return renderGlobal();
 // ---------- workspace board ----------
 const projects = D.projects || [];
 let current = projects.length > 1 ? '' : (projects[0]?.name ?? '');
-const filter = { origin: '', status: '', priority: '', q: '', kpi: '', object: '', devStatus: '' };
-let mxOrigin = 'client';
+const filter = { status: '', priority: '', q: '', kpi: '' };
 
 const reqsOf = () => projects.filter((p) => !current || p.name === current).flatMap((p) => p.reqs.map((r) => ({ ...r, project: p.name })));
 const listOf = (key) => projects.filter((p) => !current || p.name === current).flatMap((p) => (p[key] || []).map((id) => `${p.name}/${id}`));
@@ -242,55 +251,48 @@ function shell() {
     ${opts}<span class="grow"></span>
     <span class="gen">Generated <span class="n">${esc(generated)}</span></span>
     <span class="chain ${D.chainOk ? '' : 'broken'}" title="Every change is chained in audit.jsonl; a broken chain means a line was edited or removed">${D.chainOk ? ICON.check + 'Audit chain intact' : ICON.warn + 'Audit chain broken'}</span>
-    <button class="sbtn" id="theme" type="button">Theme</button>`;
-  el('theme').onclick = toggleTheme;
+    <span class="tsw" role="group" aria-label="Theme"><button type="button" data-theme-set="light">Light</button><button type="button" data-theme-set="dark">Dark</button></span>`;
+  wireTheme();
   if (el('proj')) el('proj').onchange = (e) => { current = e.target.value; draw(); };
 }
 
 function kpis(reqs) {
-  const open = reqs.filter((r) => r.origin === 'client' && r.open);
+  const open = reqs.filter((r) => r.open);
   const blocked = reqs.filter((r) => r.open && r.blockedWhy);
   const awaiting = listOf('awaiting'), noEv = listOf('noEvidence');
-  const devWeek = reqs.filter((r) => r.origin === 'developer' && inWeek(r.created));
-  const visible = devWeek.filter((r) => r.client_visible);
+  const doneWeek = reqs.filter(isDoneWeek);
+  const visible = doneWeek.filter((r) => r.client_visible);
   const week = (D.sessions || []).filter((s) => inWeek(s.started));
   const minutes = week.reduce((a, s) => a + num(s.wall_min), 0), cost = week.reduce((a, s) => a + num(s.cost_usd), 0);
   const tile = (key, label, value, sub, cls = '') => `<button class="kpi ${cls}" type="button" data-kpi="${key}" aria-pressed="${filter.kpi === key}"><span class="l">${label}</span><span class="v">${value}</span><span class="s">${sub}</span></button>`;
   return `<section class="kpis" aria-label="Key figures">
-    ${tile('open', 'Open client requests', open.length, `${reqs.filter((r) => r.origin === 'client').length} in total`)}
-    ${tile('awaiting', 'Awaiting approval', awaiting.length, (D.client ? 'waiting for your yes' : 'client has not said yes'))}
+    ${tile('open', 'Open work', open.length, `${reqs.length} in total`)}
+    ${tile('awaiting', 'Awaiting approval', awaiting.length, D.client ? 'waiting for your yes' : 'client has not said yes')}
     ${tile('blocked', `<span class="mk hatch" style="color:var(--bad);width:10px;height:10px"></span>Blocked`, blocked.length, blocked.length ? (D.client ? 'on hold' : 'needs you or the client') : 'nothing stuck', blocked.length ? 'bad' : '')}
-    ${tile('noEvidence', 'Missing evidence', noEv.length, 'done without proof or link')}
-    ${tile('devWeek', 'Developer changes this week', devWeek.length, `${visible.length} client-visible`)}
-    ${D.client ? tile('done', 'Completed', reqs.filter((r) => r.origin === 'client' && r.status === 'Completed').length, 'client requests delivered')
+    ${tile('noEvidence', 'Missing proof', noEv.length, 'no evidence or no link')}
+    ${tile('doneWeek', 'Done this week', doneWeek.length, `${visible.length} client-visible`)}
+    ${D.client ? tile('done', 'Completed', reqs.filter((r) => r.status === 'Completed').length, 'delivered in total')
     : tile('time', 'Time &amp; cost this week', fmtMin(minutes), `<span class="n">$${cost.toFixed(2)} · ${week.length} session${week.length === 1 ? '' : 's'}</span>`)}
   </section>`;
 }
 
 function deliveryLine(reqs) {
-  const row = (origin, label, c) => {
-    const mine = reqs.filter((r) => r.origin === origin);
-    const stops = STATUSES.map((s, i) => {
-      const at = mine.filter((r) => r.status === s);
-      const stuck = at.filter(isStuck);
-      const kind = !at.length ? 'ring' : s === 'Completed' ? 'done' : stuck.length ? 'hatch' : 'solid';
-      const show = [...stuck, ...at.filter((r) => !isStuck(r))].slice(0, 3);
-      const chips = show.map((r) => isStuck(r)
-        ? `<span class="chip bad"><i class="hatch"></i>${esc(r.id)} ${r.blockedWhy ? 'blocked' : 'deferred'}</span>`
-        : `<span class="chip">${esc(r.id)}</span>`).join('') + (at.length > 3 ? `<span class="chip more">+${at.length - 3}</span>` : '');
-      const pressed = origin === 'developer' ? filter.devStatus === s : filter.origin === origin && filter.status === s;
-      return `<button class="stop ${i === 0 ? 'first' : ''} ${i === 7 ? 'last' : ''}" type="button" data-origin="${origin}" data-status="${esc(s)}" aria-pressed="${pressed}" aria-label="${esc(label)}: ${at.length} at ${esc(s)}${stuck.length ? `, ${stuck.length} stuck` : ''}">
-        ${roundel(kind)}<span class="cnt ${at.length ? '' : 'z'}">${at.length}</span><span class="chips">${chips}</span></button>`;
-    }).join('');
-    return `<div class="lab"><b><i></i>${esc(label)}</b><small>${mine.length} ${origin === 'client' ? 'requirements' : 'logged'}</small></div>${stops}`
-      .replace('<div class="lab">', `<div class="lab" style="--c:${c}">`).replace(/<button class="stop/g, `<button style="--c:${c}" class="stop`);
-  };
+  const stops = STATUSES.map((s, i) => {
+    const at = reqs.filter((r) => r.status === s);
+    const stuck = at.filter(isStuck);
+    const kind = !at.length ? 'ring' : s === 'Completed' ? 'done' : stuck.length ? 'hatch' : 'solid';
+    const show = [...stuck, ...at.filter((r) => !isStuck(r))].slice(0, 3);
+    const chips = show.map((r) => isStuck(r)
+      ? `<span class="chip bad"><i class="hatch"></i>${esc(r.id)} ${r.blockedWhy ? 'blocked' : 'deferred'}</span>`
+      : `<span class="chip">${esc(r.id)}</span>`).join('') + (at.length > 3 ? `<span class="chip more">+${at.length - 3}</span>` : '');
+    return `<button style="--c:var(--client)" class="stop ${i === 0 ? 'first' : ''} ${i === 7 ? 'last' : ''}" type="button" data-status="${esc(s)}" aria-pressed="${filter.status === s}" aria-label="${at.length} at ${esc(s)}${stuck.length ? `, ${stuck.length} stuck` : ''}">
+      ${roundel(kind)}<span class="cnt ${at.length ? '' : 'z'}">${at.length}</span><span class="chips">${chips}</span></button>`;
+  }).join('');
   return `<section class="panel" aria-labelledby="dl-h">
-    <div class="ph"><h2 id="dl-h">Delivery line</h2><p>Every requirement sits at the station it has reached. Select a station to list them.</p></div>
+    <div class="ph"><h2 id="dl-h">Delivery line</h2><p>Every piece of work sits at the station it has reached. Select a station to list it.</p></div>
     <div class="line-wrap"><div class="line">
       <div></div>${STATUSES.map((s) => `<div class="sname">${esc(s)}</div>`).join('')}
-      ${row('client', 'Requested by client', 'var(--client)')}
-      ${row('developer', 'Developer fixes and improvements', 'var(--dev)')}
+      <div class="lab" style="--c:var(--client)"><b><i></i>All work</b><small>${reqs.length} item${reqs.length === 1 ? '' : 's'}</small></div>${stops}
     </div></div>
     <div class="legend" aria-label="How to read state">
       <span>${roundel('ring')}Ring: nothing here yet</span><span>${roundel('solid')}Solid: work at this station</span>
@@ -299,40 +301,37 @@ function deliveryLine(reqs) {
 }
 
 function statusPriority(reqs) {
-  const set = reqs.filter((r) => !mxOrigin || r.origin === mxOrigin);
+  const set = reqs;
   const cols = STATUSES.filter((s) => s !== 'Deprecated');
   const cell = (p, s) => set.filter((r) => (r.priority || '') === p && r.status === s);
   const counts = PRIORITIES.map((p) => cols.map((s) => cell(p, s).length));
   const stuckIn = PRIORITIES.map((p) => cols.map((s) => cell(p, s).filter(isStuck).length));
   const max = Math.max(1, ...counts.flat());
-  const tint = mxOrigin === 'developer' ? 'var(--dev)' : 'var(--client)';
+  const tint = 'var(--client)';
   const body = PRIORITIES.map((p, i) => counts[i].some(Boolean) || p ? `<tr><td>${p ? esc(p) : '<span style="color:var(--ink-2)">No priority</span>'}</td>${counts[i].map((n, j) => {
     const a = n ? 0.12 + 0.6 * (n / max) : 0;
     return n ? `<td class="c" style="background:color-mix(in srgb,${tint} ${Math.round(a * 100)}%,transparent);${a > 0.45 ? 'color:#fff' : ''}"><button type="button" data-prio="${esc(p)}" data-status="${esc(cols[j])}" aria-label="${n} ${esc(p || 'no priority')} at ${esc(cols[j])}${stuckIn[i][j] ? `, ${stuckIn[i][j]} blocked or deferred` : ''}">${stuckIn[i][j] ? '<span class="mk hatch cellmk" aria-hidden="true"></span>' : ''}${n}</button></td>` : '<td class="c z">0</td>';
   }).join('')}</tr>` : '').join('');
-  const seg = ['client', 'developer', ''].map((o) => `<button type="button" data-mx="${o}" aria-pressed="${mxOrigin === o}">${o ? (o === 'client' ? 'Client' : 'Developer') : 'All'}</button>`).join('');
-  return `<section class="panel" aria-labelledby="sp-h"><div class="ph"><h2 id="sp-h">Status × priority</h2><p>count of requirements</p><span class="seg" role="group" aria-label="Origin">${seg}</span></div>
+  return `<section class="panel" aria-labelledby="sp-h"><div class="ph"><h2 id="sp-h">Status × priority</h2><p>count of work items</p></div>
     <div class="scroll"><table class="mx"><thead><tr><th>Priority</th>${cols.map((s) => `<th>${esc(s)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div></section>`;
 }
 
 function traceability(reqs) {
   const withObj = reqs.filter((r) => r.objects.length);
   const objs = [...new Set(withObj.flatMap((r) => r.objects))].sort();
-  const clientObjs = new Set(withObj.filter((r) => r.origin === 'client').flatMap((r) => r.objects));
-  const orphans = objs.filter((o) => !clientObjs.has(o));
-  const noObj = reqs.filter((r) => r.origin === 'client' && r.open && !r.objects.length);
-  if (!objs.length) return `<section class="panel"><div class="ph"><h2>Traceability</h2><p>requirement to model object</p></div><div class="pb" style="color:var(--ink-2)">No model objects named yet. Add them with <span class="n">pbi req impact &lt;IMPACT-id&gt; --objects "Sales[Margin]"</span> or log a developer change with <span class="n">--objects</span>.</div></section>`;
+  const noObj = reqs.filter((r) => r.open && !r.objects.length);
+  if (!objs.length) return `<section class="panel"><div class="ph"><h2>Traceability</h2><p>requirement to model object</p></div><div class="pb" style="color:var(--ink-2)">No model objects named yet. Add them with <span class="n">pbi req impact &lt;IMPACT-id&gt; --objects "Sales[Margin]"</span> or log a change with <span class="n">pbi req log "..." --objects "..."</span>.</div></section>`;
   const shown = withObj.slice(0, 40);
-  const rows = shown.map((r) => `<tr><td><span class="rowh">${esc(r.id)}</span><span class="tag">${esc(r.status.toLowerCase())}${r.origin === 'developer' ? ' · dev' : ''}</span></td>${objs.map((o) => `<td>${r.objects.includes(o) ? `<span class="sq ${r.origin === 'developer' ? 'dev' : 'cl'}" title="${esc(r.id)} touches ${esc(o)}"></span>` : ''}</td>`).join('')}</tr>`).join('');
-  const orph = orphans.length ? `<tr class="orph"><td><b>Only developer changes</b><span class="tag">no client requirement</span></td>${objs.map((o) => `<td>${orphans.includes(o) ? '<span class="sq dev"></span>' : ''}</td>`).join('')}</tr>` : '';
+  const rows = shown.map((r) => `<tr><td><span class="rowh">${esc(r.id)}</span><span class="tag">${esc(r.status.toLowerCase())}</span></td>${objs.map((o) => `<td>${r.objects.includes(o) ? `<span class="sq cl" title="${esc(r.id)} touches ${esc(o)}"></span>` : ''}</td>`).join('')}</tr>`).join('');
+
   return `<section class="panel" aria-labelledby="tr-h"><div class="ph"><h2 id="tr-h">Traceability</h2><p>requirement to model object${withObj.length > shown.length ? ` · first ${shown.length} of ${withObj.length}` : ''}</p></div>
-    <div class="scroll"><table class="mx"><thead><tr><th>Requirement</th>${objs.map((o) => `<th class="n">${esc(o)}</th>`).join('')}</tr></thead><tbody>${rows}${orph}</tbody></table></div>
-    ${noObj.length ? `<div class="pb" style="border-top:1px solid var(--rule);font-size:13px;color:var(--ink-2)">${noObj.length} open client requirement${noObj.length > 1 ? 's name' : ' names'} no model object yet: <span class="n">${noObj.slice(0, 8).map((r) => esc(r.id)).join(', ')}${noObj.length > 8 ? '…' : ''}</span></div>` : ''}</section>`;
+    <div class="scroll"><table class="mx"><thead><tr><th>Requirement</th>${objs.map((o) => `<th class="n">${esc(o)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    ${noObj.length ? `<div class="pb" style="border-top:1px solid var(--rule);font-size:13px;color:var(--ink-2)">${noObj.length} open item${noObj.length > 1 ? 's name' : ' names'} no model object yet: <span class="n">${noObj.slice(0, 8).map((r) => esc(r.id)).join(', ')}${noObj.length > 8 ? '…' : ''}</span></div>` : ''}</section>`;
 }
 
 function evidence(reqs) {
-  const due = reqs.filter((r) => r.origin === 'client' && ['Approved', 'In Progress', 'Implemented', 'Tested', 'Completed'].includes(r.status));
-  if (!due.length) return `<section class="panel"><div class="ph"><h2>Evidence coverage</h2><p>client work from Approved onward</p></div><div class="pb" style="color:var(--ink-2)">No client requirement has reached Approved yet.</div></section>`;
+  const due = reqs.filter((r) => ['Approved', 'In Progress', 'Implemented', 'Tested', 'Completed'].includes(r.status));
+  if (!due.length) return `<section class="panel"><div class="ph"><h2>Evidence coverage</h2><p>work from Approved onward</p></div><div class="pb" style="color:var(--ink-2)">Nothing has reached Approved yet.</div></section>`;
   const has = (r, k) => (k === 'evidence' ? r.evidence : r.trace[k]);
   const rows = due.slice(0, 40).map((r) => `<tr><td><span class="rowh">${esc(r.id)}</span><span class="tag">${esc(r.status.toLowerCase())}</span></td>${TRACE.map((k) => `<td>${has(r, k) ? `<span class="sq" style="--c:var(--client)" title="${esc(k)}: ${esc(has(r, k))}"></span><span class="sr">yes</span>` : '<span class="sq empty"></span><span class="sr">missing</span>'}</td>`).join('')}</tr>`).join('');
   return `<section class="panel" aria-labelledby="ev-h"><div class="ph"><h2 id="ev-h">Evidence coverage</h2><p>filled = recorded, dashed = missing</p></div>
@@ -341,14 +340,13 @@ function evidence(reqs) {
 
 function activity() {
   const act = {};
-  for (const p of projects) if (!current || p.name === current) for (const [k, v] of Object.entries(p.activity || {})) { act[k] ??= { client: 0, developer: 0 }; act[k].client += v.client; act[k].developer += v.developer; }
+  for (const p of projects) if (!current || p.name === current) for (const [k, v] of Object.entries(p.activity || {})) act[k] = (act[k] ?? 0) + num(v);
   const days = Array.from({ length: 84 }, (_, i) => dayKey(new Date(Date.now() - (83 - i) * 864e5)));
-  const max = Math.max(1, ...days.map((d) => Math.max(act[d]?.client ?? 0, act[d]?.developer ?? 0)));
-  const strip = (key, c) => days.map((d) => { const n = act[d]?.[key] ?? 0; return `<i title="${d}: ${n} ${key} event${n === 1 ? '' : 's'}" style="${n ? `background:${c};opacity:${(0.25 + 0.75 * n / max).toFixed(2)}` : ''}"></i>`; }).join('');
+  const max = Math.max(1, ...days.map((d) => act[d] ?? 0));
+  const strip = days.map((d) => { const n = act[d] ?? 0; return `<i title="${d}: ${n} event${n === 1 ? '' : 's'}" style="${n ? `background:var(--client);opacity:${(0.25 + 0.75 * n / max).toFixed(2)}` : ''}"></i>`; }).join('');
   return `<section class="panel" aria-labelledby="ac-h"><div class="ph"><h2 id="ac-h">Activity</h2><p>registry events per day, last 12 weeks</p></div>
     <div class="pb heat">
-      <span class="k" style="--c:var(--client)"><i></i>Client work</span><div class="cells">${strip('client', 'var(--client)')}</div>
-      <span class="k" style="--c:var(--dev)"><i></i>Developer work</span><div class="cells">${strip('developer', 'var(--dev)')}</div>
+      <span class="k" style="--c:var(--client)"><i></i>All work</span><div class="cells">${strip}</div>
       <div class="ax"><span>12 weeks ago</span><span>today</span></div>
     </div></section>`;
 }
@@ -356,18 +354,18 @@ function activity() {
 function requirementsTable(reqs) {
   const q = filter.q.toLowerCase();
   const aw = new Set(listOf('awaiting')), ne = new Set(listOf('noEvidence'));
-  const rows = reqs.filter((r) => r.origin === 'client')
+  const rows = reqs
     .filter((r) => !filter.status || r.status === filter.status)
     .filter((r) => !filter.priority || (r.priority || '-') === filter.priority)
     .filter((r) => !q || `${r.id} ${r.title} ${r.objects.join(' ')}`.toLowerCase().includes(q))
-    .filter((r) => ({ open: r.open, awaiting: aw.has(`${r.project}/${r.id}`), blocked: r.open && r.blockedWhy, noEvidence: ne.has(`${r.project}/${r.id}`), done: r.status === 'Completed' }[filter.kpi] ?? true));
+    .filter((r) => ({ open: r.open, awaiting: aw.has(`${r.project}/${r.id}`), blocked: r.open && r.blockedWhy, noEvidence: ne.has(`${r.project}/${r.id}`), doneWeek: isDoneWeek(r), done: r.status === 'Completed' }[filter.kpi] ?? true));
   const body = rows.length ? rows.map((r) => `<tr>
-      <td class="rowh">${esc(r.id)}</td><td class="title">${esc(r.title)}${projects.length > 1 ? ` <span class="tag">${esc(r.project)}</span>` : ''}</td>
+      <td class="rowh">${esc(r.id)}</td><td class="title">${esc(r.title)}${r.kind ? ` <span class="tag">${esc(r.kind)}</span>` : ''}${r.client_visible ? '<span class="vis">client-visible</span>' : ''}${projects.length > 1 ? ` <span class="tag">${esc(r.project)}</span>` : ''}</td>
       <td>${esc(r.priority || '–')}</td><td>${statusBadge(r)}${r.blockedWhy ? ` <span class="hold"><i class="hatch"></i>${esc(r.blockedWhy)}</span>` : r.hold === 'deferred' ? ' <span class="hold"><i class="hatch"></i>deferred</span>' : ''}</td>
       <td>${r.approved ? 'approved' : '<span style="color:var(--ink-2)">proposed</span>'}</td><td class="n" style="font-size:12px">${esc(r.objects.join(', ') || '–')}</td><td class="n" style="font-size:12px;white-space:nowrap">${esc(r.updated)}</td></tr>`).join('')
-    : '<tr class="empty-row"><td colspan="7">No client requirement matches these filters. <button type="button" class="linkbtn" data-clear>Clear filters</button></td></tr>';
+    : '<tr class="empty-row"><td colspan="7">Nothing matches these filters. <button type="button" class="linkbtn" data-clear>Clear filters</button></td></tr>';
   const active = filter.status || filter.priority || filter.q || filter.kpi;
-  return `<section class="panel" aria-labelledby="rq-h"><div class="ph"><h2 id="rq-h">Requested by client</h2><p class="n">${rows.length} shown</p>
+  return `<section class="panel" aria-labelledby="rq-h"><div class="ph"><h2 id="rq-h">Work</h2><p class="n">${rows.length} shown</p>
     <div class="tools">
       <label class="sr" for="q">Search</label><input id="q" type="search" placeholder="Search id, title, object" value="${esc(filter.q)}">
       <label class="sr" for="fs">Status</label><select id="fs"><option value="">Any status</option>${STATUSES.map((s) => `<option ${s === filter.status ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
@@ -377,30 +375,19 @@ function requirementsTable(reqs) {
     <div class="scroll"><table><thead><tr><th>ID</th><th>Title</th><th>Priority</th><th>Status</th><th>Approval</th><th>Model objects</th><th>Updated</th></tr></thead><tbody>${body}</tbody></table></div></section>`;
 }
 
-function developerWork(reqs) {
-  const all = reqs.filter((r) => r.origin === 'developer');
-  const dev = all.filter((r) => !filter.devStatus || r.status === filter.devStatus).sort((a, b) => String(b.created).localeCompare(String(a.created)));
-  if (!all.length) return `<section class="panel"><div class="ph"><h2>Developer fixes and improvements</h2></div><div class="pb" style="color:var(--ink-2)">None logged yet. Log one with <span class="n">pbi req dev "what you changed" --kind fix --objects "Sales[Margin]"</span>.</div></section>`;
-  const byDay = {};
-  for (const r of dev) (byDay[r.created] ??= []).push(r);
-  const days = Object.entries(byDay);
-  return `<section class="panel" aria-labelledby="dv-h"><div class="ph"><h2 id="dv-h">Developer fixes and improvements</h2><p>Logged, no client approval needed. Changes the client can see are marked.</p>${filter.devStatus ? `<p><b>${dev.length} at ${esc(filter.devStatus)}</b> <button type="button" class="linkbtn" data-devclear>Show all</button></p>` : ''}</div>
-    ${days.map(([d, list], i) => `<details class="day" ${i === 0 ? 'open' : ''}><summary><b>${esc(d)}</b><span>${list.length} change${list.length > 1 ? 's' : ''}${list.some((r) => r.client_visible) ? ` · ${list.filter((r) => r.client_visible).length} client-visible` : ''}</span></summary>
-      <ul>${list.map((r) => `<li><span class="rowh">${esc(r.id)}</span><span>${esc(r.title)}</span><span class="tag">${esc(r.kind || 'improve')}</span>${r.client_visible ? '<span class="vis">client-visible</span>' : ''}${r.objects.length ? `<span class="n" style="font-size:12px;color:var(--ink-2)">${esc(r.objects.join(', '))}</span>` : ''}</li>`).join('')}</ul></details>`).join('')}</section>`;
-}
 
 function sessions() {
   if (D.client) return '';
   const rows = [...(D.sessions || [])].sort((a, b) => String(b.started).localeCompare(String(a.started)));
   if (!rows.length) return '';
   return `<section class="panel" aria-labelledby="ss-h"><div class="ph"><h2 id="ss-h">Sessions</h2><p>one row per agent session, from the ledger (not in the client view)</p></div>
-    <div class="scroll"><table><thead><tr><th>Started</th><th>Task</th><th>Time</th><th>Agent</th><th>Cost</th><th>Tokens</th><th>Requirements</th><th>Objects</th><th>Dev changes</th><th>Checks</th></tr></thead>
-    <tbody>${rows.slice(0, 60).map((s) => `<tr><td class="n" style="white-space:nowrap">${esc(s.started)}</td><td>${esc(s.name || '–')}</td><td class="n">${fmtMin(num(s.wall_min))}</td><td class="n">${fmtMin(num(s.agent_min))}</td><td class="n">$${num(s.cost_usd).toFixed(2)}</td><td class="n">${fmtTok(num(s.tokens_total))}</td><td class="n" style="font-size:12px">${esc(s.reqs_touched || '–')}</td><td class="n" style="font-size:12px">${esc(s.objects_touched || '–')}</td><td class="n">${esc(s.dev_changes || '0')}${num(s.client_visible) ? ` <span class="vis">${esc(s.client_visible)} visible</span>` : ''}</td><td>${esc(s.validate || '–')}</td></tr>`).join('')}</tbody></table></div></section>`;
+    <div class="scroll"><table><thead><tr><th>Started</th><th>Task</th><th>Time</th><th>Agent</th><th>Cost</th><th>Tokens</th><th>Requirements</th><th>Objects</th><th>Done</th><th>Checks</th></tr></thead>
+    <tbody>${rows.slice(0, 60).map((s) => `<tr><td class="n" style="white-space:nowrap">${esc(s.started)}</td><td>${esc(s.name || '–')}</td><td class="n">${fmtMin(num(s.wall_min))}</td><td class="n">${fmtMin(num(s.agent_min))}</td><td class="n">$${num(s.cost_usd).toFixed(2)}</td><td class="n">${fmtTok(num(s.tokens_total))}</td><td class="n" style="font-size:12px">${esc(s.reqs_touched || '–')}</td><td class="n" style="font-size:12px">${esc(s.objects_touched || '–')}</td><td class="n">${esc(s.done || '0')}${num(s.client_visible) ? ` <span class="vis">${esc(s.client_visible)} visible</span>` : ''}</td><td>${esc(s.validate || '–')}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
 
 const glossary = () => `<section class="panel" aria-labelledby="gl-h"><div class="ph"><h2 id="gl-h">Plain words</h2></div><div class="pb gloss">
-  <div><b>Requested by client</b>: work the client asked for. It needs their approval and proof before it counts as done.</div>
-  <div><b>Developer change</b>: a fix or improvement the developer chose to make. It is logged, never blocked.</div>
+  <div><b>Logged change</b>: work recorded after it was done (<span class="n">pbi req log</span>). It needs no approval step.</div>
+  <div><b>Missing proof</b>: implemented or tested work without evidence, or completed work without a branch, PR, commit, test or release link. Shown, never blocking.</div>
   <div><b>Client-visible</b>: a change to a number, column, filter, page or access rule the client can see.</div>
   <div><b>Hold</b>: paused on purpose. Blocked means waiting on something; deferred means later.</div>
   <div><b>Approval</b>: proposed means the client has not confirmed this version yet; approved means they have.</div>
@@ -421,7 +408,6 @@ function draw() {
     <div class="two">${statusPriority(reqs)}${traceability(reqs)}</div>
     <div class="two">${evidence(reqs)}${activity()}</div>
     ${requirementsTable(reqs)}
-    ${developerWork(reqs)}
     ${sessions()}
     ${glossary()}
     <footer>getPbiWright, by getDataWright · generated from the requirement files and audit.jsonl · local file, not uploaded anywhere</footer>`;
@@ -433,18 +419,15 @@ function wire() {
   const app = el('app');
   app.querySelectorAll('[data-kpi]').forEach((b) => b.onclick = () => {
     const k = b.dataset.kpi;
-    if (k === 'devWeek' || k === 'time') { app.querySelector(k === 'time' ? '#ss-h' : '#dv-h')?.scrollIntoView({ block: 'start' }); return; }
+    if (k === 'time') { app.querySelector('#ss-h')?.scrollIntoView({ block: 'start' }); return; }
     Object.assign(filter, { kpi: filter.kpi === k ? '' : k, status: '', priority: '' }); draw(); toTable();
   });
   app.querySelectorAll('.stop').forEach((b) => b.onclick = () => {
-    if (b.dataset.origin === 'developer') { filter.devStatus = filter.devStatus === b.dataset.status ? '' : b.dataset.status; draw(); app.querySelector('#dv-h')?.scrollIntoView({ block: 'start' }); return; }
     const same = filter.status === b.dataset.status;
-    Object.assign(filter, { origin: same ? '' : 'client', status: same ? '' : b.dataset.status, kpi: '', priority: '' }); draw(); toTable();
+    Object.assign(filter, { status: same ? '' : b.dataset.status, kpi: '', priority: '' }); draw(); toTable();
   });
-  app.querySelectorAll('[data-devclear]').forEach((b) => b.onclick = () => { filter.devStatus = ''; draw(); });
-  app.querySelectorAll('[data-mx]').forEach((b) => b.onclick = () => { mxOrigin = b.dataset.mx; draw(); });
   app.querySelectorAll('[data-prio]').forEach((b) => b.onclick = () => { Object.assign(filter, { status: b.dataset.status, priority: b.dataset.prio || '-', kpi: '' }); draw(); toTable(); });
-  app.querySelectorAll('[data-clear]').forEach((b) => b.onclick = () => { Object.assign(filter, { origin: '', status: '', priority: '', q: '', kpi: '' }); draw(); });
+  app.querySelectorAll('[data-clear]').forEach((b) => b.onclick = () => { Object.assign(filter, { status: '', priority: '', q: '', kpi: '' }); draw(); });
   const q = el('q');
   if (q) q.oninput = () => { filter.q = q.value; const pos = q.selectionStart; draw(); const n = el('q'); n.focus(); n.setSelectionRange(pos, pos); };
   if (el('fs')) el('fs').onchange = (e) => { filter.status = e.target.value; filter.kpi = ''; draw(); };
@@ -458,16 +441,16 @@ function renderGlobal() {
   const rows = D.sessions || [];
   const by = {};
   for (const s of rows) {
-    const w = (by[s.workspace] ??= { workspace: s.workspace, sessions: 0, wall: 0, agent: 0, cost: 0, tokens: 0, dev: 0, visible: 0, last: '' });
+    const w = (by[s.workspace] ??= { workspace: s.workspace, sessions: 0, wall: 0, agent: 0, cost: 0, tokens: 0, done: 0, visible: 0, last: '' });
     w.sessions++; w.wall += num(s.wall_min); w.agent += num(s.agent_min); w.cost += num(s.cost_usd); w.tokens += num(s.tokens_total);
-    w.dev += num(s.dev_changes); w.visible += num(s.client_visible); if (String(s.started) > w.last) w.last = s.started;
+    w.done += num(s.done); w.visible += num(s.client_visible); if (String(s.started) > w.last) w.last = s.started;
   }
   const ws = Object.values(by).sort((a, b) => b.last.localeCompare(a.last));
   const week = rows.filter((s) => inWeek(s.started));
   const sum = (list, k) => list.reduce((a, s) => a + num(s[k]), 0);
   el('shell').innerHTML = `<span class="brand">get<em>Pbi</em>Wright</span><span class="ws"><b>All workspaces</b></span><span class="grow"></span>
-    <span class="gen">Generated <span class="n">${esc(generated)}</span></span><button class="sbtn" id="theme" type="button">Theme</button>`;
-  el('theme').onclick = toggleTheme;
+    <span class="gen">Generated <span class="n">${esc(generated)}</span></span><span class="tsw" role="group" aria-label="Theme"><button type="button" data-theme-set="light">Light</button><button type="button" data-theme-set="dark">Dark</button></span>`;
+  wireTheme();
   const days = Array.from({ length: 84 }, (_, i) => dayKey(new Date(Date.now() - (83 - i) * 864e5)));
   const perDay = {};
   for (const s of rows) { const d = String(s.started).slice(0, 10); perDay[d] = (perDay[d] ?? 0) + num(s.wall_min); }
@@ -479,14 +462,14 @@ function renderGlobal() {
       ${tile('Time this week', fmtMin(sum(week, 'wall_min')), `agent ${fmtMin(sum(week, 'agent_min'))}`)}
       ${tile('Cost this week', `$${sum(week, 'cost_usd').toFixed(2)}`, `$${sum(rows, 'cost_usd').toFixed(2)} in total`)}
       ${tile('Tokens this week', fmtTok(sum(week, 'tokens_total')), `${fmtTok(sum(rows, 'tokens_total'))} in total`)}
-      ${tile('Developer changes this week', sum(week, 'dev_changes'), `${sum(week, 'client_visible')} client-visible`)}
+      ${tile('Done this week', sum(week, 'done'), `${sum(week, 'client_visible')} client-visible`)}
       ${tile('Workspaces', ws.length, 'with a session on record')}
     </section>
     <section class="panel" aria-labelledby="ga-h"><div class="ph"><h2 id="ga-h">Time per day</h2><p>all workspaces, last 12 weeks</p></div>
       <div class="pb heat"><span class="k" style="--c:var(--client)"><i></i>Session time</span><div class="cells">${days.map((d) => { const m = perDay[d] ?? 0; return `<i title="${d}: ${fmtMin(m)}" style="${m ? `background:var(--client);opacity:${(0.25 + 0.75 * m / max).toFixed(2)}` : ''}"></i>`; }).join('')}</div><div class="ax"><span>12 weeks ago</span><span>today</span></div></div></section>
     <section class="panel" aria-labelledby="gw-h"><div class="ph"><h2 id="gw-h">Workspaces</h2><p>counts only: no requirement titles, task names or model objects leave a workspace</p></div>
-      <div class="scroll"><table><thead><tr><th>Workspace</th><th>Last session</th><th>Sessions</th><th>Time</th><th>Agent</th><th>Cost</th><th>Tokens</th><th>Dev changes</th></tr></thead>
-      <tbody>${ws.length ? ws.map((w) => `<tr><td><b>${esc(w.workspace)}</b></td><td class="n">${esc(w.last)}</td><td class="n">${w.sessions}</td><td class="n">${fmtMin(w.wall)}</td><td class="n">${fmtMin(w.agent)}</td><td class="n">$${w.cost.toFixed(2)}</td><td class="n">${fmtTok(w.tokens)}</td><td class="n">${w.dev}${w.visible ? ` <span class="vis">${w.visible} visible</span>` : ''}</td></tr>`).join('')
+      <div class="scroll"><table><thead><tr><th>Workspace</th><th>Last session</th><th>Sessions</th><th>Time</th><th>Agent</th><th>Cost</th><th>Tokens</th><th>Done</th></tr></thead>
+      <tbody>${ws.length ? ws.map((w) => `<tr><td><b>${esc(w.workspace)}</b></td><td class="n">${esc(w.last)}</td><td class="n">${w.sessions}</td><td class="n">${fmtMin(w.wall)}</td><td class="n">${fmtMin(w.agent)}</td><td class="n">$${w.cost.toFixed(2)}</td><td class="n">${fmtTok(w.tokens)}</td><td class="n">${w.done}${w.visible ? ` <span class="vis">${w.visible} visible</span>` : ''}</td></tr>`).join('')
         : '<tr class="empty-row"><td colspan="8">No sessions yet. The Claude Code band records one row per session after each turn.</td></tr>'}</tbody></table></div></section>
     <footer>getPbiWright, by getDataWright · built from ~/.config/getpbiwright/ledger · local file</footer>`;
 }

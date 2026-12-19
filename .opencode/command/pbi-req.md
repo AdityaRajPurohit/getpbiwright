@@ -16,7 +16,8 @@ Requirements live in `projects/<P>/requirements/`. One `REQ-###.md` per requirem
    - Import: `pbi req import [file] --project <P> --apply` (moves the original to `processed/`).
    The session id is in the SessionStart line. Add `--approved --evidence "<the user's words>"` only when the user explicitly approved the wording.
 5. When add or change sets modifies, supersedes or conflicts_with, pbi creates `impact/IMPACT-###.md` and says so. Show it to the user. Add model/report objects only when the user names them: `pbi req impact IMPACT-### --objects "Sales[Margin], Overview page"`. The decision is the user's: `pbi req impact IMPACT-### --decision "<their words>"`. A decision never approves the change.
-6. Status: `pbi req status REQ-x "In Progress"`. Approved, Implemented, Tested and Completed need `--evidence` (commit, PR, test result or the user's explicit approval). Never invent status. Link work with `pbi req link REQ-x --pr <url> --commit <sha>`.
+6. Status: `pbi req status REQ-x "In Progress"`. Approved needs `--evidence` (the user's explicit approval). Other statuses take `--evidence` when you have it (commit, PR, test result); never invent status or evidence. Link work with `pbi req link REQ-x --pr <url> --commit <sha>`.
+   Work already done that nobody asked for first (a fix, a refactor): `pbi req log "<what and why>" --kind fix --objects "Sales[Margin]"` records it as Completed in one step.
 7. Run `pbi req validate` and reply with one line: what was captured (REQ ids) and the next action.
 
 Never store credentials or tokens in a requirement, a draft or the audit log.

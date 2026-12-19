@@ -12,10 +12,10 @@ web
 - Secondary: the consultant's client, who sees a `--client` copy (no sessions, cost or tokens) in a status call or as a screenshot.
 
 ## Product Purpose
-getPbiWright is a lean agent mode for Power BI work: rules, hooks, a `pbi` CLI and a requirements registry. The board shows delivery state for one workspace (which requirements are open, blocked, awaiting approval or missing evidence; what developer changes touched; which model objects each requirement touches). A global board shows sessions, time and cost across workspaces. Success means the consultant always knows the next action and can show a client a defensible, traceable status.
+getPbiWright is a lean agent mode for Power BI work: rules, hooks, a `pbi` CLI and a requirements registry. The board shows delivery state for one workspace (which requirements are open, blocked, awaiting approval or missing evidence; what was done this week and what the client can see of it; which model objects each requirement touches). A global board shows sessions, time and cost across workspaces. Success means the consultant always knows the next action and can show a client a defensible, traceable status.
 
 ## Positioning
-Requirements, developer fixes and model objects are traced in one hash-chained audit log that the agent keeps up as a side effect of the work. Client-requested work needs evidence and approval. Developer-originated work is only logged, and it is flagged when it changes something the client sees.
+Requirements, fixes and model objects are traced in one hash-chained audit log that the agent keeps up as a side effect of the work. Work is work: one list, one rule. Approval and evidence are optional; the board shows what is missing and never blocks. Work that changes something the client sees is flagged.
 
 ## Operating Context
 - Generated locally by `pbi board` or by the Claude Code band after every turn. Opened from disk in a browser. Works offline: no server, CDN or external fonts.
@@ -23,7 +23,7 @@ Requirements, developer fixes and model objects are traced in one hash-chained a
 
 ## Capabilities and Constraints
 - Requirement statuses: New, Under Analysis, Approved, In Progress, Implemented, Tested, Completed, Deprecated.
-- Holds: blocked, deferred. Priority: Must, Should, Could, Won't. Origin: client, developer. Kind: feature, fix, improve, refactor, perf, cleanup.
+- Holds: blocked, deferred. Priority: Must, Should, Could, Won't. Kind: feature, fix, improve, refactor, perf, cleanup.
 - Trace links: branch, PR, commit, test, release. Evidence is a free-text note.
 - Model health (`pbi audit`) is not on the board yet.
 
@@ -35,7 +35,7 @@ No real client data may appear in the repository, fixtures or screenshots. Use s
 
 ## Product Principles
 1. One next action beats a wall of numbers.
-2. Client work is proven; developer work is logged, never blocked.
+2. One stream of work: everything is logged the same way; missing proof is shown, never blocking.
 3. Client data stays on the machine; anything shared or global is count-only.
 4. Plain words over registry jargon: hold, change_state and audit chain each get a one-line meaning.
 

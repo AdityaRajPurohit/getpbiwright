@@ -4,25 +4,25 @@ import { readFileSync, existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ws, cli } from './req-helpers.js';
-import { addReq, devReq, setHold } from '../cli/lib/req.js';
+import { addReq, logReq, setHold } from '../cli/lib/req.js';
 import { boardData, recordSession, writeBoards, renderBoard, LEDGER_COLS } from '../cli/lib/board.js';
 
 const STORY = { title: 'Monthly revenue by region', original: 'I need monthly revenue by region.', acceptance: '- 12 months' };
 const home = () => mkdtempSync(join(tmpdir(), 'pbi-home-'));
 const ROW = { key: 's1', started: '2026-12-19 10:00', name: 'Fix margin for Contoso', wall_min: 30, agent_min: 12, turns: 4,
   cost_usd: 0.5, tokens_total: 1000, tokens_output: 100, reqs_touched: 'REQ-001', objects_touched: 'Sales[Margin]',
-  dev_changes: 1, client_visible: 1, validate: 'ok', level: 'full', model: 'opus' };
+  done: 1, client_visible: 1, validate: 'ok', level: 'full', model: 'opus' };
 
-test('boardData: requirements, both sources, matrices inputs and the next action', () => {
+test('boardData: one stream of work, matrices inputs and the next action', () => {
   const d = ws();
   addReq(d, { ...STORY, set: { priority: 'Must' } });
   addReq(d, { ...STORY, title: 'Year slicer' });
   setHold(d, { id: 'REQ-002', hold: 'blocked', reason: 'waiting on data' });
-  devReq(d, { title: 'Fix margin rounding', kind: 'fix', objects: 'Sales[Margin]' });
+  logReq(d, { title: 'Fix margin rounding', kind: 'fix', objects: 'Sales[Margin]' });
   const b = boardData(d, { home: home() });
   const p = b.projects[0];
   assert.equal(p.name, 'Sales');
-  assert.deepEqual(p.reqs.map((r) => [r.id, r.origin, r.priority]), [['REQ-001', 'client', 'Must'], ['REQ-002', 'client', ''], ['REQ-003', 'developer', '']]);
+  assert.deepEqual(p.reqs.map((r) => [r.id, r.priority, r.kind]), [['REQ-001', 'Must', ''], ['REQ-002', '', ''], ['REQ-003', '', 'fix']]);
   assert.deepEqual(p.reqs[2].objects, ['Sales[Margin]']);
   assert.equal(p.reqs[2].client_visible, true);
   assert.equal(b.summary.blocked, 1);
@@ -30,7 +30,7 @@ test('boardData: requirements, both sources, matrices inputs and the next action
   assert.match(b.next.text, /REQ-002/);
   assert.equal(b.next.tone, 'blocked');
   const today = new Date().toISOString().slice(0, 10);
-  assert.ok(p.activity[today].client >= 3 && p.activity[today].developer >= 2);
+  assert.ok(p.activity[today] >= 5);
 });
 
 test('client view carries no sessions, cost or tokens', () => {

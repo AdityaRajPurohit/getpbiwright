@@ -1,15 +1,15 @@
 import { isAbsolute, resolve } from 'node:path';
 import { findWorkspace } from '../lib/workspace.js';
 import {
-  addReq, devReq, boardSummary, changeReq, setStatus, approveReq, setHold, linkReq, refreshViews, createImpact, updateImpact, exportReqs, validate, resolveProject, listProjects, TRACE,
+  addReq, logReq, boardSummary, changeReq, setStatus, approveReq, setHold, linkReq, refreshViews, createImpact, updateImpact, exportReqs, validate, resolveProject, listProjects, TRACE,
 } from '../lib/req.js';
 import { planImport, formatPlan, applyImport } from '../lib/req-import.js';
 
 const USAGE = `usage: pbi req <command> [--project P]
-  add     --title T [--origin client|developer] [--kind K] [--set priority=Must|Should|Could|Won't] [--source S] [--external-ref ID] [--external-url URL] [--set rel=REQ-x] [--draft F] [--interpretation T] [--acceptance T] -- <user's words>
+  add     --title T [--kind K] [--set priority=Must|Should|Could|Won't] [--source S] [--external-ref ID] [--external-url URL] [--set rel=REQ-x] [--draft F] [--interpretation T] [--acceptance T] -- <user's words>
   change  <REQ-id> --reason R [--draft F] [--set k=v]... [--approved --evidence E]
-  dev     "<what you changed>" [--kind fix|improve|refactor|perf|cleanup|feature] [--objects "Sales[Margin], ..."]
-          (developer-originated work: logged as Completed, no client approval needed)
+  log     "<what you changed>" [--kind fix|improve|refactor|perf|cleanup|feature] [--objects "Sales[Margin], ..."]
+          (work already done: logged as Completed in one step)
   status  <REQ-id> <Status> [--evidence E] [--reason R]
   approve <REQ-id> --evidence E
   hold    <REQ-id> blocked|deferred|none [--reason R]
@@ -24,9 +24,9 @@ common: --session ID --actor NAME
 class UsageError extends Error {}
 const COMMON = ['project', 'session', 'actor', 'source'];
 const SPEC = {
-  add: { values: [...COMMON, 'origin', 'kind', 'objects', 'title', 'external-ref', 'external-url', 'draft', 'interpretation', 'acceptance', 'evidence', 'reason'], multi: ['set'], bools: ['approved'] },
+  add: { values: [...COMMON, 'kind', 'objects', 'title', 'external-ref', 'external-url', 'draft', 'interpretation', 'acceptance', 'evidence', 'reason'], multi: ['set'], bools: ['approved'] },
   change: { values: [...COMMON, 'objects', 'reason', 'draft', 'original', 'interpretation', 'acceptance', 'evidence'], multi: ['set'], bools: ['approved'] },
-  dev: { values: [...COMMON, 'kind', 'objects', 'reason'] },
+  log: { values: [...COMMON, 'kind', 'objects', 'reason'] },
   summary: { values: COMMON, bools: ['json'] },
   status: { values: [...COMMON, 'evidence', 'reason'] },
   approve: { values: [...COMMON, 'evidence'] },
@@ -88,7 +88,7 @@ export default function run(args, ctx) {
       const r = addReq(root, {
         ...base, title: f.title, external_ref: f['external-ref'], external_url: f['external-url'], set: sets(f.set),
         draft: path(f.draft), original: body, interpretation: f.interpretation, acceptance: f.acceptance,
-        approved: f.approved, evidence: f.evidence, reason: f.reason, objects: f.objects, origin: f.origin, kind: f.kind,
+        approved: f.approved, evidence: f.evidence, reason: f.reason, objects: f.objects, kind: f.kind,
       });
       ctx.out(`created ${r.id} (${r.file})\n`);
       if (r.impact) ctx.out(`impact analysis ${r.impact} created: show it to the user; the decision is theirs\n`);
@@ -101,15 +101,15 @@ export default function run(args, ctx) {
       });
       ctx.out(`changed ${r.id} to v${r.version} (${r.changed.join(', ')})\n`);
       if (r.impact) ctx.out(`impact analysis ${r.impact} created (${r.impactFor.join(', ')}): show it to the user; the decision is theirs\n`);
-    } else if (sub === 'dev') {
+    } else if (sub === 'log') {
       const title = a.body ?? a.pos.join(' ');
-      need(title.trim(), 'dev needs a description of the change');
-      const r = devReq(root, { ...base, title, kind: f.kind, objects: f.objects, reason: f.reason });
-      ctx.out(`logged ${r.id} (developer, ${r.kind}) in ${r.file}\n`);
+      need(title.trim(), 'log needs a description of the change');
+      const r = logReq(root, { ...base, title, kind: f.kind, objects: f.objects, reason: f.reason });
+      ctx.out(`logged ${r.id} (${r.kind}, Completed) in ${r.file}\n`);
     } else if (sub === 'summary') {
       const s = boardSummary(root);
       ctx.out(f.json ? `${JSON.stringify(s)}\n`
-        : `${s.open} open · ${s.awaiting} awaiting approval · ${s.blocked} blocked · ${s.missingEvidence} missing evidence · dev ${s.devWeek} this week (${s.clientVisibleWeek} client-visible) · audit chain ${s.chainOk ? 'ok' : 'BROKEN'}\n`);
+        : `${s.open} open · ${s.awaiting} awaiting approval · ${s.blocked} blocked · ${s.missingEvidence} missing evidence · ${s.doneWeek} done this week (${s.clientVisibleWeek} client-visible) · audit chain ${s.chainOk ? 'ok' : 'BROKEN'}\n`);
     } else if (sub === 'status') {
       need(a.pos.length >= 2, 'status needs a REQ id and a status');
       const r = setStatus(root, { ...base, id: a.pos[0], status: a.pos.slice(1).join(' '), evidence: f.evidence, reason: f.reason });
