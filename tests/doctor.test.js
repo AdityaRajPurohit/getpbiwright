@@ -53,6 +53,10 @@ test('state check: ok when readable/missing, warns when .corrupt exists or state
   assert.equal(st().status, 'ok');
   writeFileSync(join(w, '.getpbiwright', 'state.json'), '{bad');
   assert.match(st().detail, /pbi mode <level>/);
+  for (const junk of ['null', '[]', '42']) {
+    writeFileSync(join(w, '.getpbiwright', 'state.json'), junk);
+    assert.equal(st().status, 'warn', junk);
+  }
   writeFileSync(join(w, '.getpbiwright', 'state.json'), '{}');
   writeFileSync(join(w, '.getpbiwright', 'state.json.corrupt'), 'x');
   assert.equal(st().status, 'warn'); // .corrupt and no level
