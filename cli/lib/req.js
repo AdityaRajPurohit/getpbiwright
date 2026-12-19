@@ -13,10 +13,15 @@ export const RELATIONS = ['depends_on', 'enhances', 'modifies', 'conflicts_with'
 export const IMPACT_RELATIONS = ['modifies', 'supersedes', 'conflicts_with'];
 export const TRACE = ['branch', 'pr', 'commit', 'test', 'release'];
 export const HOLDS = ['blocked', 'deferred'];
+export const PRIORITIES = ['Must', 'Should', 'Could', "Won't"];
+export const ORIGINS = ['client', 'developer'];
+export const KINDS = ['feature', 'fix', 'improve', 'refactor', 'perf', 'cleanup'];
+// Approval and evidence rules protect the client from unasked scope; developer work only gets logged.
+export const isClient = (m) => (m.origin || 'client') === 'client';
 export const SECTIONS = ['Original request', 'Interpretation (AI)', 'Acceptance criteria'];
-export const FIELDS = ['id', 'title', 'status', 'version', 'change_state', 'source', 'external_ref', 'external_url',
+export const FIELDS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'origin', 'kind', 'objects', 'client_visible', 'source', 'external_ref', 'external_url',
   'created', 'updated', 'evidence', 'hold', ...RELATIONS, ...TRACE, 'impact'];
-const SETTABLE = new Set(['title', 'source', 'external_ref', 'external_url', ...RELATIONS]);
+const SETTABLE = new Set(['title', 'priority', 'kind', 'objects', 'client_visible', 'source', 'external_ref', 'external_url', ...RELATIONS]);
 const AUDIT_KEYS = ['event_id', 'ts', 'req_id', 'type', 'field', 'old', 'new', 'reason', 'source', 'session', 'actor', 'prev_hash'];
 const ID_RE = /^REQ-\d{3,}$/;
 const FILE_RE = /^REQ-(\d{3,})\.md$/;
@@ -110,6 +115,8 @@ function checkField(k, v) {
   if (RELATIONS.includes(k)) for (const id of splitList(v)) if (!ID_RE.test(id)) throw new Error(`invalid ${k}: ${id} is not a REQ id`);
   if (k === 'status' && !STATUSES.includes(v)) throw new Error(`invalid status: ${v} (valid: ${STATUSES.join(', ')})`);
   if (k === 'hold' && v && !HOLDS.includes(v)) throw new Error(`invalid hold: ${v} (valid: ${HOLDS.join(', ')}, none)`);
+  for (const [f, ok] of [['priority', PRIORITIES], ['origin', ORIGINS], ['kind', KINDS], ['client_visible', ['yes', 'no']]])
+    if (k === f && v && !ok.includes(v)) throw new Error(`invalid ${f}: ${v} (valid: ${ok.join(', ')})`);
   assertNoSecret(v, k);
   return v.trim();
 }
@@ -244,6 +251,9 @@ export const addReq = locked(function addReq(root, o) {
   if (!set.title) throw new Error('title is required (--title)');
   if (!text['Original request']) throw new Error("the user's original words are required (-- <text> or --draft <file>)");
   const source = checkField('source', o.source ?? 'chat') || 'chat';
+  const origin = checkField('origin', o.origin ?? 'client') || 'client';
+  const kind = checkField('kind', o.kind ?? '');
+  if (set.objects && set.client_visible === undefined) set.client_visible = clientVisible(set.objects);
   if (o.approved && !o.evidence) throw new Error('refused: --approved needs --evidence (the user\'s explicit approval)');
   const evidence = o.evidence ? checkField('evidence', o.evidence) : '';
   const dup = findByExternalRef(listReqs(dir), set.external_ref);
@@ -251,7 +261,7 @@ export const addReq = locked(function addReq(root, o) {
   const id = allocateId(dir);
   const state = o.approved ? 'approved' : 'proposed';
   const date = today();
-  const meta = { ...set, id, status: 'New', version: '1', change_state: state, source, created: date, updated: date, evidence };
+  const meta = { ...set, id, status: 'New', version: '1', change_state: state, origin, kind, source, created: date, updated: date, evidence };
   const history = `### v1 (${date}, ${state})\n\n- created from ${source}${evidence ? ` (evidence: ${evidence})` : ''}`;
   writeText(join(dir, `${id}.md`), renderReq({ meta, sections: text, history }));
   appendEvent(dir, { req_id: id, type: 'create', field: '', old: '', new: set.title, reason: o.reason ?? '', source, ...who(o) });
@@ -318,7 +328,7 @@ function updateMeta(root, o, type, field, value, line, reason) {
 export const setStatus = locked(function setStatus(root, o) {
   const status = checkField('status', o.status);
   const evidence = o.evidence ? checkField('evidence', o.evidence) : '';
-  if (EVIDENCE_REQUIRED.has(status) && !evidence)
+  if (EVIDENCE_REQUIRED.has(status) && !evidence && isClient(loadReq(reqDir(root, resolveProject(root, o.project)), o.id).meta))
     throw new Error(`refused: status ${status} needs --evidence (commit, PR, test result or the user's explicit approval); never invent status`);
   if (o.reason) assertNoSecret(o.reason, 'reason');
   const why = [o.reason, evidence && `evidence: ${evidence}`].filter(Boolean).join('; ');
@@ -474,6 +484,7 @@ export function dashboardData(root, project) {
   const reqs = listReqs(dir);
   const byId = new Map(reqs.map((r) => [r.meta.id, r]));
   const open = reqs.filter((r) => !CLOSED.has(r.meta.status));
+  const client = open.filter((r) => isClient(r.meta));
   const impacts = listImpacts(root, project);
   const decided = new Set(impacts.filter((i) => i.meta.decision_state === 'decided').map((i) => i.meta.req));
   const unmet = (r) => splitList(r.meta.depends_on).filter((id) => byId.get(id)?.meta.status !== 'Completed');
@@ -482,7 +493,7 @@ export function dashboardData(root, project) {
   return {
     reqs,
     counts: STATUSES.map((s) => [s, reqs.filter((r) => r.meta.status === s).length]),
-    awaiting: open.filter((r) => r.meta.change_state !== 'approved' || ['New', 'Under Analysis'].includes(r.meta.status)),
+    awaiting: client.filter((r) => r.meta.change_state !== 'approved' || ['New', 'Under Analysis'].includes(r.meta.status)),
     inProgress: reqs.filter((r) => r.meta.status === 'In Progress'),
     completed: reqs.filter((r) => r.meta.status === 'Completed'),
     blocked: open.filter((r) => r.meta.hold === 'blocked' || unmet(r).length).map((r) => ({ r, why: [r.meta.hold === 'blocked' && 'hold: blocked', unmet(r).length && `waits on ${unmet(r).join(', ')}`].filter(Boolean).join('; ') })),
@@ -493,8 +504,9 @@ export function dashboardData(root, project) {
       ...impacts.filter((i) => i.meta.decision_state !== 'decided').map((i) => `${i.meta.id} for ${i.meta.req}: decision pending`),
       ...open.filter((r) => IMPACT_RELATIONS.some((k) => r.meta[k]) && !r.meta.impact).map((r) => `${r.meta.id}: no impact analysis yet`),
     ],
-    noAcceptance: open.filter((r) => !r.sections['Acceptance criteria']),
-    noEvidence: reqs.filter((r) => (EVIDENCE_REQUIRED.has(r.meta.status) && !r.meta.evidence) || (r.meta.status === 'Completed' && !TRACE.some((k) => r.meta[k]))),
+    noAcceptance: client.filter((r) => !r.sections['Acceptance criteria']),
+    noEvidence: reqs.filter((r) => isClient(r.meta)).filter((r) => (EVIDENCE_REQUIRED.has(r.meta.status) && !r.meta.evidence) || (r.meta.status === 'Completed' && !TRACE.some((k) => r.meta[k]))),
+    devChanges: reqs.filter((r) => !isClient(r.meta)),
     inbox: existsSync(inboxDir) ? readdirSync(inboxDir).filter((f) => !f.startsWith('.')).sort() : [],
     lastImport: lastImport ? `${lastImport.ts}: ${lastImport.old} (${lastImport.reason.replace(/^sha256 \w+; /, '')})` : 'never',
   };
@@ -523,7 +535,7 @@ export function buildDashboard(root, project) {
   return text;
 }
 
-export const EXPORT_COLUMNS = ['id', 'title', 'status', 'version', 'change_state', 'hold', 'source', 'external_ref', 'external_url',
+export const EXPORT_COLUMNS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'origin', 'kind', 'objects', 'client_visible', 'hold', 'source', 'external_ref', 'external_url',
   'created', 'updated', 'evidence', ...RELATIONS, ...TRACE, 'impact'];
 
 // Report only: generated from the REQ files, never imported back.
@@ -543,6 +555,39 @@ export function reqSummary(root) {
   let total = 0, open = 0;
   for (const p of listProjects(root)) for (const r of listReqs(reqDir(root, p))) { total++; if (!CLOSED.has(r.meta.status)) open++; }
   return { total, open };
+}
+
+// A change a client could see: a column, measure (Table[Name]), relationship, role, page or visual.
+// shortcut: name-pattern heuristic, upgrade when report lineage exists.
+export const clientVisible = (objects) => (/\[|\b(measure|relationship|role|rls|page|visual|slicer|filter|kpi)s?\b/i.test(objects ?? '') ? 'yes' : '');
+
+// One-shot log of developer-originated work (fix, refactor, perf...): no approval step, straight to Completed.
+export function devReq(root, o) {
+  if (!o.title?.trim()) throw new Error('a developer change needs a title: pbi req dev "<what you changed>"');
+  return withProjectLock(root, o.project, () => {
+    const r = addReq(root, { ...o, origin: 'developer', kind: o.kind || 'improve', original: o.original || o.title,
+      set: { ...(o.objects ? { objects: o.objects } : {}), ...(o.set ?? {}) }, source: o.source ?? 'developer' });
+    setStatus(root, { ...o, project: r.project, id: r.id, status: 'Completed', reason: o.reason ?? 'developer change, logged' });
+    return { ...r, kind: o.kind || 'improve' };
+  });
+}
+
+// Counts for the band and the board header. Chain OK = every project's audit.jsonl verifies.
+export function boardSummary(root) {
+  const s = { total: 0, open: 0, awaiting: 0, blocked: 0, missingEvidence: 0, devWeek: 0, clientVisibleWeek: 0, chainOk: true };
+  for (const p of listProjects(root)) {
+    const d = dashboardData(root, p);
+    const week = d.devChanges.filter((r) => daysAgo(r.meta.created, 7));
+    s.total += d.reqs.length;
+    s.open += d.reqs.filter((r) => isClient(r.meta) && !CLOSED.has(r.meta.status)).length;
+    s.awaiting += d.awaiting.length;
+    s.blocked += d.blocked.length;
+    s.missingEvidence += d.noEvidence.length;
+    s.devWeek += week.length;
+    s.clientVisibleWeek += week.filter((r) => r.meta.client_visible === 'yes').length;
+    if (verifyAudit(reqDir(root, p)).length) s.chainOk = false;
+  }
+  return s;
 }
 
 // ---------- capture reminders (hooks) ----------
@@ -604,7 +649,9 @@ export function validateProject(root, project) {
     if (!STATUSES.includes(m.status)) errors.push(at(`invalid status ${m.status}`));
     if (!['proposed', 'approved'].includes(m.change_state)) errors.push(at(`change_state must be proposed or approved`));
     if (m.hold && !HOLDS.includes(m.hold)) errors.push(at(`invalid hold ${m.hold}`));
-    if (EVIDENCE_REQUIRED.has(m.status) && !m.evidence) errors.push(at(`status ${m.status} without evidence`));
+    if (m.origin && !ORIGINS.includes(m.origin)) errors.push(at(`invalid origin ${m.origin}`));
+    if (m.priority && !PRIORITIES.includes(m.priority)) errors.push(at(`invalid priority ${m.priority}`));
+    if (isClient(m) && EVIDENCE_REQUIRED.has(m.status) && !m.evidence) errors.push(at(`status ${m.status} without evidence`));
     if (!r.sections['Original request']) errors.push(at('no Original request'));
     const mine = events.filter((e) => e.req_id === m.id);
     if (!mine.some((e) => e.type === 'create')) errors.push(at('no create event in audit.jsonl (written by hand?)'));
@@ -615,8 +662,8 @@ export function validateProject(root, project) {
     if (m.status !== lastStatus) errors.push(at(`status ${m.status} but audit.jsonl says ${lastStatus}`));
     for (const k of RELATIONS) for (const id of splitList(m[k])) if (!ids.has(id)) warnings.push(at(`${k} ${id}: no such requirement`));
     if (hasSecret(readText(join(dir, r.file)))) errors.push(at('contains a credential-like string'));
-    if (m.status === 'Completed' && !TRACE.some((k) => m[k])) warnings.push(at('Completed but no branch/PR/commit/test/release link (pbi req link)'));
-    if (!r.sections['Acceptance criteria'] && !CLOSED.has(m.status)) warnings.push(at('no acceptance criteria'));
+    if (isClient(m) && m.status === 'Completed' && !TRACE.some((k) => m[k])) warnings.push(at('Completed but no branch/PR/commit/test/release link (pbi req link)'));
+    if (isClient(m) && !r.sections['Acceptance criteria'] && !CLOSED.has(m.status)) warnings.push(at('no acceptance criteria'));
     if (IMPACT_RELATIONS.some((k) => m[k]) && !m.impact) warnings.push(at('modifies/supersedes/conflicts_with set but no impact analysis'));
     for (const id of splitList(m.impact)) if (!existsSync(join(dir, 'impact', `${id}.md`))) errors.push(at(`impact ${id}: file missing`));
   }
