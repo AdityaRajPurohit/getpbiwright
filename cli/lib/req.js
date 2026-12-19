@@ -1,9 +1,10 @@
 // Requirements registry. One REQ-###.md per requirement is the source of truth; INDEX.md and
 // DASHBOARD.md are generated from those files; audit.jsonl is an append-only, hash-chained log.
-import { readdirSync, existsSync, openSync, closeSync, appendFileSync, statSync, rmSync, mkdirSync } from 'node:fs';
+import { readdirSync, existsSync, openSync, closeSync, appendFileSync, statSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { readText, writeText } from './fsutil.js';
+import { writeXlsx, toCsv } from './table.js';
 
 export const STATUSES = ['New', 'Under Analysis', 'Approved', 'In Progress', 'Implemented', 'Tested', 'Completed', 'Deprecated'];
 export const EVIDENCE_REQUIRED = new Set(['Approved', 'Implemented', 'Tested', 'Completed']);
@@ -456,6 +457,79 @@ export function buildIndex(root, project) {
 // Every write regenerates the views, so they never drift from the REQ files.
 export function refreshViews(root, project) {
   buildIndex(root, project);
+  buildDashboard(root, project);
+}
+
+const daysAgo = (date, n) => { const d = new Date(`${date}T00:00:00`); return !Number.isNaN(d.getTime()) && Date.now() - d.getTime() <= n * 86400000; };
+
+export function dashboardData(root, project) {
+  const dir = reqDir(root, project);
+  const reqs = listReqs(dir);
+  const byId = new Map(reqs.map((r) => [r.meta.id, r]));
+  const open = reqs.filter((r) => !CLOSED.has(r.meta.status));
+  const impacts = listImpacts(root, project);
+  const decided = new Set(impacts.filter((i) => i.meta.decision_state === 'decided').map((i) => i.meta.req));
+  const unmet = (r) => splitList(r.meta.depends_on).filter((id) => byId.get(id)?.meta.status !== 'Completed');
+  const inboxDir = join(dir, 'inbox');
+  const lastImport = readAudit(dir).filter((e) => e.type === 'import').at(-1);
+  return {
+    reqs,
+    counts: STATUSES.map((s) => [s, reqs.filter((r) => r.meta.status === s).length]),
+    awaiting: open.filter((r) => r.meta.change_state !== 'approved' || ['New', 'Under Analysis'].includes(r.meta.status)),
+    inProgress: reqs.filter((r) => r.meta.status === 'In Progress'),
+    completed: reqs.filter((r) => r.meta.status === 'Completed'),
+    blocked: open.filter((r) => r.meta.hold === 'blocked' || unmet(r).length).map((r) => ({ r, why: [r.meta.hold === 'blocked' && 'hold: blocked', unmet(r).length && `waits on ${unmet(r).join(', ')}`].filter(Boolean).join('; ') })),
+    deferred: open.filter((r) => r.meta.hold === 'deferred'),
+    recent: [...reqs].filter((r) => daysAgo(r.meta.updated, 14)).sort((a, b) => (b.meta.updated ?? '').localeCompare(a.meta.updated ?? '')).slice(0, 10),
+    conflicts: open.filter((r) => r.meta.conflicts_with && !decided.has(r.meta.id)),
+    pendingImpact: [
+      ...impacts.filter((i) => i.meta.decision_state !== 'decided').map((i) => `${i.meta.id} for ${i.meta.req}: decision pending`),
+      ...open.filter((r) => IMPACT_RELATIONS.some((k) => r.meta[k]) && !r.meta.impact).map((r) => `${r.meta.id}: no impact analysis yet`),
+    ],
+    noAcceptance: open.filter((r) => !r.sections['Acceptance criteria']),
+    noEvidence: reqs.filter((r) => (EVIDENCE_REQUIRED.has(r.meta.status) && !r.meta.evidence) || (r.meta.status === 'Completed' && !TRACE.some((k) => r.meta[k]))),
+    inbox: existsSync(inboxDir) ? readdirSync(inboxDir).filter((f) => !f.startsWith('.')).sort() : [],
+    lastImport: lastImport ? `${lastImport.ts}: ${lastImport.old} (${lastImport.reason.replace(/^sha256 \w+; /, '')})` : 'never',
+  };
+}
+
+export function buildDashboard(root, project) {
+  const d = dashboardData(root, project);
+  const item = (r, extra = '') => `- ${r.meta.id} ${r.meta.title} (${r.meta.status}${extra})`;
+  const list = (rows) => (rows.length ? rows : ['- none']);
+  const lines = [`# Requirements dashboard: ${project}`, '', GEN('pbi req index'), '',
+    '## Counts by status', '', '| Status | Count |', '|---|---|', ...d.counts.map(([s, n]) => `| ${s} | ${n} |`), `| **Total** | ${d.reqs.length} |`, '',
+    '## Awaiting approval', '', ...list(d.awaiting.map((r) => item(r, `, ${r.meta.change_state} v${r.meta.version}`))), '',
+    '## In progress', '', ...list(d.inProgress.map((r) => item(r))), '',
+    '## Completed', '', ...list(d.completed.map((r) => item(r, r.meta.pr || r.meta.commit ? `, ${r.meta.pr || r.meta.commit}` : ''))), '',
+    '## Blocked', '', ...list(d.blocked.map(({ r, why }) => item(r, `, ${why}`))), '',
+    '## Deferred', '', ...list(d.deferred.map((r) => item(r))), '',
+    '## Recently changed (14 days)', '', ...list(d.recent.map((r) => item(r, `, ${r.meta.updated}, v${r.meta.version}`))), '',
+    '## Unresolved conflicts', '', ...list(d.conflicts.map((r) => item(r, `, conflicts with ${r.meta.conflicts_with}`))), '',
+    '## Pending impact analysis', '', ...list(d.pendingImpact.map((s) => `- ${s}`)), '',
+    '## Missing acceptance criteria', '', ...list(d.noAcceptance.map((r) => item(r))), '',
+    '## Missing evidence or links', '', ...list(d.noEvidence.map((r) => item(r, r.meta.evidence ? ', no link' : ', no evidence'))), '',
+    '## Inbox not processed', '', ...list(d.inbox.map((f) => `- inbox/${f}`)), '',
+    '## Last import', '', d.lastImport];
+  const text = lines.join('\n') + '\n';
+  writeText(join(reqDir(root, project), 'DASHBOARD.md'), text);
+  return text;
+}
+
+export const EXPORT_COLUMNS = ['id', 'title', 'status', 'version', 'change_state', 'hold', 'source', 'external_ref', 'external_url',
+  'created', 'updated', 'evidence', ...RELATIONS, ...TRACE, 'impact'];
+
+// Report only: generated from the REQ files, never imported back.
+export function exportReqs(root, project, format = 'xlsx') {
+  project = resolveProject(root, project);
+  const rows = [[...EXPORT_COLUMNS, 'original_request', 'acceptance_criteria'],
+    ...listReqs(reqDir(root, project)).map((r) => [...EXPORT_COLUMNS.map((k) => r.meta[k] ?? ''), r.sections['Original request'], r.sections['Acceptance criteria']])];
+  const rel = join('projects', project, 'requirements', 'export', `requirements.${format}`);
+  const out = join(root, rel);
+  if (format === 'xlsx') { mkdirSync(join(out, '..'), { recursive: true }); writeFileSync(out, writeXlsx(rows)); }
+  else if (format === 'csv') writeText(out, toCsv(rows));
+  else throw new Error(`unknown export format: ${format} (xlsx or csv)`);
+  return { file: rel, rows: rows.length - 1 };
 }
 
 export function reqSummary(root) {

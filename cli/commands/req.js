@@ -1,7 +1,7 @@
 import { isAbsolute, resolve } from 'node:path';
 import { findWorkspace } from '../lib/workspace.js';
 import {
-  addReq, changeReq, setStatus, approveReq, setHold, linkReq, refreshViews, createImpact, updateImpact, validate, resolveProject, listProjects, TRACE,
+  addReq, changeReq, setStatus, approveReq, setHold, linkReq, refreshViews, createImpact, updateImpact, exportReqs, validate, resolveProject, listProjects, TRACE,
 } from '../lib/req.js';
 import { planImport, formatPlan, applyImport } from '../lib/req-import.js';
 
@@ -14,6 +14,7 @@ const USAGE = `usage: pbi req <command> [--project P]
   link    <REQ-id> [--branch B] [--pr P] [--commit C] [--test T] [--release R]
   impact  new <REQ-id> [--objects "A, B"]  |  impact <IMPACT-id> [--objects "A, B"] [--decision D]
   import  [file] [--apply] [--include-possible]   (no file: every file in requirements/inbox/)
+  export  [--csv]   (report only: requirements/export/requirements.xlsx or .csv)
   index | validate
 common: --session ID --actor NAME
 `;
@@ -29,6 +30,7 @@ const SPEC = {
   link: { values: [...COMMON, ...TRACE] },
   impact: { values: [...COMMON, 'objects', 'decision'] },
   import: { values: COMMON, bools: ['apply', 'include-possible'] },
+  export: { values: COMMON, bools: ['csv', 'xlsx'] },
   index: { values: COMMON },
   validate: { values: COMMON },
 };
@@ -127,7 +129,10 @@ export default function run(args, ctx) {
       else for (const l of applyImport(root, o).results) ctx.out(l + '\n');
     } else if (sub === 'index') {
       const ps = f.project ? [resolveProject(root, f.project)] : listProjects(root);
-      for (const p of ps) { refreshViews(root, p); ctx.out(`regenerated projects/${p}/requirements/INDEX.md\n`); }
+      for (const p of ps) { refreshViews(root, p); ctx.out(`regenerated projects/${p}/requirements/INDEX.md and DASHBOARD.md\n`); }
+    } else if (sub === 'export') {
+      const r = exportReqs(root, f.project, f.csv ? 'csv' : 'xlsx');
+      ctx.out(`wrote ${r.file} (${r.rows} requirements; report only, never import it back)\n`);
     } else if (sub === 'validate') {
       const r = validate(root, f.project);
       for (const e of r.errors) ctx.out(`error: ${e}\n`);
