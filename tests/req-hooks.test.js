@@ -64,7 +64,7 @@ test('UserPromptSubmit nudges on requirement-like prompts only', () => {
 });
 
 test('looksLikeRequirement heuristic and coverage', () => {
-  for (const s of ['We need a slicer for the fiscal year on every page.', 'Add a margin column to the product table please.',
+  for (const s of ['We need a slicer for the fiscal year on every page.', 'Just answer: the client also wants the margin page to exclude freight costs.', 'Add a margin column to the product table please.',
     'Acceptance criteria: totals match the finance export.', 'Change the default date range to the last 13 months.'])
     assert.ok(looksLikeRequirement(s), s);
   for (const s of ['yes', 'go', 'commit and push this now please', '<command-name>/pbi</command-name>', 'What does this measure do exactly?'])
@@ -77,4 +77,7 @@ test('looksLikeRequirement heuristic and coverage', () => {
   const two = 'We need a slicer for the fiscal year on every page.\n\nAs a store manager I want the return rate by store per month.';
   assert.deepEqual(captureReport(d, 'none', [two]).missed, []);
   assert.deepEqual(captureReport(d, 'none', [`${two}\n\nThe overview page must show stock cover in days.`]).missed, ['The overview page must show stock cover in days.']);
+  // A story plus its acceptance criteria, not captured: one entry, the story, not the criteria.
+  const story = 'As a buyer I want supplier lead time by week.\n\n## Acceptance criteria\n- Weekly grain\n- Matches the ERP report';
+  assert.deepEqual(captureReport(d, 'none', [story]).missed, ['As a buyer I want supplier lead time by week.']);
 });

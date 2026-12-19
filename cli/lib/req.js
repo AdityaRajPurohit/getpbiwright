@@ -549,7 +549,7 @@ export function reqSummary(root) {
 
 // Best-effort heuristic: a user line that reads like a requirement or a change. It can be wrong both ways.
 const STRONG = /\bas an? [\w -]{2,40},? i (want|need)\b|\bacceptance criteria\b|\buser story\b|\bwork item\b/i;
-const MEDIUM = /\b(must|should|needs? to|has to|have to|required|requirement|i want|we want|i need|we need|(client|customer|business|user|stakeholder)s? (wants?|asked|needs?|requested)|instead of|change (it|this|that|the [\w ]{1,30}) to|add (a|an|the) [\w ]{2,30}(column|measure|page|visual|filter|slicer|kpi|report|table|field))\b/i;
+const MEDIUM = /\b(must|should|needs? to|has to|have to|required|requirement|i want|we want|i need|we need|(client|customer|business|user|stakeholder|manager|finance|team)s?( \w+){0,2} (wants?|asked|needs?|requested|would like|expects?)|instead of|change (it|this|that|the [\w ]{1,30}) to|add (a|an|the) [\w ]{2,30}(column|measure|page|visual|filter|slicer|kpi|report|table|field))\b/i;
 const NOT_REQ = /^\s*(\/|<|please (run|commit|push|show|read|open|explain)|(run|commit|push|show|read|open|explain|go|yes|no|ok|thanks|start|wrap up|save state)\b)/i;
 
 export function looksLikeRequirement(text) {
@@ -573,10 +573,17 @@ export function captureReport(root, sessionId, statements) {
   const reqs = listProjects(root).flatMap((p) => listReqs(reqDir(root, p)));
   const captured = listProjects(root).flatMap((p) => readAudit(reqDir(root, p)))
     .filter((e) => e.session === sessionId && (e.type === 'create' || e.type === 'version')).length;
-  // Paragraphs, so one message holding two stories captured as two REQs counts as covered.
-  const paras = statements.flatMap((s) => String(s).split(/\n\s*\n/)).map((s) => s.trim()).filter(Boolean);
-  const missed = paras.filter(looksLikeRequirement).filter((s) => !reqs.some((r) => coverage(s, r) >= 0.6));
-  return { captured, missed: [...new Set(missed)] };
+  // Coverage per paragraph (two stories in one paste, captured as two REQs, are covered), but at most
+  // one entry per message: a story and its acceptance criteria are one thing to capture.
+  const missed = [];
+  for (const s of statements) {
+    const paras = String(s).split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    if (!paras.some(looksLikeRequirement)) continue;
+    const open = paras.filter((p) => looksLikeRequirement(p) || paras.length === 1).filter((p) => !reqs.some((r) => coverage(p, r) >= 0.6));
+    const first = open.find((p) => !/^#*\s*acceptance criteria/i.test(p)) ?? open[0];
+    if (first && !missed.includes(first)) missed.push(first);
+  }
+  return { captured, missed };
 }
 
 // ---------- validation ----------
