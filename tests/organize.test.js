@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, rmSync, renameSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -264,4 +264,22 @@ test('a top-level folder of any name holding .pbip projects is organized; a sing
   assert.deepEqual(moves[0], ['Work', 'projects']);
   assert.ok(moves.some(([f, t]) => f === 'projects/Alpha/MasterDataset' && t === 'projects/Alpha/model'));
   assert.ok(!moves.some(([f]) => f.startsWith('Solo')));
+});
+
+test('a move that fails stops apply with the journal path; undo reverses only the moves that ran', () => {
+  const root = copyFixture();
+  const snap = () => Object.fromEntries(readdirSync(root, { recursive: true }).map(String).sort()
+    .filter((p) => !p.startsWith('_archive') && existsSync(join(root, p)) && !statSync(join(root, p)).isDirectory())
+    .map((p) => [p.replaceAll('\\', '/'), readFileSync(join(root, p)).toString('base64')]));
+  const before = snap();
+  let calls = 0;
+  const rename = (a, b) => { if (++calls === 3) throw Object.assign(new Error('locked'), { code: 'EPERM' }); renameSync(a, b); };
+  let err;
+  try { applyOrganize(root, planOrganize(root), { rename }); } catch (e) { err = e; }
+  assert.match(err.message, /move 2 of \d+ failed .*EPERM.*1 move was made and no file text was changed.*pbi organize --undo _archive\/organize-\d+\.json/);
+  const journal = JSON.parse(readFileSync(err.journal, 'utf8'));
+  assert.deepEqual(journal.moves.map((m) => m.done).slice(0, 3), [true, false, undefined]);
+  undoOrganize(root, err.journal);
+  assert.deepEqual(snap(), before);
+  assert.deepEqual(readdirSync(root).filter((n) => n.toLowerCase() === 'projects'), ['Projects']);
 });

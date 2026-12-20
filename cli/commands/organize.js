@@ -35,6 +35,11 @@ export default async function run(args, ctx) {
   let yes = args.includes('--yes');
   if ((ctx.isTTY ?? process.stdin.isTTY) && !yes) yes = /^y(es)?$/i.test(String(await (ctx.prompt ?? prompt)(`Apply ${plan.moves.length + plan.rewrites.length + bindings.length} changes? [y/N] `)).trim());
   if (!yes || !plan.moves.length && !plan.rewrites.length && !bindings.length) return 0;
-  const journal = applyOrganize(root, plan, { exec });
+  let journal;
+  try { journal = applyOrganize(root, plan, { exec }); } catch (e) {
+    ctx.err(`Stopped: ${e.message}\n`);
+    if (e.journal) ctx.err('Close any program that has these folders open (an editor, Explorer, Power BI Desktop), undo, then run pbi organize again.\n');
+    return 1;
+  }
   ctx.out(`Applied. Journal: ${journal}\n`); return 0;
 }

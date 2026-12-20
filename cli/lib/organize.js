@@ -214,7 +214,17 @@ function recordRewrite(root, rewrite, moves) {
   return { path: rewrite.path, originalPath: original, data: readFileSync(join(root, original)).toString('base64') };
 }
 
-export function applyOrganize(root, plan, { exec = () => null } = {}) {
+// Windows can hold a folder for a moment (search indexer, antivirus, an editor's file watcher): retry briefly.
+function renameRetry(a, b) {
+  for (let i = 0; ; i++) {
+    try { return renameSync(a, b); } catch (e) {
+      if (i >= 9 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
+  }
+}
+
+export function applyOrganize(root, plan, { exec = () => null, rename = renameRetry } = {}) {
   root = resolve(root);
   const journal = join(root, JOURNAL_DIR, `organize-${Date.now()}.json`);
   mkdirSync(dirname(journal), { recursive: true });
@@ -225,13 +235,25 @@ export function applyOrganize(root, plan, { exec = () => null } = {}) {
   };
   writeFileSync(journal, JSON.stringify(record, null, 2) + '\n');
   record.created = [];
-  for (const m of record.moves) {
+  for (const [i, m] of record.moves.entries()) {
+    m.done = false;
     const made = mkdirSync(dirname(join(root, m.to)), { recursive: true });
     if (made) record.created.push(norm(relative(root, made.replace(/^\\\\\?\\/, '')))); // Windows may return \\?\C:\...
     // Asked now, not up front: a chained move's `from` only exists once the earlier moves ran.
-    m.tracked = movePath(root, m.from, m.to, isTracked(root, m.from, exec), exec, m.via);
+    try {
+      m.tracked = movePath(root, m.from, m.to, isTracked(root, m.from, exec), exec, m.via, rename);
+      m.done = true;
+    } catch (e) {
+      writeFileSync(journal, JSON.stringify(record, null, 2) + '\n');
+      const err = new Error(`move ${i + 1} of ${record.moves.length} failed (${m.from} -> ${m.to}): ${e.code ?? e.message}. `
+        + `${i} move${i === 1 ? ' was' : 's were'} made and no file text was changed. Undo them with: pbi organize --undo ${norm(relative(root, journal))}`);
+      err.journal = journal;
+      throw err;
+    }
     writeFileSync(journal, JSON.stringify(record, null, 2) + '\n'); // keep the journal true to what happened
   }
+  record.rewritten = true; // from here on, undo restores the recorded file bytes
+  writeFileSync(journal, JSON.stringify(record, null, 2) + '\n');
   for (const r of plan.rewrites) {
     const p = join(root, r.path), text = readFileSync(p, 'utf8'), bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
     const { text: rewritten } = rewriteText(text.replace(/^\uFEFF/, ''), originalPath(r.path, plan.moves), plan.moves, (q) => existsSync(join(root, mapPath(q, plan.moves))));
@@ -247,7 +269,7 @@ export function applyOrganize(root, plan, { exec = () => null } = {}) {
 function isTracked(root, path, exec) { try { return !!exec(['git', '-C', root, 'ls-files', '--error-unmatch', path]); } catch { return false; } }
 // Moves one path; returns true when git mv did it. git mv refuses a folder whose tracked files are missing
 // from disk (a dirty tree); it checks before moving anything, so a plain rename is then safe.
-function movePath(root, from, to, tracked, exec, via) {
+function movePath(root, from, to, tracked, exec, via, rename = renameRetry) {
   // An empty target folder was allowed by the plan; remove it so the rename (and git mv) cannot fail on Windows.
   const target = join(root, to);
   if (!via && empty(target)) rmdirSync(target);
@@ -263,18 +285,20 @@ function movePath(root, from, to, tracked, exec, via) {
       return true;
     }
   }
-  for (const [a, b] of steps) renameSync(join(root, a), join(root, b));
+  for (const [a, b] of steps) rename(join(root, a), join(root, b));
   return false;
 }
 
 export function undoOrganize(root, journalPath, { exec = () => null } = {}) {
   root = resolve(root);
   const journal = JSON.parse(readFileSync(resolve(root, journalPath), 'utf8'));
-  for (const m of [...journal.moves].reverse()) if (existsSync(join(root, m.to))) {
+  // Newer journals say which moves ran (on Windows, report/ "exists" when only Report/ does); older ones are judged by the disk.
+  const ran = (m) => ('done' in m ? m.done : existsSync(join(root, m.to)));
+  for (const m of [...journal.moves].reverse()) if (ran(m)) {
     mkdirSync(dirname(join(root, m.from)), { recursive: true });
     movePath(root, m.to, m.from, m.tracked, exec, m.via && `${m.to}.organize-tmp`);
   }
-  for (const r of journal.rewrites) { const path = join(root, r.originalPath); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, Buffer.from(r.data, 'base64')); }
+  if (journal.rewritten ?? true) for (const r of journal.rewrites) { const path = join(root, r.originalPath); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, Buffer.from(r.data, 'base64')); }
   // Folders apply created (e.g. kb/library) go again once empty, deepest first.
   for (const dir of [...(journal.created ?? [])].reverse()) removeEmptyTree(join(root, dir));
 }
