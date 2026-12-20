@@ -1,0 +1,273 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T00:00:00Z",
+  "title": "Design System: getPbiWright board",
+  "extensions": {
+    "colorMeta": {
+      "line-teal": {
+        "role": "primary",
+        "displayName": "Line Teal",
+        "canonical": "#0f7b8a",
+        "tonalRamp": [
+          "oklch(22% 0.04 210)",
+          "oklch(32% 0.06 210)",
+          "oklch(42% 0.08 210)",
+          "oklch(52% 0.09 210)",
+          "oklch(62% 0.09 210)",
+          "oklch(72% 0.08 210)",
+          "oklch(84% 0.05 210)",
+          "oklch(95% 0.02 210)"
+        ]
+      },
+      "visible-amber": {
+        "role": "secondary",
+        "displayName": "Client-Visible Amber",
+        "canonical": "#b8740f",
+        "tonalRamp": [
+          "oklch(25% 0.05 70)",
+          "oklch(35% 0.08 70)",
+          "oklch(47% 0.11 70)",
+          "oklch(58% 0.13 70)",
+          "oklch(67% 0.13 70)",
+          "oklch(76% 0.11 70)",
+          "oklch(86% 0.07 70)",
+          "oklch(96% 0.02 70)"
+        ]
+      },
+      "disruption-red": {
+        "role": "tertiary",
+        "displayName": "Disruption Red",
+        "canonical": "#c8372d",
+        "tonalRamp": [
+          "oklch(24% 0.07 28)",
+          "oklch(34% 0.11 28)",
+          "oklch(45% 0.15 28)",
+          "oklch(55% 0.18 28)",
+          "oklch(64% 0.17 28)",
+          "oklch(74% 0.13 28)",
+          "oklch(85% 0.07 28)",
+          "oklch(96% 0.02 28)"
+        ]
+      },
+      "clear-green": {
+        "role": "tertiary",
+        "displayName": "All-Clear Green",
+        "canonical": "#1f7a4d"
+      },
+      "shell-navy": {
+        "role": "neutral",
+        "displayName": "Shell Navy",
+        "canonical": "#13202b",
+        "tonalRamp": [
+          "oklch(15% 0.02 240)",
+          "oklch(23% 0.03 240)",
+          "oklch(33% 0.03 240)",
+          "oklch(45% 0.03 240)",
+          "oklch(58% 0.025 240)",
+          "oklch(72% 0.02 240)",
+          "oklch(86% 0.01 240)",
+          "oklch(96% 0.005 240)"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Cool Ground",
+        "canonical": "#f3f5f7"
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Panel White",
+        "canonical": "#ffffff"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#13202b"
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Ink Secondary",
+        "canonical": "#4f5d6a"
+      },
+      "mute": {
+        "role": "neutral",
+        "displayName": "Mute",
+        "canonical": "#6b7682"
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#dde2e7"
+      },
+      "rule-2": {
+        "role": "neutral",
+        "displayName": "Rule Faint",
+        "canonical": "#eef1f4"
+      }
+    },
+    "typographyMeta": {
+      "brand": {
+        "displayName": "Brand",
+        "purpose": "Wordmark in the shell header only."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Page default and next-action text."
+      },
+      "table": {
+        "displayName": "Table",
+        "purpose": "Table cells and glossary."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Column heads, station names, buttons."
+      },
+      "kpi-figure": {
+        "displayName": "KPI Figure",
+        "purpose": "The six KPI tile values; tabular mono."
+      },
+      "station-count": {
+        "displayName": "Station Count",
+        "purpose": "Count under each delivery-line roundel."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "REQ chips, ids, dates, costs, model objects; tabular mono."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "disclosure",
+        "value": "transform .18s cubic-bezier(.16,1,.3,1)",
+        "purpose": "Day-group chevron rotation; the only transition. Removed under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "1100px"
+      },
+      {
+        "name": "phone",
+        "value": "640px"
+      }
+    ],
+    "themes": {
+      "dark": {
+        "selector": ":root[data-theme=\"dark\"], or prefers-color-scheme: dark without data-theme=\"light\"",
+        "storageKey": "pbi-board-theme",
+        "switch": ".tsw Light/Dark segmented group, aria-pressed, in the shell of workspace and global boards"
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "Station Roundels",
+      "kind": "custom",
+      "refersTo": "roundel",
+      "description": "Signature state marker: ring = nothing yet, solid = work here, hatch = blocked or deferred, check = completed.",
+      "html": "<div class=\"ds-line\" style=\"--c:var(--line,#0f7b8a)\"><button class=\"ds-stop\"><span class=\"ds-ro\"></span><span class=\"ds-cnt\">0</span></button><button class=\"ds-stop\"><span class=\"ds-ro ds-solid\"></span><span class=\"ds-cnt\">3</span></button><button class=\"ds-stop\"><span class=\"ds-ro ds-hatch\"></span><span class=\"ds-cnt\">1</span></button><button class=\"ds-stop\"><span class=\"ds-ro ds-solid\"><svg viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M3 8.5l3.2 3L13 4.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span><span class=\"ds-cnt\">5</span></button></div>",
+      "css": ".ds-line{display:grid;grid-template-columns:repeat(4,96px);background:var(--surface,#fff)} .ds-stop{all:unset;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 2px 8px;cursor:pointer;border-radius:6px} .ds-stop::before{content:\"\";position:absolute;top:15px;left:0;right:0;height:7px;background:var(--c)} .ds-stop:hover{background:var(--rule-2,#eef1f4)} .ds-stop:focus-visible{outline:2px solid var(--focus,#0f7b8a);outline-offset:-2px} .ds-ro{position:relative;z-index:1;width:28px;height:28px;border-radius:50%;border:4px solid var(--c);background:var(--surface,#fff);display:grid;place-items:center;color:#fff;box-sizing:border-box} .ds-ro.ds-solid{background:var(--c)} .ds-ro.ds-hatch{border-color:var(--bad,#c8372d);background:repeating-linear-gradient(45deg,var(--bad,#c8372d) 0 2.5px,var(--surface,#fff) 2.5px 5.5px)} .ds-ro svg{width:14px;height:14px} .ds-cnt{font:600 16px ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--ink,#13202b)}"
+    },
+    {
+      "name": "REQ Chips",
+      "kind": "chip",
+      "refersTo": "req-chip",
+      "description": "Requirement ids sitting on a station; disrupted chips are red and hatched; overflow is a dashed +n chip.",
+      "html": "<span class=\"ds-chip\">REQ-012</span> <span class=\"ds-chip ds-bad\"><i></i>REQ-007 blocked</span> <span class=\"ds-chip ds-more\">+4</span>",
+      "css": ".ds-chip{--c:var(--line,#0f7b8a);font:11px ui-monospace,Consolas,monospace;border:1px solid var(--c);color:var(--c);background:var(--surface,#fff);border-radius:3px;padding:1px 6px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px} .ds-chip.ds-bad{border-color:var(--bad,#c8372d);color:var(--bad,#c8372d);font-weight:700} .ds-chip.ds-bad i{width:9px;height:9px;border:1px solid currentColor;border-radius:3px;background:repeating-linear-gradient(45deg,currentColor 0 2px,transparent 2px 5px)} .ds-chip.ds-more{border-style:dashed}"
+    },
+    {
+      "name": "Client-Visible Tag",
+      "kind": "chip",
+      "refersTo": "client-visible-tag",
+      "description": "Amber outline tag on a Work row whose change the client will see; amber is used for nothing else.",
+      "html": "<span class=\"ds-tag\">report</span><span class=\"ds-vis\">client-visible</span>",
+      "css": ".ds-tag{font:11px system-ui,sans-serif;color:var(--ink-2,#4f5d6a);margin-left:6px} .ds-vis{font:600 11px system-ui,sans-serif;border:1px solid var(--visible,#b8740f);color:var(--visible,#b8740f);border-radius:3px;padding:0 5px;margin-left:6px;white-space:nowrap}"
+    },
+    {
+      "name": "KPI Tile",
+      "kind": "card",
+      "refersTo": "kpi-tile",
+      "description": "One tile of the six-tile KPI strip; a filter button with hover and pressed washes.",
+      "html": "<div class=\"ds-kpis\"><button class=\"ds-kpi\" aria-pressed=\"false\"><span class=\"ds-l\">Open work</span><span class=\"ds-v\">14</span><span class=\"ds-s\">31 in total</span></button><button class=\"ds-kpi ds-bad\" aria-pressed=\"true\"><span class=\"ds-l\">Blocked</span><span class=\"ds-v\">2</span><span class=\"ds-s\">needs you or the client</span></button></div>",
+      "css": ".ds-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--surface,#fff);border:1px solid var(--rule,#dde2e7);border-radius:6px;overflow:hidden} .ds-kpi{all:unset;box-sizing:border-box;padding:14px 16px 16px;border-right:1px solid var(--rule,#dde2e7);cursor:pointer;display:flex;flex-direction:column;gap:4px;font-family:system-ui,sans-serif;color:var(--ink,#13202b)} .ds-kpi:last-child{border-right:0} .ds-kpi:hover{background:var(--rule-2,#eef1f4)} .ds-kpi:focus-visible{outline:2px solid var(--focus,#0f7b8a);outline-offset:-2px} .ds-kpi[aria-pressed=\"true\"]{background:var(--line-soft,#0f7b8a1f)} .ds-l{font-size:11.5px;color:var(--ink-2,#4f5d6a)} .ds-v{font:600 28px/1.1 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;letter-spacing:-.02em} .ds-s{font-size:12px;color:var(--ink-2,#4f5d6a)} .ds-kpi.ds-bad .ds-v{color:var(--bad,#c8372d)}"
+    },
+    {
+      "name": "Shell Header",
+      "kind": "nav",
+      "refersTo": "shell-header",
+      "description": "Navy identity band with brand, workspace, audit-chain badge and the Light/Dark switch.",
+      "html": "<header class=\"ds-shell\"><span class=\"ds-brand\">get<em>Pbi</em>Wright</span><b>Contoso Sales</b><span class=\"ds-pill\">Client view</span><span style=\"flex:1\"></span><span class=\"ds-chain\">Audit chain intact</span><span class=\"ds-tsw\" role=\"group\" aria-label=\"Theme\"><button type=\"button\" aria-pressed=\"true\">Light</button><button type=\"button\" aria-pressed=\"false\">Dark</button></span></header>",
+      "css": ".ds-shell{background:var(--shell,#13202b);color:var(--shell-ink,#fff);display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding:14px 28px;font:14px/1.45 system-ui,sans-serif} .ds-brand{font-weight:700;font-size:16px;letter-spacing:.01em} .ds-brand em{font-style:normal;color:#5fc4d0} .ds-pill{border:1px solid #ffffff40;border-radius:999px;padding:2px 10px;font-size:12px} .ds-chain{font-size:12px;padding:4px 10px;border-radius:4px;border:1px solid #7ee0a866;color:#9be8bb} .ds-tsw{display:inline-flex;border:1px solid #ffffff55;border-radius:4px;overflow:hidden} .ds-tsw button{border:0;background:none;color:var(--shell-dim,#a9b8c4);height:30px;padding:0 12px;font:600 12px system-ui,sans-serif;cursor:pointer} .ds-tsw button:hover{color:var(--shell-ink,#fff)} .ds-tsw button:focus-visible{outline:2px solid var(--focus,#0f7b8a);outline-offset:-2px} .ds-tsw button[aria-pressed=\"true\"]{background:var(--shell-ink,#fff);color:var(--shell,#13202b)}"
+    },
+    {
+      "name": "Next-Action Strip",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "The one next action; disruption tone turns it red with a hatched marker.",
+      "html": "<section class=\"ds-next ds-blocked\"><span class=\"ds-mk\"></span><b>Fix first</b><span>REQ-007 is blocked: waiting on the finance extract.</span></section>",
+      "css": ".ds-next{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--rule,#dde2e7);border-radius:6px;background:var(--surface,#fff);font:14px/1.45 system-ui,sans-serif;color:var(--ink,#13202b)} .ds-next.ds-blocked{border-color:var(--bad,#c8372d);background:linear-gradient(var(--bad-soft,#c8372d14),var(--bad-soft,#c8372d14)),var(--surface,#fff)} .ds-next.ds-blocked b{color:var(--bad,#c8372d)} .ds-mk{flex:none;width:16px;height:16px;border-radius:3px;border:1.5px solid var(--bad,#c8372d);color:var(--bad,#c8372d);background:repeating-linear-gradient(45deg,currentColor 0 2px,transparent 2px 5px)}"
+    },
+    {
+      "name": "Filter Input",
+      "kind": "input",
+      "refersTo": "filter-input",
+      "description": "Search and select controls in a panel header.",
+      "html": "<input class=\"ds-input\" type=\"search\" placeholder=\"Search id, title, object\">",
+      "css": ".ds-input{height:32px;width:220px;border:1px solid var(--rule,#dde2e7);border-radius:4px;background:var(--surface,#fff);color:var(--ink,#13202b);padding:0 10px;font:14px system-ui,sans-serif} .ds-input:focus-visible{outline:2px solid var(--focus,#0f7b8a);outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Delivery Line",
+    "overview": "The board reads like a metro line diagram crossed with a service-status board. Every piece of work rides one teal line, \"All work\", from New to Completed over eight stations, and trouble reads as a service disruption in red. Work is work: there is no separate client or developer line, list or count. A navy shell header carries identity and integrity (audit chain), the cool ground below carries the work. Built from seed c255f96b73ae5714.\n\nIt is a working instrument, dense and quiet: flat white panels on a cool ground, hairline rules, one sans for words and one tabular monospace for every count, id, date and cost. Teal is the line and the focus; amber flags only work the client will see; fill names state. Nothing is decorative: every station, KPI tile and matrix cell is a filter that lists the work behind it.\n\nThe same template serves three readers: the consultant (workspace board), a client (`--client` copy) and the cross-workspace global board, which shows counts only.",
+    "keyCharacteristics": [
+      "One teal line over eight stations, with roundels whose fill encodes state.",
+      "Tabular monospace numerals for every figure and identifier.",
+      "Flat panels, 1px rules, no shadows; depth comes from the navy shell against the ground.",
+      "Status is never colour alone: ring, solid, hatch and check carry it.",
+      "Light and dark are both first-class; the OS setting rules until the Light/Dark switch stores a choice."
+    ],
+    "rules": [
+      {
+        "name": "The Line and Signal Rule",
+        "body": "Teal is the line: it marks work and focus, nothing else. Amber means one thing only: this work changes something the client can see. Work is never split or coloured by who asked for it; a new surface adds no second line, owner colour or owner filter.",
+        "section": "colors"
+      },
+      {
+        "name": "The Disruption Rule",
+        "body": "Red appears only where something is stuck or broken, and always with a hatch or warning shape beside it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every number, requirement id, date, duration, cost and model object is set in the mono with `tabular-nums`. Words stay in the sans.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Board Rule",
+        "body": "Panels sit on the ground with a hairline border; nothing floats. A new surface adds a panel, not a shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** encode every state twice: roundel fill (ring, solid, hatch, check) plus words or a hatch, never colour alone.",
+      "**Do** make every station, KPI tile and matrix cell a real filter with `aria-pressed` and a full `aria-label`.",
+      "**Do** set every figure, id, date and cost in the tabular mono.",
+      "**Do** keep the global board to counts only; no titles, task names or model objects leave a workspace.",
+      "**Do** honour `prefers-reduced-motion` (all transitions off, scrolls become instant) and print (tools hidden, white ground)."
+    ],
+    "donts": [
+      "**Don't** split work into client and developer lines, lists, counts or colours.",
+      "**Don't** use amber for anything except client-visible work, or red for anything that is not blocked, deferred or broken.",
+      "**Don't** replace the line with a grid of identical KPI cards plus a donut chart.",
+      "**Don't** add shadows or floating cards; depth is the shell, the ground and the hairline.",
+      "**Don't** show sessions, cost, tokens or the agent level in the client view."
+    ]
+  }
+}

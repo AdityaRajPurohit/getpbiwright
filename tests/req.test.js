@@ -54,13 +54,12 @@ test('change bumps the version, keeps the old text under History, logs events', 
   assert.deepEqual(validate(d).errors, []);
 });
 
-test('evidence gates: Completed/Approved refused without evidence; never invented', async () => {
+test('evidence: an approval claim needs evidence; finishing work does not', async () => {
   const d = ws();
   addReq(d, STORY);
-  assert.throws(() => setStatus(d, { id: 'REQ-001', status: 'Completed' }), /needs --evidence/);
   assert.throws(() => setStatus(d, { id: 'REQ-001', status: 'Approved' }), /needs --evidence/);
   assert.throws(() => setStatus(d, { id: 'REQ-001', status: 'Done' }), /invalid status/);
-  const c = await cli(['req', 'status', 'REQ-001', 'Completed'], d);
+  const c = await cli(['req', 'status', 'REQ-001', 'Approved'], d);
   assert.equal(c.code, 1);
   assert.match(c.err, /needs --evidence/);
   assert.equal(listReqs(dir(d))[0].meta.status, 'New');

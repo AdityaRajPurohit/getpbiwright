@@ -117,8 +117,8 @@ test('statusline counts facts since session start', () => {
   utimesSync(join(d, 'kb', 'facts', f), old, old);
   startSession(d, 'a', Date.now() - 60_000);
   const r = run('statusline', { session_id: 'a', cwd: tmpdir(), workspace: { current_dir: d } });
-  assert.equal(r.stdout.trim(), 'pbi full · KB 2 · +1 this session');
-  assert.equal(run('statusline', { session_id: 'zz', cwd: d }).stdout.trim(), 'pbi full · KB 2 · +0 this session');
+  assert.equal(r.stdout.trim(), 'pbi full · KB 2 · +1 this session · REQ 0 open');
+  assert.equal(run('statusline', { session_id: 'zz', cwd: d }).stdout.trim(), 'pbi full · KB 2 · +0 this session · REQ 0 open');
 });
 
 test('state: corrupt file reset to .corrupt, sessions work again, sessions capped at 20', () => {

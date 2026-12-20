@@ -7,16 +7,21 @@ import { readText, writeText } from './fsutil.js';
 import { writeXlsx, toCsv } from './table.js';
 
 export const STATUSES = ['New', 'Under Analysis', 'Approved', 'In Progress', 'Implemented', 'Tested', 'Completed', 'Deprecated'];
-export const EVIDENCE_REQUIRED = new Set(['Approved', 'Implemented', 'Tested', 'Completed']);
+// Only an approval claim needs evidence (the user's yes); finishing work never does: missing proof is shown, not refused.
+export const EVIDENCE_REQUIRED = new Set(['Approved']);
+// Work far enough along that proof (evidence or a link) is worth showing when it is missing.
+export const PROOF_DUE = new Set(['Implemented', 'Tested', 'Completed']);
 export const CLOSED = new Set(['Completed', 'Deprecated']);
 export const RELATIONS = ['depends_on', 'enhances', 'modifies', 'conflicts_with', 'supersedes', 'blocks', 'related_to'];
 export const IMPACT_RELATIONS = ['modifies', 'supersedes', 'conflicts_with'];
 export const TRACE = ['branch', 'pr', 'commit', 'test', 'release'];
 export const HOLDS = ['blocked', 'deferred'];
+export const PRIORITIES = ['Must', 'Should', 'Could', "Won't"];
+export const KINDS = ['feature', 'fix', 'improve', 'refactor', 'perf', 'cleanup'];
 export const SECTIONS = ['Original request', 'Interpretation (AI)', 'Acceptance criteria'];
-export const FIELDS = ['id', 'title', 'status', 'version', 'change_state', 'source', 'external_ref', 'external_url',
+export const FIELDS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'kind', 'objects', 'client_visible', 'source', 'external_ref', 'external_url',
   'created', 'updated', 'evidence', 'hold', ...RELATIONS, ...TRACE, 'impact'];
-const SETTABLE = new Set(['title', 'source', 'external_ref', 'external_url', ...RELATIONS]);
+const SETTABLE = new Set(['title', 'priority', 'kind', 'objects', 'client_visible', 'source', 'external_ref', 'external_url', ...RELATIONS]);
 const AUDIT_KEYS = ['event_id', 'ts', 'req_id', 'type', 'field', 'old', 'new', 'reason', 'source', 'session', 'actor', 'prev_hash'];
 const ID_RE = /^REQ-\d{3,}$/;
 const FILE_RE = /^REQ-(\d{3,})\.md$/;
@@ -110,6 +115,8 @@ function checkField(k, v) {
   if (RELATIONS.includes(k)) for (const id of splitList(v)) if (!ID_RE.test(id)) throw new Error(`invalid ${k}: ${id} is not a REQ id`);
   if (k === 'status' && !STATUSES.includes(v)) throw new Error(`invalid status: ${v} (valid: ${STATUSES.join(', ')})`);
   if (k === 'hold' && v && !HOLDS.includes(v)) throw new Error(`invalid hold: ${v} (valid: ${HOLDS.join(', ')}, none)`);
+  for (const [f, ok] of [['priority', PRIORITIES], ['kind', KINDS], ['client_visible', ['yes', 'no']]])
+    if (k === f && v && !ok.includes(v)) throw new Error(`invalid ${f}: ${v} (valid: ${ok.join(', ')})`);
   assertNoSecret(v, k);
   return v.trim();
 }
@@ -244,6 +251,8 @@ export const addReq = locked(function addReq(root, o) {
   if (!set.title) throw new Error('title is required (--title)');
   if (!text['Original request']) throw new Error("the user's original words are required (-- <text> or --draft <file>)");
   const source = checkField('source', o.source ?? 'chat') || 'chat';
+  const kind = checkField('kind', o.kind ?? '');
+  if (set.objects && set.client_visible === undefined) set.client_visible = clientVisible(set.objects);
   if (o.approved && !o.evidence) throw new Error('refused: --approved needs --evidence (the user\'s explicit approval)');
   const evidence = o.evidence ? checkField('evidence', o.evidence) : '';
   const dup = findByExternalRef(listReqs(dir), set.external_ref);
@@ -251,7 +260,7 @@ export const addReq = locked(function addReq(root, o) {
   const id = allocateId(dir);
   const state = o.approved ? 'approved' : 'proposed';
   const date = today();
-  const meta = { ...set, id, status: 'New', version: '1', change_state: state, source, created: date, updated: date, evidence };
+  const meta = { ...set, id, status: 'New', version: '1', change_state: state, kind, source, created: date, updated: date, evidence };
   const history = `### v1 (${date}, ${state})\n\n- created from ${source}${evidence ? ` (evidence: ${evidence})` : ''}`;
   writeText(join(dir, `${id}.md`), renderReq({ meta, sections: text, history }));
   appendEvent(dir, { req_id: id, type: 'create', field: '', old: '', new: set.title, reason: o.reason ?? '', source, ...who(o) });
@@ -494,7 +503,7 @@ export function dashboardData(root, project) {
       ...open.filter((r) => IMPACT_RELATIONS.some((k) => r.meta[k]) && !r.meta.impact).map((r) => `${r.meta.id}: no impact analysis yet`),
     ],
     noAcceptance: open.filter((r) => !r.sections['Acceptance criteria']),
-    noEvidence: reqs.filter((r) => (EVIDENCE_REQUIRED.has(r.meta.status) && !r.meta.evidence) || (r.meta.status === 'Completed' && !TRACE.some((k) => r.meta[k]))),
+    noEvidence: reqs.filter((r) => (PROOF_DUE.has(r.meta.status) && !r.meta.evidence) || (r.meta.status === 'Completed' && !TRACE.some((k) => r.meta[k]))),
     inbox: existsSync(inboxDir) ? readdirSync(inboxDir).filter((f) => !f.startsWith('.')).sort() : [],
     lastImport: lastImport ? `${lastImport.ts}: ${lastImport.old} (${lastImport.reason.replace(/^sha256 \w+; /, '')})` : 'never',
   };
@@ -523,7 +532,7 @@ export function buildDashboard(root, project) {
   return text;
 }
 
-export const EXPORT_COLUMNS = ['id', 'title', 'status', 'version', 'change_state', 'hold', 'source', 'external_ref', 'external_url',
+export const EXPORT_COLUMNS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'kind', 'objects', 'client_visible', 'hold', 'source', 'external_ref', 'external_url',
   'created', 'updated', 'evidence', ...RELATIONS, ...TRACE, 'impact'];
 
 // Report only: generated from the REQ files, never imported back.
@@ -543,6 +552,39 @@ export function reqSummary(root) {
   let total = 0, open = 0;
   for (const p of listProjects(root)) for (const r of listReqs(reqDir(root, p))) { total++; if (!CLOSED.has(r.meta.status)) open++; }
   return { total, open };
+}
+
+// A change a client could see: a column, measure (Table[Name]), relationship, role, page or visual.
+// shortcut: name-pattern heuristic, upgrade when report lineage exists.
+export const clientVisible = (objects) => (/\[|\b(measure|relationship|role|rls|page|visual|slicer|filter|kpi)s?\b/i.test(objects ?? '') ? 'yes' : '');
+
+// One-shot log of work already done (a fix, a refactor, an improvement): no approval step, straight to Completed.
+export function logReq(root, o) {
+  if (!o.title?.trim()) throw new Error('a logged change needs a title: pbi req log "<what you changed>"');
+  return withProjectLock(root, o.project, () => {
+    const r = addReq(root, { ...o, kind: o.kind || 'improve', original: o.original || o.title,
+      set: { ...(o.objects ? { objects: o.objects } : {}), ...(o.set ?? {}) }, source: o.source ?? 'log' });
+    setStatus(root, { ...o, project: r.project, id: r.id, status: 'Completed', reason: o.reason ?? 'logged after the fact' });
+    return { ...r, kind: o.kind || 'improve' };
+  });
+}
+
+// Counts for the band and the board header. Chain OK = every project's audit.jsonl verifies.
+export function boardSummary(root) {
+  const s = { total: 0, open: 0, awaiting: 0, blocked: 0, missingEvidence: 0, doneWeek: 0, clientVisibleWeek: 0, chainOk: true };
+  for (const p of listProjects(root)) {
+    const d = dashboardData(root, p);
+    const week = d.completed.filter((r) => daysAgo(r.meta.updated, 7));
+    s.total += d.reqs.length;
+    s.open += d.reqs.filter((r) => !CLOSED.has(r.meta.status)).length;
+    s.awaiting += d.awaiting.length;
+    s.blocked += d.blocked.length;
+    s.missingEvidence += d.noEvidence.length;
+    s.doneWeek += week.length;
+    s.clientVisibleWeek += week.filter((r) => r.meta.client_visible === 'yes').length;
+    if (verifyAudit(reqDir(root, p)).length) s.chainOk = false;
+  }
+  return s;
 }
 
 // ---------- capture reminders (hooks) ----------
@@ -604,6 +646,7 @@ export function validateProject(root, project) {
     if (!STATUSES.includes(m.status)) errors.push(at(`invalid status ${m.status}`));
     if (!['proposed', 'approved'].includes(m.change_state)) errors.push(at(`change_state must be proposed or approved`));
     if (m.hold && !HOLDS.includes(m.hold)) errors.push(at(`invalid hold ${m.hold}`));
+    if (m.priority && !PRIORITIES.includes(m.priority)) errors.push(at(`invalid priority ${m.priority}`));
     if (EVIDENCE_REQUIRED.has(m.status) && !m.evidence) errors.push(at(`status ${m.status} without evidence`));
     if (!r.sections['Original request']) errors.push(at('no Original request'));
     const mine = events.filter((e) => e.req_id === m.id);

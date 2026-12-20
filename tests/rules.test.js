@@ -67,3 +67,10 @@ test('rules and pbi-wrap handle kb add duplicates via kb touch', () => {
   assert.ok(readText(join(root, 'rules', 'getpbiwright.md')).includes('pbi kb touch <file>'));
   assert.ok(readText(join(root, 'skills', 'pbi-wrap', 'SKILL.md')).includes('pbi kb touch <file>'));
 });
+
+test('rules steer model edits to the MCP even with Desktop closed, and cover report references', () => {
+  const t = readText(join(root, 'rules', 'getpbiwright.md'));
+  assert.ok(t.includes('ListLocalInstances') && t.includes('ConnectFolder'));
+  assert.ok(t.includes('Never edit model files while Desktop has the project open'));
+  assert.ok(t.includes('`.Report` folder for the old name'));
+});

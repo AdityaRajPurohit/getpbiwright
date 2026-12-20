@@ -45,6 +45,13 @@ export function doctor(opts = {}) {
   mcp('powerbi-modeling MCP', '@microsoft/powerbi-modeling-mcp');
   mcp('fabric MCP', '@microsoft/fabric-mcp');
   add('workspace', () => root ? { status: 'ok', detail: root } : { status: 'warn', detail: 'not in a workspace (run pbi init)' });
+  if (root) add('local data', () => {
+    const tracked = exec(`git -C "${root}" ls-files .getpbiwright`);
+    const paths = (tracked ?? '').split(/\r?\n/).filter((line) => line.startsWith('.getpbiwright/'));
+    return paths.length
+      ? { status: 'fail', detail: `tracked by git (client data could leak): ${paths.slice(0, 3).join(', ')}; run: git rm --cached -r .getpbiwright` }
+      : { status: 'ok', detail: 'not tracked by git' };
+  });
   if (root) add('state', () => {
     const f = join(root, '.getpbiwright', 'state.json');
     let s = null, bad = false;
