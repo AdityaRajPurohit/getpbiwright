@@ -1,0 +1,16 @@
+table Targets
+	lineageTag: 2b000000-0000-0000-0000-000000000002
+
+	column Target
+		dataType: decimal
+		sourceColumn: Target
+
+	partition Targets = m
+		mode: import
+		source = ```
+				let
+				    Source = Excel.Workbook(File.Contents("C:\Data\targets.xlsx"), null, true),
+				    Sheet = Source{[Item="Targets",Kind="Sheet"]}[Data]
+				in
+				    Sheet
+				```

@@ -9,6 +9,13 @@ const NAMED = new Set(['AGENTS.md', 'CLAUDE.md']);
 // npm drops files named .gitignore, so the template stores it without the dot.
 const target = (rel) => (rel === 'gitignore' ? '.gitignore' : rel);
 
+// The projects folder as it already exists in any case (Projects/ on a case-sensitive disk), else 'projects'.
+export function projectsDirName(root) {
+  if (!existsSync(root)) return 'projects';
+  const hit = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.toLowerCase() === 'projects').map((e) => e.name).sort();
+  return hit.includes('projects') ? 'projects' : hit[0] ?? 'projects';
+}
+
 export function findWorkspace(startDir) {
   let d = resolve(startDir);
   for (;;) {
@@ -32,8 +39,9 @@ const files = (base, sub = '') =>
 
 export function initWorkspace(dir, { name }) {
   const created = [], skipped = [];
+  const projects = projectsDirName(dir);
   for (const rel of files(TEMPLATE_ROOT)) {
-    const out = target(rel);
+    const out = target(rel).replace(/^projects\//, `${projects}/`);
     const dest = join(dir, out);
     if (existsSync(dest)) { skipped.push(out); continue; }
     if (rel === MARKER) writeJson(dest, { ...JSON.parse(readText(join(TEMPLATE_ROOT, rel))), name });
@@ -47,7 +55,7 @@ export function initWorkspace(dir, { name }) {
 export function newProject(root, name) {
   if (!name || !name.trim() || name === '.' || name === '..' || /[\/\\:*?"<>|]/.test(name))
     throw new Error(`invalid project name: ${name}`);
-  const dest = join(root, 'projects', name);
+  const dest = join(root, projectsDirName(root), name);
   if (existsSync(dest)) throw new Error(`project exists: ${name}`);
   const src = join(TEMPLATE_ROOT, 'projects', '_template');
   for (const rel of files(src)) writeText(join(dest, rel), readText(join(src, rel)));

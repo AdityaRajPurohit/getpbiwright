@@ -31,7 +31,7 @@ test('parseFact is CRLF-safe and strips comments; slugify handles &', () => {
   assert.equal(f.meta.subject, 'X');
   assert.equal(f.body, 'body');
   assert.equal(slugify('RM Capacity & Coverage'), 'rm-capacity-coverage');
-  assert.deepEqual(FACT_TYPES.length, 6);
+  assert.deepEqual(FACT_TYPES.length, 9);
 });
 
 test('addFact creates, dedups case-insensitively, rejects bad input', () => {

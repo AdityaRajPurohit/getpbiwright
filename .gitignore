@@ -4,3 +4,6 @@ node_modules/
 .superpowers/
 .session-start
 tsconfig.json
+
+# A global or local ignore of STATUS.md must not drop test fixtures (CI needs them).
+!tests/fixtures/**/STATUS.md

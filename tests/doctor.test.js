@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setLevel } from '../cli/lib/state.js';
@@ -96,4 +96,24 @@ test('powerbi-authoring installed only for another project does not count', () =
   const by = (root) => doctor({ exec: () => null, root, home: h }).find((c) => c.check === 'claude powerbi-authoring').status;
   assert.equal(by('D:\\Mine'), 'warn');
   assert.equal(by('e:/other/proj'), 'ok');
+});
+
+test('kb catalog check warns when a model has no catalog or a newer file, ok once cataloged', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pbi-doc-cat-'));
+  try {
+    const model = join(root, 'projects', 'P', 'model', 'M.SemanticModel');
+    mkdirSync(join(model, 'definition'), { recursive: true });
+    writeFileSync(join(model, 'definition', 'model.tmdl'), 'model Model\n');
+    const check = () => doctor({ root, exec: () => null }).find((c) => c.check === 'kb catalog');
+    assert.equal(check().status, 'warn');
+    assert.match(check().detail, /M\.SemanticModel.*pbi kb catalog/);
+    mkdirSync(join(root, 'kb', 'catalog'), { recursive: true });
+    writeFileSync(join(root, 'kb', 'catalog', 'M.SemanticModel.md'), 'x\n');
+    assert.equal(check().status, 'ok');
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(join(model, 'definition', 'model.tmdl'), later, later);
+    assert.equal(check().status, 'warn');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

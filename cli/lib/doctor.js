@@ -1,13 +1,45 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { LEVELS } from './state.js';
 import { staleRules } from './install.js';
+import { isSkippedDir } from './layout.js';
+import { organizeHint } from './organize.js';
 
 const PKG = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const HINT = '/plugin install powerbi-authoring@getpbiwright';
 
 const norm = (p) => String(p ?? '').replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
+
+// Every *.SemanticModel folder under root, skipping SKIP_DIRS and report folders.
+function findModels(dir) {
+  const found = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (!e.isDirectory() || isSkippedDir(e.name)) continue;
+    const p = join(dir, e.name);
+    if (e.name.toLowerCase().endsWith('.semanticmodel')) found.push(p);
+    else if (!e.name.toLowerCase().endsWith('.report')) found.push(...findModels(p));
+  }
+  return found;
+}
+
+// Newest modification time of any file under dir.
+function newestMtime(dir) {
+  let max = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    max = Math.max(max, e.isDirectory() ? newestMtime(p) : statSync(p).mtimeMs);
+  }
+  return max;
+}
+
+// Models with no kb/catalog/<model>.md, or one older than the model's newest file.
+export function staleCatalog(root) {
+  return findModels(root).filter((model) => {
+    const file = join(root, 'kb', 'catalog', `${basename(model)}.md`);
+    return !existsSync(file) || statSync(file).mtimeMs < newestMtime(model);
+  }).map((model) => basename(model));
+}
 
 // A user-scope install counts; a project/local install counts only for this workspace.
 export function pluginInstalled(home, root) {
@@ -76,6 +108,16 @@ export function doctor(opts = {}) {
     return stale.length
       ? { status: 'warn', detail: `out of date: ${stale.map((x) => x.path).join(', ')}; run: ${stale.map((x) => `pbi install --agent ${x.agent}`).join(' ; ')}` }
       : { status: 'ok', detail: 'installed rules match this version' };
+  });
+  if (root) add('kb catalog', () => {
+    const stale = staleCatalog(root);
+    return stale.length
+      ? { status: 'warn', detail: `missing or older than the model: ${stale.slice(0, 3).join(', ')}${stale.length > 3 ? ` and ${stale.length - 3} more` : ''}; run: pbi kb catalog` }
+      : { status: 'ok', detail: 'up to date' };
+  });
+  if (root) add('layout', () => {
+    const hint = organizeHint(root);
+    return hint ? { status: 'warn', detail: hint } : { status: 'ok', detail: 'nothing to organize' };
   });
   add('claude powerbi-authoring', () => pluginInstalled(home, root)
     ? { status: 'ok', detail: 'installed' } : { status: 'warn', detail: `not found; run ${HINT}` });

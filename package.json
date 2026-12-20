@@ -1,6 +1,6 @@
 {
   "name": "getpbiwright",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "type": "module",
   "bin": { "pbi": "cli/pbi.js" },
   "engines": { "node": ">=22" },

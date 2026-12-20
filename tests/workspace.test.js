@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, mkdirSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { main } from '../cli/pbi.js';
@@ -101,4 +101,16 @@ test('CLI init and new', async () => {
     assert.equal(out.code, 1);
     assert.equal(out.err.trim(), 'not in a getPbiWright workspace (run pbi init)');
   } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test('init and new project reuse an existing Projects/ instead of adding projects/ beside it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pbi-ws-'));
+  mkdirSync(join(dir, 'Projects', 'Alpha'), { recursive: true });
+  initWorkspace(dir, { name: 'x' });
+  newProject(dir, 'Beta');
+  // On a case-sensitive disk a second projects/ would show up here; on others this still checks the paths.
+  assert.deepEqual(readdirSync(dir).filter((n) => n.toLowerCase() === 'projects'), ['Projects']);
+  assert.ok(existsSync(join(dir, 'Projects', '_template')));
+  assert.ok(existsSync(join(dir, 'Projects', 'Beta')));
+  rmSync(dir, { recursive: true, force: true });
 });

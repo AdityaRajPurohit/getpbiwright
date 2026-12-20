@@ -76,6 +76,11 @@ Each client gets a private workspace folder with a `kb/` inside it. One fact per
 ├── pbi-workspace.json     name, level, db connection name (never credentials)
 ├── AGENTS.md / CLAUDE.md  "read kb/INDEX.md first" plus workspace rules
 ├── kb/                    private knowledge base
+│   ├── facts/             one fact per file (pbi kb add)
+│   ├── sources/           one file per system: SQL, CRM, files, services (pbi kb source add)
+│   ├── schema/<source>/   object definitions, any depth
+│   ├── catalog/           generated from your models (pbi kb catalog); never edit
+│   └── library/           your long-form docs, queries and scripts
 ├── projects/
 │   └── _template/         copied by `pbi new <name>`: NOTES.md, model/, report/, requirements/, sql/
 ├── theme/
@@ -86,6 +91,19 @@ Each client gets a private workspace folder with a `kb/` inside it. One fact per
 - It saves what it learns: `pbi kb add`. An exact duplicate is refused.
 - `pbi kb stale` lists facts that point at a table or column that no longer exists.
 - `pbi kb promote` prints a scrubbed draft you can submit as a public pattern. It only prints. Nothing is uploaded.
+- Fact types: column-meaning, use-this-source, measure, gotcha, rule, decision, definition, environment, open-question. A fact can name the system it is about (`--system`) and how sure it is (`--evidence fact|unverified|assumption`).
+- `pbi kb catalog` reads every `*.SemanticModel` and writes sources, tables, measures, relationships and bound reports to `kb/catalog/`. It never changes a model. `pbi doctor` warns when the catalog is older than a model.
+- `/pbi-kb-harvest <doc>` turns one long-form doc into facts. The agent proposes, you approve each batch.
+- `pbi kb` refuses passwords, tokens, keys and connection strings with credentials.
+
+### Adopt an existing folder
+
+Already have a Power BI folder with your own layout? `pbi organize` moves it into this one: `Projects/X/MasterDataset` becomes `projects/X/model`, `kb/db/schema` becomes `kb/schema/db`, other kb folders go to `kb/library/`. Path mentions in your `.md` and `.txt` files are rewritten; scripts that mention moved paths are listed for you to check, never edited.
+
+1. Close Power BI Desktop and commit your work.
+2. Run `pbi organize` and read the plan: moves, link rewrites, manual checks, skipped items.
+3. Answer `y` to apply. It uses `git mv` for tracked files and writes a journal to `_archive/`.
+4. Changed your mind? `pbi organize --undo _archive/organize-<ts>.json` restores every file.
 
 Client data stays in your workspace. Keep that folder in your own private git repo.
 
@@ -167,7 +185,8 @@ Maintainers: every PR that changes shipped files (`cli/`, `hooks/`, `skills/`, `
 |---|---|
 | `pbi init [--name X]` | Create a workspace in the current folder. |
 | `pbi new <name>` | Add a report project folder. |
-| `pbi kb add\|find\|index\|stale\|touch\|promote` | Manage the knowledge base. |
+| `pbi kb add\|source\|find\|index\|stale\|touch\|promote\|catalog` | Manage the knowledge base. |
+| `pbi organize [--yes] [--json] [--undo <journal>]` | Move an existing folder into the workspace layout, after a prompt. |
 | `pbi req add\|change\|status\|approve\|hold\|link\|impact\|import\|export\|index\|validate` | Capture and track requirements per project. |
 | `pbi audit [path] [--strict] [--json]` | Find waste in a Power BI project. Exit 1 on errors. |
 | `pbi mode [lite\|full\|strict\|off]` | Show or set the level. |
@@ -175,7 +194,7 @@ Maintainers: every PR that changes shipped files (`cli/`, `hooks/`, `skills/`, `
 | `pbi doctor` | Check the setup. |
 | `pbi db`, `pbi edit`, `pbi shot` | Planned. |
 
-Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/pbi-init`, `/pbi-new`, `/pbi-doctor`, `/pbi-audit`, `/pbi-req`. Gemini CLI and OpenCode get the same commands where their format supports them. In other agents, say the phrases "save state", "wrap up" or "pbi prompt <ask>" and the rules do the same.
+Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/pbi-init`, `/pbi-new`, `/pbi-doctor`, `/pbi-audit`, `/pbi-req`, `/pbi-kb-harvest`. Gemini CLI and OpenCode get the same commands where their format supports them. In other agents, say the phrases "save state", "wrap up" or "pbi prompt <ask>" and the rules do the same.
 
 | Command | What it does |
 |---|---|
@@ -184,6 +203,7 @@ Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/p
 | `/pbi-wrap` | Saves state, records new findings in the KB, adds a 3-line entry to the project log. |
 | `/pbi-audit` | Runs `pbi audit` and explains each finding. |
 | `/pbi-req` | Captures a requirement or change: draft first, writes after your yes. |
+| `/pbi-kb-harvest <doc>` | Proposes facts from one long-form KB doc; records only the ones you approve. |
 
 ## Band and delivery board
 

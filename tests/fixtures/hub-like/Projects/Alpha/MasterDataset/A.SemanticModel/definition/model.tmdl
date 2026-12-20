@@ -1,0 +1,7 @@
+model Model
+	culture: en-US
+
+ref table Sales
+ref table Targets
+ref table Docs
+ref table Calendar

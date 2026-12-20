@@ -1,0 +1,10 @@
+table Calendar
+	lineageTag: 2b000000-0000-0000-0000-000000000004
+
+	column Date
+		dataType: dateTime
+		sourceColumn: [Date]
+
+	partition Calendar = calculated
+		mode: import
+		source = CALENDARAUTO()

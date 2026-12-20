@@ -1,0 +1,35 @@
+table Sales
+	lineageTag: 2b000000-0000-0000-0000-000000000001
+
+	/// Sum of order amount, excluding returns.
+	measure 'Total Sales' = SUM(Sales[Amount])
+		formatString: #,0
+
+	/// Orders per customer.
+	measure 'Orders per Customer' = ```
+			DIVIDE(COUNTROWS(Sales), DISTINCTCOUNT(Sales[CustomerKey]))
+			```
+		formatString: 0.00
+
+	measure 'No Description' = COUNTROWS(Sales)
+
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+
+	column CustomerKey
+		dataType: int64
+		sourceColumn: CustomerKey
+
+	column OrderDate
+		dataType: dateTime
+		sourceColumn: OrderDate
+
+	partition Sales = m
+		mode: import
+		source = ```
+				let
+				    Source = Sql.Database("sql-server.example.net", "SalesDb", [Query="SELECT Amount, CustomerKey, OrderDate FROM dbo.T"])
+				in
+				    Source
+				```
