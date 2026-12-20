@@ -235,3 +235,33 @@ test('undo removes the folders apply created once they are empty', () => {
   assert.ok(!existsSync(join(root, 'kb', 'library')));
   assert.ok(!existsSync(join(root, 'kb', 'schema')));
 });
+
+test('links inside a file that moves are re-pointed from its new folder; external and missing links stay', () => {
+  const root = copyFixture();
+  const index = join(root, 'kb', '00-index.md');
+  writeFileSync(index, readFileSync(index, 'utf8') + [
+    '- [top](../CLAUDE.md)', '- [rules](standards/rules.md#top)', '- [ddl](./db/schema/Tables/dbo.T.sql)',
+    '- [web](https://example.com/db/schema)', '- [gone](nope/x.md)', '', '[req]: ../Projects/Alpha/Requirements/requirements.md', '',
+  ].join('\n'));
+  const plan = planOrganize(root);
+  applyOrganize(root, plan, { exec: () => { throw new Error('no git'); } });
+  const text = readFileSync(join(root, 'kb', 'library', '00-index.md'), 'utf8');
+  for (const line of ['- [top](../../CLAUDE.md)', '- [rules](standards/rules.md#top)', '- [ddl](../schema/db/Tables/dbo.T.sql)',
+    '- [web](https://example.com/db/schema)', '- [gone](nope/x.md)', '[req]: ../../projects/Alpha/requirements/requirements.md',
+    '- Rules: `kb/library/standards/rules.md`']) assert.ok(text.includes(line), `missing: ${line}\n${text}`);
+  // Every rewritten local link resolves.
+  for (const [, t] of text.matchAll(/\]\(([^)#]+)[^)]*\)|\]: (\S+)/g)) if (t && !t.includes(':') && t !== 'nope/x.md')
+    assert.ok(existsSync(join(root, 'kb', 'library', t)), `broken: ${t}`);
+});
+
+test('a top-level folder of any name holding .pbip projects is organized; a single project folder is not', () => {
+  const root = copyFixture();
+  cpSync(join(root, 'Projects'), join(root, 'Work'), { recursive: true });
+  rmSync(join(root, 'Projects'), { recursive: true, force: true });
+  mkdirSync(join(root, 'Solo', 'Report'), { recursive: true });
+  writeFileSync(join(root, 'Solo', 'Report', 'S.pbip'), '{}');
+  const moves = planOrganize(root).moves.map((m) => [m.from, m.to]);
+  assert.deepEqual(moves[0], ['Work', 'projects']);
+  assert.ok(moves.some(([f, t]) => f === 'projects/Alpha/MasterDataset' && t === 'projects/Alpha/model'));
+  assert.ok(!moves.some(([f]) => f.startsWith('Solo')));
+});

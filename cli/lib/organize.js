@@ -16,6 +16,19 @@ const folders = (dir) => existsSync(dir) ? readdirSync(dir, { withFileTypes: tru
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const pathPattern = (p) => escapeRe(p).replaceAll('/', '[\\\\/]');
 
+const hasPbip = (dir) => existsSync(dir) && readdirSync(dir).some((n) => n.toLowerCase().endsWith('.pbip'));
+// A top-level folder of any name holds projects when its children carry .pbip files (in the child or one level
+// down). Not when it looks like one project itself: a .pbip of its own, or a child named like a project part.
+function holdsProjects(dir, name) {
+  const lower = name.toLowerCase();
+  if (lower === 'kb' || lower === JOURNAL_DIR.toLowerCase() || isSkippedDir(name, { forOrganize: true })) return false;
+  if (hasPbip(dir)) return false;
+  const kids = folders(dir);
+  const partNames = Object.values(PROJECT_DIR_ALIASES).flat();
+  if (kids.some((k) => partNames.includes(k.name.toLowerCase()) || /\.(report|semanticmodel|dataset)$/i.test(k.name))) return false;
+  return kids.some((k) => hasPbip(join(dir, k.name)) || folders(join(dir, k.name)).some((g) => hasPbip(join(dir, k.name, g.name))));
+}
+
 function mapPath(path, moves) {
   let out = norm(path);
   for (const m of moves) if (out === m.from || out.startsWith(m.from + '/')) out = m.to + out.slice(m.from.length);
@@ -23,10 +36,12 @@ function mapPath(path, moves) {
 }
 
 // Replaces path mentions of `from` with `to`; returns the new text and how many mentions changed.
-function replaceMentions(text, from, to) {
+// A relative mention never follows a path separator: that would be the tail of a longer path.
+function replaceMentions(text, from, to, { relative = false } = {}) {
   const pathOnly = !from.includes('/');
   const suffix = pathOnly ? '(?=[\\\\/])' : '(?=$|[^A-Za-z0-9_.-])';
-  const re = new RegExp(`(^|[^A-Za-z0-9_.$%-])(${pathPattern(from)})${suffix}`, 'gi');
+  const prefix = relative ? '[^A-Za-z0-9_.$%\\\\/-]' : '[^A-Za-z0-9_.$%-]';
+  const re = new RegExp(`(^|${prefix})(${pathPattern(from)})${suffix}`, 'gi');
   let count = 0;
   const out = text.replace(re, (match, before, hit, offset) => {
     if (isAbsoluteAt(text, offset + before.length)) return match;
@@ -40,22 +55,57 @@ function replaceMentions(text, from, to) {
 // A relative form is worth rewriting only if it names a real path segment and actually changes.
 const usefulRelative = (from, to, full) => from && from !== to && from !== full && !/^(\.\.?\/)*\.\.?$/.test(from);
 
-// Rewrites every move's mentions in text, for a file that ends up at postPath (workspace-relative, '/').
-// planOrganize and applyOrganize both call this, so the plan's counts match what apply writes.
-function rewriteText(text, postPath, moves) {
-  const dir = dirname(postPath);
+// Markdown link targets: [text](target) and [ref]: target.
+const LINK_RE = /(\]\(\s*<?)([^)\s<>]+)|(^[ \t]*\[[^\]\n]+\]:[ \t]+<?)([^\s<>]+)/gm;
+const isExternal = (t) => /^[a-z][a-z0-9+.-]*:/i.test(t) || t.startsWith('#') || t.startsWith('/') || t.startsWith('\\');
+
+// A relative link written for the file's original folder, pointed at the same target from where the file
+// and the target end up. Only links whose target exists are touched.
+function relink(target, origPath, postPath, moves, exists) {
+  if (isExternal(target)) return null;
+  const cut = target.search(/[#?]/);
+  const pathPart = cut < 0 ? target : target.slice(0, cut), tail = cut < 0 ? '' : target.slice(cut);
+  if (!pathPart) return null;
+  let decoded;
+  try { decoded = decodeURI(norm(pathPart)); } catch { return null; }
+  const resolved = posix.normalize(posix.join(posix.dirname(origPath), decoded));
+  if (resolved.startsWith('..') || !exists(resolved)) return null;
+  let next = posix.relative(posix.dirname(postPath), mapPath(resolved, moves)) || '.';
+  if (pathPart.endsWith('/') && !next.endsWith('/')) next += '/';
+  if (pathPart.startsWith('./') && !next.startsWith('.')) next = './' + next;
+  if (pathPart.includes('%20')) next = next.replaceAll(' ', '%20');
+  return next === pathPart ? null : next + tail;
+}
+
+// Rewrites every move's mentions in text, for a file at origPath (workspace-relative, '/') before organize.
+// exists(p) says whether original path p is real. planOrganize and applyOrganize both call this, so the
+// plan's counts match what apply writes.
+function rewriteText(text, origPath, moves, exists = () => false) {
+  const postPath = mapPath(origPath, moves);
   let count = 0;
-  for (const m of moves) {
-    const pairs = [[m.from, m.to]];
-    const relFrom = norm(relative(dir, m.from));
-    const relTo = norm(relative(dir, m.to));
-    if (usefulRelative(relFrom, relTo, m.from)) pairs.push([relFrom, relTo]);
-    for (const [a, b] of pairs) {
-      const r = replaceMentions(text, a, b);
+  const held = [];
+  // Links first, then masked, so the plain-text passes below cannot touch them twice.
+  text = text.replace(LINK_RE, (match, pre1, t1, pre2, t2) => {
+    const pre = pre1 ?? pre2, t = t1 ?? t2;
+    const next = relink(t, origPath, postPath, moves, exists);
+    if (next) count++;
+    held.push(pre + (next ?? t));
+    return `\u0000${held.length - 1}\u0000`;
+  });
+  moves.forEach((m, i) => {
+    const pairs = [[m.from, m.to, false]];
+    // Relative mentions are read from where the file sits just before this move, and written from where it sits after.
+    const before = posix.dirname(mapPath(origPath, moves.slice(0, i)));
+    const after = posix.dirname(mapPath(origPath, moves.slice(0, i + 1)));
+    const relFrom = posix.relative(before, m.from), relTo = posix.relative(after, m.to);
+    if (usefulRelative(relFrom, relTo, m.from)) pairs.push([relFrom, relTo, true]);
+    for (const [a, b, rel] of pairs) {
+      const r = replaceMentions(text, a, b, { relative: rel });
       text = r.text;
       count += r.count;
     }
-  }
+  });
+  text = text.replace(/\u0000(\d+)\u0000/g, (_, n) => held[Number(n)]);
   return { text, count };
 }
 
@@ -84,8 +134,9 @@ export function planOrganize(root, { exec = () => null } = {}) {
     return true;
   };
   // A folder already called projects (any case) claims the target first; other aliases (reports, dashboards) follow.
-  const projectRoots = folders(root).filter((e) => PROJECTS_ALIASES.includes(e.name.toLowerCase()))
+  const named = folders(root).filter((e) => PROJECTS_ALIASES.includes(e.name.toLowerCase()))
     .sort((a, b) => (b.name.toLowerCase() === 'projects') - (a.name.toLowerCase() === 'projects'));
+  const projectRoots = [...named, ...folders(root).filter((e) => !named.some((n) => n.name === e.name) && holdsProjects(join(root, e.name), e.name))];
   // Where each projects root sits after its own move: 'projects' if it moves (or already is), else its own name.
   const settled = new Map();
   for (const e of projectRoots) settled.set(e.name, e.name === 'projects' || add(join(root, e.name), join(root, 'projects')) ? 'projects' : e.name);
@@ -118,7 +169,7 @@ export function planOrganize(root, { exec = () => null } = {}) {
   for (const f of files) {
     const body = readFileSync(f.path, 'utf8').replace(/^\uFEFF/, '');
     if (moves.some((m) => absoluteMentions(body, m.from))) warnings.push({ path: f.rel, reason: 'absolute path mention' });
-    const { count } = rewriteText(body, postPath(f.path), moves);
+    const { count } = rewriteText(body, f.rel, moves, (p) => existsSync(join(root, p)));
     if (!count) continue;
     if (MANUAL_EXT.includes(extname(f.path).toLowerCase())) manual.push(postPath(f.path));
     else rewrites.push({ path: postPath(f.path), count });
@@ -183,7 +234,7 @@ export function applyOrganize(root, plan, { exec = () => null } = {}) {
   }
   for (const r of plan.rewrites) {
     const p = join(root, r.path), text = readFileSync(p, 'utf8'), bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
-    const { text: rewritten } = rewriteText(text.replace(/^\uFEFF/, ''), r.path, plan.moves);
+    const { text: rewritten } = rewriteText(text.replace(/^\uFEFF/, ''), originalPath(r.path, plan.moves), plan.moves, (q) => existsSync(join(root, mapPath(q, plan.moves))));
     writeFileSync(p, bom + rewritten);
   }
   for (const b of bindings) {
