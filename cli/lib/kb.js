@@ -1,9 +1,9 @@
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync, existsSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readText, writeText } from './fsutil.js';
 import { readSettings } from './workspace.js';
-
-export const FACT_TYPES = ['column-meaning', 'use-this-source', 'measure', 'gotcha', 'rule', 'decision'];
+import { FACT_TYPES, FACT_FIELDS, EVIDENCE, SCOPES, QUESTION_STATUS, SOURCE_FIELDS, SOURCE_ID_RE, SOURCE_KINDS, KB_AREAS, MAX_SEARCH_BYTES, isSkippedDir, isTextFile, isBinary, assertNoSecret } from './layout.js';
+export { FACT_TYPES };
 
 const mdFiles = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')).sort() : []);
 const factsDir = (root) => join(root, 'kb', 'facts');
@@ -31,14 +31,18 @@ export function listFacts(root) {
   return mdFiles(factsDir(root)).map((file) => ({ file, ...parseFact(readText(join(factsDir(root), file))) }));
 }
 
-export function addFact(root, { type, subject, body, source, project, date = today() }) {
+export function addFact(root, { type, subject, body, source, project, system, evidence = 'fact', scope, status, owner_role, date = today() }) {
   if (!FACT_TYPES.includes(type)) throw new Error(`unknown fact type: ${type} (valid: ${FACT_TYPES.join(', ')})`);
   subject = (subject ?? '').trim();
   body = (body ?? '').trim();
   if (!subject) throw new Error('subject is required');
   if (!body) throw new Error('body is required');
+  if (type === 'open-question' && status === undefined) status = 'open';
+  for (const [key, value, allowed] of [['evidence', evidence, EVIDENCE], ['scope', scope, SCOPES], ['status', status, QUESTION_STATUS]])
+    if (value !== undefined && !allowed.includes(value)) throw new Error(`invalid ${key}: ${value}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`invalid date: ${date}`);
-  for (const [k, v] of Object.entries({ subject, source: source ?? '', project: project ?? '' })) {
+  for (const [k, v] of Object.entries({ type, subject, body, source: source ?? '', project: project ?? '', system: system ?? '', evidence, scope: scope ?? '', status: status ?? '', owner_role: owner_role ?? '' })) {
+    assertNoSecret(v, k);
     if (/[\r\n]|\s#/.test(v)) throw new Error(`invalid ${k}: must not contain a newline or ' #'`);
   }
   const dup = listFacts(root).find((f) => f.meta.type === type && (f.meta.subject ?? '').toLowerCase() === subject.toLowerCase());
@@ -46,7 +50,7 @@ export function addFact(root, { type, subject, body, source, project, date = tod
   const slug = slugify(subject) || 'fact';
   let file = `${date}-${slug}-${type}.md`;
   for (let n = 2; existsSync(join(factsDir(root), file)); n++) file = `${date}-${slug}-${n}-${type}.md`;
-  const fm = [`type: ${type}`, `subject: ${subject}`, `source: ${source ?? ''}`, ...(project ? [`project: ${project}`] : []), `verified: ${date}`];
+  const fm = [`type: ${type}`, `subject: ${subject}`, `source: ${source ?? ''}`, ...(project ? [`project: ${project}`] : []), ...(system ? [`system: ${system}`] : []), ...(evidence !== 'fact' ? [`evidence: ${evidence}`] : []), ...(scope ? [`scope: ${scope}`] : []), ...(status ? [`status: ${status}`] : []), ...(owner_role ? [`owner_role: ${owner_role}`] : []), `verified: ${date}`];
   writeText(join(factsDir(root), file), `---\n${fm.join('\n')}\n---\n${body}\n`);
   buildIndex(root);
   return { status: 'created', file };
@@ -64,20 +68,74 @@ export function touchFact(file, date = today()) {
 
 export function buildIndex(root) {
   const facts = listFacts(root);
-  const schema = mdFiles(join(root, 'kb', 'schema')).length;
-  const lines = ['# KB index', '', `${facts.length} facts · ${schema} schema objects`];
+  const schemaCount = walkFiles(join(root, 'kb', 'schema')).filter((f) => isTextFile(f)).length;
+  const lines = ['# KB index', '', `${facts.length} facts · ${schemaCount} schema objects`];
   for (const type of FACT_TYPES) {
     const of = facts.filter((f) => f.meta.type === type);
     if (!of.length) continue;
     lines.push('', `## ${type}`);
     for (const f of of) lines.push(`- ${f.meta.subject}: ${f.body.split('\n')[0]} (facts/${f.file})`);
   }
+  for (const area of ['sources', 'catalog']) {
+    const areaDir = join(root, 'kb', area);
+    const files = walkFiles(areaDir).map((f) => f.slice(areaDir.length + 1).replaceAll('\\', '/'));
+    const entries = area === 'sources'
+      ? files.map((file) => {
+        const { meta } = parseFact(readText(join(areaDir, file)));
+        return `- sources/${file}: ${meta.name} (${meta.kind})`;
+      })
+      : files.map((file) => `- catalog/${file}`);
+    lines.push('', `## ${area}`, ...(entries.length ? entries : ['- none']));
+  }
+  for (const area of ['schema', 'library']) {
+    const counts = new Map();
+    for (const f of walkFiles(join(root, 'kb', area))) {
+      const rel = f.slice(join(root, 'kb', area).length + 1).replaceAll('\\', '/');
+      const top = rel.split('/')[0]; counts.set(top, (counts.get(top) ?? 0) + 1);
+    }
+    lines.push('', `## ${area}`, ...[...counts].sort().map(([name, count]) => `- ${name}: ${count}`));
+  }
   const text = lines.join('\n') + '\n';
   writeText(join(root, 'kb', 'INDEX.md'), text);
   return text;
 }
 
-// Searches every fact file (subject + full body, so facts not yet in INDEX.md are found) and kb/schema/*.md.
+const walkFiles = (dir) => {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    return e.isDirectory() ? (isSkippedDir(e.name) ? [] : walkFiles(p)) : [p];
+  });
+};
+
+export function addSource(root, input) {
+  const values = Object.fromEntries(SOURCE_FIELDS.map((k) => [k, input[k] ?? '']));
+  if (!SOURCE_ID_RE.test(values.id)) throw new Error(`invalid source id: ${values.id}`);
+  if (!SOURCE_KINDS.includes(values.kind)) throw new Error(`invalid source kind: ${values.kind}`);
+  if (!values.name.trim()) throw new Error('source name is required');
+  const body = (input.notes ?? '').trim();
+  for (const [k, v] of [...Object.entries(values), ['notes', body]]) {
+    assertNoSecret(v, k);
+    if (/[\r\n]|\s#/.test(v)) throw new Error(`invalid ${k}: must not contain a newline or ' #'`);
+  }
+  const file = `kb/sources/${values.id}.md`, path = join(root, 'kb', 'sources', `${values.id}.md`);
+  if (existsSync(path)) throw new Error(`source exists: ${values.id}`);
+  const frontmatter = SOURCE_FIELDS.map((key) => `${key}: ${values[key]}`).join('\n');
+  writeText(path, `---\n${frontmatter}\n---\n${body ? `${body}\n` : ''}`);
+  buildIndex(root);
+  return file;
+}
+
+export function listSources(root) { return mdFiles(join(root, 'kb', 'sources')); }
+
+export function formatSources(root) {
+  return listSources(root).map((file) => {
+    const { meta } = parseFact(readText(join(root, 'kb', 'sources', file)));
+    return `${meta.id} (${meta.kind}): ${meta.name}`;
+  });
+}
+
+// Searches text files recursively while keeping the existing compact facts output.
 export function findFacts(root, term) {
   const t = term.toLowerCase();
   const out = [];
@@ -86,25 +144,29 @@ export function findFacts(root, term) {
     if (`${subject}\n${f.body}`.toLowerCase().includes(t))
       out.push(`facts/${f.file}: - ${subject || f.file}: ${f.body.split('\n')[0]}`);
   }
-  for (const f of mdFiles(join(root, 'kb', 'schema'))) {
-    for (const l of readText(join(root, 'kb', 'schema', f)).split(/\r?\n/)) if (l.toLowerCase().includes(t)) out.push(`schema/${f}: ${l}`);
+  for (const area of KB_AREAS.filter((a) => a !== 'facts')) for (const file of walkFiles(join(root, 'kb', area))) {
+    if (!isTextFile(file) || statSync(file).size > MAX_SEARCH_BYTES) continue;
+    const buf = readFileSync(file);
+    if (isBinary(buf)) continue;
+    const rel = file.slice(join(root, 'kb', area).length + 1).replaceAll('\\', '/');
+    for (const l of buf.toString('utf8').split(/\r?\n/)) if (l.toLowerCase().includes(t)) out.push(`${area}/${rel}: ${l}`);
   }
   return out;
 }
 
 export function staleFacts(root) {
   const dir = join(root, 'kb', 'schema');
-  const schema = mdFiles(dir);
+  const schema = walkFiles(dir).filter((f) => /\.(?:md|sql)$/i.test(f)).map((f) => f.slice(dir.length + 1).replaceAll('\\', '/'));
   if (!schema.length) return [];
   return listFacts(root).filter(({ meta }) => {
     const subject = meta.subject ?? '';
     if (!/^[^\s.]+(\.[^\s.]+)?$/.test(subject)) return false;
     const [obj, col] = subject.split('.');
-    const f = schema.find((n) => n.toLowerCase() === `${obj.toLowerCase()}.md`);
-    if (!f) return true;
+    const matches = schema.filter((n) => n.toLowerCase() === `${obj.toLowerCase()}.md` || n.toLowerCase().endsWith(`/${obj.toLowerCase()}.md`) || n.toLowerCase().endsWith(`/${obj.toLowerCase()}.sql`) || n.toLowerCase() === `${obj.toLowerCase()}.sql` || n.toLowerCase().endsWith(`.${obj.toLowerCase()}.sql`) || n.toLowerCase().endsWith(`.${obj.toLowerCase()}.md`));
+    if (!matches.length) return true;
     if (!col) return false;
     const prefix = `- ${col.toLowerCase()} `;
-    return !readText(join(dir, f)).split(/\r?\n/).some((l) => l.toLowerCase().startsWith(prefix));
+    return !matches.some((n) => readText(join(dir, n)).split(/\r?\n/).some((l) => l.toLowerCase().startsWith(prefix)));
   }).map((f) => f.file);
 }
 
