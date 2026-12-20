@@ -49,8 +49,9 @@ export function doctor(opts = {}) {
     const f = join(root, '.getpbiwright', 'state.json');
     let s = null, bad = false;
     if (existsSync(f)) {
+      // Same rule as state.js: only a JSON object is readable (a literal null, an array or a number is not).
       try { s = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { bad = true; }
-      if (s !== null && (!s || typeof s !== 'object' || Array.isArray(s))) bad = true;
+      if (!bad && (!s || typeof s !== 'object' || Array.isArray(s))) { bad = true; s = null; }
     }
     // A .corrupt file only matters until the level is set again.
     bad ||= existsSync(`${f}.corrupt`) && !LEVELS.includes(s?.level);
