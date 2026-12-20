@@ -52,19 +52,19 @@ typography:
     fontSize: "12px"
     fontWeight: 600
   kpi-figure:
-    fontFamily: "ui-monospace, Cascadia Mono, Consolas, monospace"
+    fontFamily: "JetBrains Mono, ui-monospace, Cascadia Mono, Consolas, monospace"
     fontSize: "28px"
     fontWeight: 600
     lineHeight: 1.1
     letterSpacing: "-0.02em"
     fontFeature: "tnum"
   station-count:
-    fontFamily: "ui-monospace, Cascadia Mono, Consolas, monospace"
+    fontFamily: "JetBrains Mono, ui-monospace, Cascadia Mono, Consolas, monospace"
     fontSize: "16px"
     fontWeight: 600
     fontFeature: "tnum"
   numeral:
-    fontFamily: "ui-monospace, Cascadia Mono, Consolas, monospace"
+    fontFamily: "JetBrains Mono, ui-monospace, Cascadia Mono, Consolas, monospace"
     fontSize: "11px"
     fontWeight: 400
     fontFeature: "tnum"
@@ -191,9 +191,9 @@ Dark mode swaps every neutral and lifts the three signal hues (see the `-dark` t
 ## Typography
 
 **Body Font:** Segoe UI Variable Text (with Segoe UI, system-ui, -apple-system, Helvetica Neue, sans-serif)
-**Numeral Font:** ui-monospace (with Cascadia Mono, Consolas, monospace), always with tabular figures
+**Numeral Font:** JetBrains Mono (embedded, with ui-monospace, Cascadia Mono, Consolas as fallback), always with tabular figures
 
-**Character:** a plain system sans for words and a system mono for figures, so columns of counts, ids and dates line up like a departure board. No display face; the largest type is the 28px KPI figure. An embedded mono font is an open item, not shipped: today the mono resolves to whatever the OS provides.
+**Character:** a plain system sans for words and a system mono for figures, so columns of counts, ids and dates line up like a departure board. No display face; the largest type is the 28px KPI figure. The mono is JetBrains Mono (SIL OFL 1.1), a Basic Latin subset in 400 and 600 embedded as base64 in templates/board.html; see THIRD_PARTY_NOTICES.md.
 
 ### Hierarchy
 - **Brand** (700, 16px, 0.01em): "get*Pbi*Wright" in the shell; the middle word is a light teal.
