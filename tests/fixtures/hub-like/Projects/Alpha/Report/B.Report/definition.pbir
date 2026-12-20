@@ -1,0 +1,4 @@
+{
+  "version": "4.0",
+  "datasetReference": { "byConnection": { "connectionString": "Data Source=powerbi://api.powerbi.com/v1.0/myorg/Sample Workspace;Initial Catalog=A" } }
+}
