@@ -10,6 +10,33 @@ const RULES = new URL('../../rules/getpbiwright.md', import.meta.url);
 
 export const agentIds = () => Object.keys(AGENTS);
 
+// Rules files written by an earlier `pbi install` whose managed text differs from this version's rules.
+// Read-only and never throws; files without our markers (or with corrupt ones) are skipped.
+export function staleRules(root) {
+  const rules = readText(RULES);
+  const seen = new Set();
+  const stale = [];
+  for (const [id, a] of Object.entries(AGENTS)) {
+    if (!a.rulesPath || seen.has(a.rulesPath)) continue;
+    seen.add(a.rulesPath);
+    const raw = readText(join(root, a.rulesPath)).replace(/\r\n/g, '\n');
+    if (raw === '') continue;
+    const fresh = renderAdapter(id, rules).replace(/\n$/, '');
+    let current;
+    if (a.rulesMode === 'block') {
+      const lines = raw.split('\n');
+      const s = lines.findIndex((l) => l.trim() === START);
+      const e = lines.findIndex((l) => l.trim() === END);
+      if (s === -1 || e < s) continue;
+      current = lines.slice(s, e + 1).join('\n');
+    } else {
+      current = raw.replace(/\n$/, '');
+    }
+    if (current !== fresh) stale.push({ path: a.rulesPath, agent: id });
+  }
+  return stale;
+}
+
 // Markers count only when alone on a line; works on LF-normalised text, keeps everything else byte-for-byte.
 function mergeBlock(path, existing, block) {
   const lines = existing.split('\n');

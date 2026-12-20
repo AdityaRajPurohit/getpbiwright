@@ -148,6 +148,19 @@ pbi install --agent <id>
 
 If Desktop shows "Fix this" errors after a file-level edit, close Desktop without saving and reopen the `.pbip`. Desktop holds the old model in memory.
 
+## Updating
+
+| Part | How it updates |
+|---|---|
+| Microsoft MCP servers | Automatically. `.mcp.json` uses `@latest`, so each start fetches the newest. |
+| Microsoft skills (`powerbi-authoring`) and the getpbiwright plugin | Run `/plugin marketplace update getpbiwright`, then `/plugin update`. Or turn on auto-update for the `getpbiwright` marketplace in `/plugin` > Marketplaces (off by default for third-party marketplaces). Claude Code only pulls our plugin when its version number changes. |
+| `pbi` CLI and board | `npm i -g getpbiwright@latest`. |
+| Rules in `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and the like | Re-run `pbi install --agent <id>`. It replaces only the text between the getpbiwright markers. |
+
+`pbi doctor` tells you what is out of date: a newer CLI on npm, and `rules: out of date: <files>` with the exact `pbi install` command to run.
+
+Maintainers: every PR that changes shipped files (`cli/`, `hooks/`, `skills/`, `rules/`, `templates/`, `commands/`, `bin/`, `.claude-plugin/`) must bump `version` in `package.json` and `.claude-plugin/plugin.json`, then run `npm run build:rules`. CI fails the PR otherwise. For a change that should not ship, add the `no-release` label.
+
 ## Commands
 
 | Command | What it does |
