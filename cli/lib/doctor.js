@@ -3,7 +3,7 @@ import { join, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { LEVELS } from './state.js';
 import { staleRules } from './install.js';
-import { isSkippedDir } from './layout.js';
+import { isSkippedDir, JOURNAL_DIR } from './layout.js';
 import { organizeHint } from './organize.js';
 
 const PKG = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
@@ -15,7 +15,8 @@ const norm = (p) => String(p ?? '').replace(/[\\/]+$/, '').replace(/\\/g, '/').t
 function findModels(dir) {
   const found = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (!e.isDirectory() || isSkippedDir(e.name)) continue;
+    // Same skip rule as catalog.js: archived models are history, so they need no catalog entry.
+    if (!e.isDirectory() || isSkippedDir(e.name) || e.name.toLowerCase() === JOURNAL_DIR) continue;
     const p = join(dir, e.name);
     if (e.name.toLowerCase().endsWith('.semanticmodel')) found.push(p);
     else if (!e.name.toLowerCase().endsWith('.report')) found.push(...findModels(p));

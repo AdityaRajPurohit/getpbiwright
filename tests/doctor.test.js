@@ -117,3 +117,16 @@ test('kb catalog check warns when a model has no catalog or a newer file, ok onc
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('kb catalog check ignores models under _archive', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pbi-doc-arch-'));
+  try {
+    const model = join(root, '_archive', 'Old', 'Old.SemanticModel');
+    mkdirSync(join(model, 'definition'), { recursive: true });
+    writeFileSync(join(model, 'definition', 'model.tmdl'), 'model Model\n');
+    const c = doctor({ root, exec: () => null }).find((x) => x.check === 'kb catalog');
+    assert.equal(c.status, 'ok');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
