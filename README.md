@@ -110,8 +110,11 @@ Requires Node 22+.
 ```
 /plugin marketplace add AdityaRajPurohit/getpbiwright
 /plugin install getpbiwright@getpbiwright
+/plugin install powerbi-authoring@getpbiwright
 /pbi-init
 ```
+
+The `powerbi-authoring` line installs Microsoft's Power BI skills (model and report authoring). getPbiWright does not bundle them, so this step is required for report (PBIR) work. `pbi doctor` warns if they are missing.
 
 While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH. For Claude's PowerShell tool, and on hosted Claude surfaces (claude.ai, Cowork) that may not allow plugins with a `bin/` folder, also run `npm i -g getpbiwright`.
 
@@ -123,7 +126,7 @@ pbi init
 pbi install --agent claude-md
 ```
 
-This writes the rules into `CLAUDE.md` and the two Microsoft MCP servers into `.mcp.json`. Restart Claude Code and approve the project MCP servers when asked. You lose the slash commands and status line; `pbi ...` commands still work.
+This writes the rules into `CLAUDE.md` and the two Microsoft MCP servers into `.mcp.json`. If the `claude` CLI is on your PATH it also installs Microsoft's `powerbi-authoring` skills (`claude plugin install powerbi-authoring@getpbiwright`); add `--no-skills` to skip that. If the CLI is missing or the install fails, it prints the two `/plugin` lines to run inside Claude Code. Restart Claude Code and approve the project MCP servers when asked. You lose the slash commands and status line; `pbi ...` commands still work.
 
 **Any other agent** (Codex, Cursor, Copilot, Gemini CLI, Windsurf, Kiro, Cline, OpenCode, Qoder). Run in the folder where you want the workspace:
 

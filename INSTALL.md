@@ -16,7 +16,7 @@ While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH (the plu
 
 ### Claude Code without the plugin
 
-If `/plugin` is not available (some VS Code setups, no Claude app), run in your workspace: `npm i -g getpbiwright`, `pbi init`, `pbi install --agent claude-md`. It writes the rules block into `CLAUDE.md` and the MCP servers into `.mcp.json`. Restart Claude Code and approve the project MCP servers. No slash commands or status line. `--agent all` does not include it, so the plugin and the file route never double up.
+If `/plugin` is not available (some VS Code setups, no Claude app), run in your workspace: `npm i -g getpbiwright`, `pbi init`, `pbi install --agent claude-md`. It writes the rules block into `CLAUDE.md` and the MCP servers into `.mcp.json`. It also tries `claude plugin install powerbi-authoring@getpbiwright` (Microsoft's Power BI skills) when the `claude` CLI is on PATH; `--no-skills` skips it, and on failure it prints the manual `/plugin` lines. With the plugin route, run `/plugin install powerbi-authoring@getpbiwright` yourself. Restart Claude Code and approve the project MCP servers. No slash commands or status line. `--agent all` does not include it, so the plugin and the file route never double up.
 
 The marketplace also lists Microsoft's `powerbi-authoring` plugin. Install it with `/plugin install powerbi-authoring@getpbiwright`.
 

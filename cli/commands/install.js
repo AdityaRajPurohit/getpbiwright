@@ -1,5 +1,6 @@
 import { findWorkspace } from '../lib/workspace.js';
 import { installAgent, agentIds } from '../lib/install.js';
+import { installSkills } from '../lib/claude-plugins.js';
 
 export default function run(args, ctx) {
   const i = args.indexOf('--agent');
@@ -18,6 +19,10 @@ export default function run(args, ctx) {
       ctx.err(`error ${a}: ${e.message}\n`);
       code = 1;
     }
+  }
+  if ((id === 'claude' || id === 'claude-md') && !args.includes('--no-skills')) {
+    const s = installSkills(ctx.run);
+    (s.ok ? ctx.out : ctx.err)(`skills: ${s.message}\n`);
   }
   return code;
 }
