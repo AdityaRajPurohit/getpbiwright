@@ -72,3 +72,29 @@ test('claude-md: with the skills plugin, .mcp.json gets fabric only and our old 
   await main(['install', '--agent', 'claude-md', '--no-skills'], { ...ctx, cwd: d2 });
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(d2, '.mcp.json'), 'utf8')).mcpServers).sort(), ['fabric', 'powerbi-modeling']);
 });
+
+test('other powerbi-authoring copies: removed for user + this workspace only, and only after ours installed', async () => {
+  const { mkdirSync } = await import('node:fs');
+  const d = mkdtempSync(join(tmpdir(), 'pbi-'));
+  const h = mkdtempSync(join(tmpdir(), 'pbi-home-'));
+  mkdirSync(join(h, '.claude/plugins'), { recursive: true });
+  writeFileSync(join(h, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: {
+    'powerbi-authoring@fabric-collection': [{ scope: 'user' }, { scope: 'project', projectPath: d }, { scope: 'project', projectPath: 'E:\\Elsewhere' }],
+    'powerbi-authoring@getpbiwright': [{ scope: 'user' }],
+    'fabric-skills@fabric-collection': [{ scope: 'user' }],
+  } }));
+  const calls = [];
+  const run = (a, o) => (calls.push(a.join(' ') + (o?.cwd ? ' @cwd' : '')), ok);
+  let out = '';
+  const ctx = { cwd: d, home: h, out: (s) => (out += s), err: () => {}, run };
+  await main(['init'], ctx);
+  await main(['install', '--agent', 'claude-md'], ctx);
+  const un = calls.filter((c) => c.startsWith('plugin uninstall'));
+  assert.deepEqual(un, ['plugin uninstall powerbi-authoring@fabric-collection --scope user', 'plugin uninstall powerbi-authoring@fabric-collection --scope project @cwd']);
+  assert.match(out, /uninstalled powerbi-authoring@fabric-collection \(user\), replaced by powerbi-authoring@getpbiwright/);
+  // install failure: nothing is uninstalled
+  calls.length = 0;
+  const bad = (a, o) => (calls.push(a.join(' ')), a[1] === 'install' ? { status: 1, stderr: 'x' } : ok);
+  await main(['install', '--agent', 'claude-md'], { ...ctx, run: bad });
+  assert.equal(calls.filter((c) => c.startsWith('plugin uninstall')).length, 0);
+});

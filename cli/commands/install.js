@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { findWorkspace } from '../lib/workspace.js';
 import { installAgent, agentIds } from '../lib/install.js';
-import { installSkills } from '../lib/claude-plugins.js';
+import { installSkills, removeOtherCopies } from '../lib/claude-plugins.js';
 import { pluginInstalled } from '../lib/doctor.js';
 
 export default function run(args, ctx) {
@@ -16,6 +16,7 @@ export default function run(args, ctx) {
   if ((id === 'claude' || id === 'claude-md') && !args.includes('--no-skills')) {
     const s = installSkills(ctx.run);
     (s.ok ? ctx.out : ctx.err)(`skills: ${s.message}\n`);
+    if (s.ok) for (const n of removeOtherCopies(ctx.run ?? undefined, ctx.home ?? homedir(), root)) ctx.out(`skills: ${n}\n`);
     if (s.ok || pluginInstalled(ctx.home ?? homedir(), root)) skipServers = ['powerbi-modeling'];
   }
   let code = 0;
