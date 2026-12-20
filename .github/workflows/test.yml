@@ -13,3 +13,16 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+  version:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-version-bump.js origin/${{ github.base_ref }}
+        env:
+          PBI_SKIP_BUMP_CHECK: ${{ contains(github.event.pull_request.labels.*.name, 'no-release') && '1' || '0' }}

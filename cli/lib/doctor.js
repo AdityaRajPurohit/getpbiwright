@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { LEVELS } from './state.js';
+import { staleRules } from './install.js';
 
 const PKG = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const HINT = '/plugin install powerbi-authoring@getpbiwright';
@@ -64,6 +65,12 @@ export function doctor(opts = {}) {
     bad ||= existsSync(`${f}.corrupt`) && !LEVELS.includes(s?.level);
     return bad ? { status: 'warn', detail: 'state.json unreadable or reset (state.json.corrupt present); set your level again with: pbi mode <level>' }
       : { status: 'ok', detail: 'readable' };
+  });
+  if (root) add('rules', () => {
+    const stale = staleRules(root);
+    return stale.length
+      ? { status: 'warn', detail: `out of date: ${stale.map((x) => x.path).join(', ')}; run: ${stale.map((x) => `pbi install --agent ${x.agent}`).join(' ; ')}` }
+      : { status: 'ok', detail: 'installed rules match this version' };
   });
   add('claude powerbi-authoring', () => pluginInstalled(home)
     ? { status: 'ok', detail: 'installed' } : { status: 'warn', detail: `not found; run ${HINT}` });
