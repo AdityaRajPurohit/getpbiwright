@@ -10,7 +10,9 @@ const entries = (dir, base = dir) => readdirSync(dir, { withFileTypes: true }).f
   return [{ path: p, rel: norm(relative(base, p)), dir: e.isDirectory() }];
 });
 const empty = (p) => existsSync(p) && statSync(p).isDirectory() && readdirSync(p).length === 0;
-const folders = (dir) => existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()) : [];
+// Sorted, so the plan is the same on every OS (Linux lists folders in no fixed order).
+const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+const folders = (dir) => existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).sort(byName) : [];
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const pathPattern = (p) => escapeRe(p).replaceAll('/', '[\\\\/]');
 
@@ -81,7 +83,9 @@ export function planOrganize(root, { exec = () => null } = {}) {
     moves.push({ from: a, to: b, ...(caseOnly ? { via: `${a}.organize-tmp` } : {}) });
     return true;
   };
-  const projectRoots = folders(root).filter((e) => PROJECTS_ALIASES.includes(e.name.toLowerCase()));
+  // A folder already called projects (any case) claims the target first; other aliases (reports, dashboards) follow.
+  const projectRoots = folders(root).filter((e) => PROJECTS_ALIASES.includes(e.name.toLowerCase()))
+    .sort((a, b) => (b.name.toLowerCase() === 'projects') - (a.name.toLowerCase() === 'projects'));
   // Where each projects root sits after its own move: 'projects' if it moves (or already is), else its own name.
   const settled = new Map();
   for (const e of projectRoots) settled.set(e.name, e.name === 'projects' || add(join(root, e.name), join(root, 'projects')) ? 'projects' : e.name);
@@ -105,7 +109,7 @@ export function planOrganize(root, { exec = () => null } = {}) {
     if (existsSync(schema)) add(schema, join(kb, 'schema', e.name));
     add(p, join(kb, 'library', e.name));
   }
-  if (existsSync(kb)) for (const e of readdirSync(kb, { withFileTypes: true })) if (e.isFile() && !KB_FILES.includes(e.name)) add(join(kb, e.name), join(kb, 'library', e.name));
+  if (existsSync(kb)) for (const e of readdirSync(kb, { withFileTypes: true }).sort(byName)) if (e.isFile() && !KB_FILES.includes(e.name)) add(join(kb, e.name), join(kb, 'library', e.name));
   const all = entries(root);
   const archived = (rel) => fold(rel).startsWith(`${JOURNAL_DIR.toLowerCase()}/`);
   const files = all.filter((x) => !x.dir && !archived(x.rel) && [...REWRITE_EXT, ...MANUAL_EXT].includes(extname(x.path).toLowerCase()));
@@ -119,6 +123,9 @@ export function planOrganize(root, { exec = () => null } = {}) {
     if (MANUAL_EXT.includes(extname(f.path).toLowerCase())) manual.push(postPath(f.path));
     else rewrites.push({ path: postPath(f.path), count });
   }
+  const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  rewrites.sort(byPath);
+  manual.sort();
   return { moves, rewrites, bindings, manual, skipped, warnings };
 }
 
@@ -162,7 +169,7 @@ export function applyOrganize(root, plan, { exec = () => null } = {}) {
   mkdirSync(dirname(journal), { recursive: true });
   const bindings = plan.bindings ?? [];
   const record = {
-    moves: plan.moves.map((m) => ({ ...m, tracked: isTracked(root, m.from, exec) })),
+    moves: plan.moves.map((m) => ({ ...m, tracked: false })),
     rewrites: [...plan.rewrites, ...bindings].map((r) => recordRewrite(root, r, plan.moves)),
   };
   writeFileSync(journal, JSON.stringify(record, null, 2) + '\n');
@@ -170,7 +177,8 @@ export function applyOrganize(root, plan, { exec = () => null } = {}) {
   for (const m of record.moves) {
     const made = mkdirSync(dirname(join(root, m.to)), { recursive: true });
     if (made) record.created.push(norm(relative(root, made.replace(/^\\\\\?\\/, '')))); // Windows may return \\?\C:\...
-    m.tracked = movePath(root, m.from, m.to, m.tracked, exec, m.via);
+    // Asked now, not up front: a chained move's `from` only exists once the earlier moves ran.
+    m.tracked = movePath(root, m.from, m.to, isTracked(root, m.from, exec), exec, m.via);
     writeFileSync(journal, JSON.stringify(record, null, 2) + '\n'); // keep the journal true to what happened
   }
   for (const r of plan.rewrites) {
