@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { planOrganize, applyOrganize, undoOrganize } from '../cli/lib/organize.js';
+import { main } from '../cli/pbi.js';
+
+const copyFixture = () => {
+  const root = mkdtempSync(join(tmpdir(), 'organize-'));
+  cpSync(new URL('./fixtures/hub-like/', import.meta.url), root, { recursive: true });
+  return root;
+};
+
+test('plan uses source project names and produces cross-platform relative paths', () => {
+  const p = planOrganize(copyFixture());
+  assert.deepEqual(p.moves.map((m) => [m.from, m.to]), [
+    ['Projects', 'projects'], ['projects/Alpha/MasterDataset', 'projects/Alpha/model'],
+    ['projects/Alpha/Report', 'projects/Alpha/report'], ['projects/Alpha/Requirements', 'projects/Alpha/requirements'],
+    ['kb/db/schema', 'kb/schema/db'], ['kb/db', 'kb/library/db'], ['kb/standards', 'kb/library/standards'],
+    ['kb/00-index.md', 'kb/library/00-index.md'],
+  ]);
+});
+
+test('apply writes journal before moving; undo restores original fixture bytes', () => {
+  const root = copyFixture();
+  const original = readFileSync(join(root, 'Projects/Alpha/CLAUDE.md'));
+  const plan = planOrganize(root);
+  const journal = applyOrganize(root, plan);
+  assert.equal(readFileSync(join(root, 'projects/Alpha/CLAUDE.md'), 'utf8').includes('`model/A.pbip`'), true);
+  undoOrganize(root, journal);
+  assert.deepEqual(readFileSync(join(root, 'Projects/Alpha/CLAUDE.md')), original);
+});
+
+test('apply moves all fixture paths and rewrites the expected links', () => {
+  const root = copyFixture();
+  applyOrganize(root, planOrganize(root));
+  for (const path of ['projects/Alpha/model/A.SemanticModel', 'projects/Alpha/model/A.pbip',
+    'projects/Alpha/report/B.pbip', 'projects/Alpha/requirements/requirements.md',
+    'kb/schema/db/Tables/dbo.T.sql', 'kb/library/db/queries/q.sql',
+    'kb/library/standards/rules.md', 'kb/library/00-index.md']) assert.ok(existsSync(join(root, path)), path);
+  assert.deepEqual(readdirSync(root).filter((name) => ['Projects', 'projects'].includes(name)), ['projects']);
+  assert.deepEqual(readdirSync(join(root, 'kb')).filter((name) => ['db', 'standards'].includes(name)), []);
+  assert.match(readFileSync(join(root, 'CLAUDE.md'), 'utf8'), /kb\\library\\standards\\rules\.md/);
+  assert.match(readFileSync(join(root, 'CLAUDE.md'), 'utf8'), /kb\/schema\/db\/Tables\/dbo\.T\.sql/);
+  assert.match(readFileSync(join(root, 'CLAUDE.md'), 'utf8'), /projects\\Alpha\\model\\A\.SemanticModel/);
+  assert.match(readFileSync(join(root, 'CLAUDE.md'), 'utf8'), /kb\/library\/db\/queries\/q\.sql/);
+  assert.match(readFileSync(join(root, 'projects/Alpha/CLAUDE.md'), 'utf8'), /model\/A\.pbip/);
+  assert.match(readFileSync(join(root, 'projects/Alpha/CLAUDE.md'), 'utf8'), /report\\B\.pbip/);
+  assert.match(readFileSync(join(root, 'projects/Alpha/STATUS.md'), 'utf8'), /requirements\\/);
+});
+
+test('prose and absolute path mentions stay unchanged; scripts are manual only', () => {
+  const root = copyFixture();
+  const prose = join(root, 'notes.md'), script = join(root, 'check.ps1');
+  const body = '## Projects\nthe Projects folder\nD:\\ws\\kb\\standards\\x.md\n';
+  writeFileSync(prose, body);
+  writeFileSync(script, 'kb/standards/rules.md\n');
+  const plan = planOrganize(root);
+  assert.ok(plan.warnings.some((warning) => warning.path === 'notes.md'));
+  assert.ok(plan.manual.includes('check.ps1'));
+  applyOrganize(root, plan);
+  assert.equal(readFileSync(prose, 'utf8'), body);
+  assert.equal(readFileSync(script, 'utf8'), 'kb/standards/rules.md\n');
+});
+
+test('undo restores BOM and CRLF bytes', () => {
+  const root = copyFixture(), path = join(root, 'Projects/Alpha/STATUS.md');
+  const bytes = Buffer.from('\uFEFF## Status\r\nProjects/Alpha/Requirements/\r\n');
+  writeFileSync(path, bytes);
+  const journal = applyOrganize(root, planOrganize(root));
+  undoOrganize(root, journal);
+  assert.deepEqual(readFileSync(path), bytes);
+});
+
+test('CLI previews, prompts, applies and undoes in a workspace copy', async () => {
+  const root = copyFixture(), invoke = async (args, tty = false, answer = '') => {
+    let out = '', err = '';
+    await main(['organize', ...args], { cwd: root, isTTY: tty, prompt: async () => answer,
+      out: (value) => { out += value; }, err: (value) => { err += value; } });
+    return { out, err };
+  };
+  writeFileSync(join(root, 'pbi-workspace.json'), '{}\n');
+  const before = readdirSync(root);
+  const json = await invoke(['--json']);
+  assert.match(json.out, /"moves"/);
+  assert.deepEqual(readdirSync(root), before);
+  const no = await invoke([], true, 'n');
+  assert.match(no.out, /Moves \(8\)/);
+  assert.match(no.err, /Close Power BI Desktop/);
+  assert.ok(!readdirSync(root).includes('projects'));
+  const yes = await invoke([], true, 'y');
+  const journal = yes.out.match(/Journal: (.+)/)?.[1].trim();
+  assert.ok(journal);
+  await invoke(['--undo', journal]);
+  assert.ok(existsSync(join(root, 'Projects')));
+});
+
+test('tracked fixture undo restores git status', (t) => {
+  try { execFileSync('git', ['--version'], { stdio: 'ignore' }); } catch { t.skip('git is unavailable'); return; }
+  const root = copyFixture();
+  execFileSync('git', ['init', root], { stdio: 'ignore' });
+  execFileSync('git', ['-C', root, '-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '.'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', root, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-m', 'fixture'], { stdio: 'ignore' });
+  mkdirSync(join(root, '.git', 'info'), { recursive: true });
+  writeFileSync(join(root, '.git', 'info', 'exclude'), '_archive/\n');
+  const before = execFileSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8' });
+  const journal = applyOrganize(root, planOrganize(root), { exec: (args) => execFileSync(args[0], args.slice(1), { encoding: 'utf8' }) });
+  undoOrganize(root, journal, { exec: (args) => execFileSync(args[0], args.slice(1), { encoding: 'utf8' }) });
+  assert.equal(execFileSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8' }), before);
+});

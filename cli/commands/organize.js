@@ -1,0 +1,37 @@
+import { execFileSync } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { findWorkspace } from '../lib/workspace.js';
+import { planOrganize, applyOrganize, undoOrganize } from '../lib/organize.js';
+
+const exec = (args) => execFileSync(args[0], args.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const prompt = (question) => new Promise((resolve) => {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  rl.question(question, (answer) => { rl.close(); resolve(answer); });
+});
+
+export default async function run(args, ctx) {
+  const root = findWorkspace(ctx.cwd);
+  const undoAt = args.indexOf('--undo');
+  if (undoAt >= 0) {
+    if (!root || !args[undoAt + 1]) { ctx.out('Not in a workspace or journal missing.\n'); return 0; }
+    undoOrganize(root, args[undoAt + 1], { exec }); ctx.out('Undo complete.\n'); return 0;
+  }
+  if (!root) { ctx.out('Not in a workspace.\n'); return 0; }
+  const plan = planOrganize(root, { exec });
+  if (args.includes('--json')) { ctx.out(JSON.stringify(plan, null, 2) + '\n'); return 0; }
+  ctx.out(`Moves (${plan.moves.length})\n`);
+  plan.moves.forEach((x) => ctx.out(`  ${x.from} -> ${x.to}\n`));
+  ctx.out(`Link rewrites (${plan.rewrites.length} files, ${plan.rewrites.reduce((n, x) => n + x.count, 0)} mentions)\n`);
+  plan.rewrites.forEach((x) => ctx.out(`  ${x.path}: ${x.count}\n`));
+  for (const [name, list] of [['Manual checks', plan.manual], ['Skipped', plan.skipped], ['Warnings', plan.warnings]]) {
+    ctx.out(`${name} (${list.length})\n`); list.forEach((x) => ctx.out(`  ${typeof x === 'string' ? x : JSON.stringify(x)}\n`));
+  }
+  ctx.err('Close Power BI Desktop before applying.\n');
+  let dirty = false; try { dirty = !!exec(['git', '-C', root, 'status', '--porcelain']).trim(); } catch {}
+  if (dirty) ctx.err('Warning: git working tree is dirty.\n');
+  let yes = args.includes('--yes');
+  if ((ctx.isTTY ?? process.stdin.isTTY) && !yes) yes = /^y(es)?$/i.test(String(await (ctx.prompt ?? prompt)(`Apply ${plan.moves.length + plan.rewrites.length} changes? [y/N] `)).trim());
+  if (!yes || !plan.moves.length && !plan.rewrites.length) return 0;
+  const journal = applyOrganize(root, plan, { exec });
+  ctx.out(`Applied. Journal: ${journal}\n`); return 0;
+}
