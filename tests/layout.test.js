@@ -47,3 +47,8 @@ test('layout: secret guard blocks values, not mentions', () => {
   assert.throws(() => assertNoSecret('pwd: letmein', 'body'), /body looks like it holds a secret/);
   assert.doesNotThrow(() => assertNoSecret('no credentials here'));
 });
+
+test('layout: secret guard catches user:password in a URL', () => {
+  assert.ok(SECRET_RE.test('https://analyst:secret123@sql.example/db'));
+  assert.ok(!SECRET_RE.test('https://example.sharepoint.com/sites/Finance'));
+});

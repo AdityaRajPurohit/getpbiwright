@@ -86,6 +86,7 @@ export const SECRET_RE = new RegExp([
   String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----`,
   String.raw`\b(?:ghp|gho|github_pat|xox[abp]|sk)[-_][A-Za-z0-9_\-]{16,}`,
   String.raw`\bAKIA[0-9A-Z]{16}\b`,
+  String.raw`\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@`, // user:password@ in a URL
 ].join('|'), 'i');
 
 // Throws when text holds something that looks like a credential. `what` names the field in the message.

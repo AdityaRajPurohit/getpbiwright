@@ -130,3 +130,27 @@ test('invalid report definition is listed as unreadable without throwing', () =>
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('catalog never writes credentials from M arguments or report connection strings', async () => {
+  const { safeLabel } = await import('../cli/lib/catalog.js');
+  assert.equal(safeLabel('sql.example;User ID=analyst;Password=secret123'), 'sql.example');
+  assert.equal(safeLabel('Data Source=sql.example;Initial Catalog=Sales;User ID=a;Password=b'), 'Data Source=sql.example;Initial Catalog=Sales');
+  assert.equal(safeLabel('https://analyst:secret123@sql.example/db'), 'https://sql.example/db');
+  assert.equal(safeLabel('sql-server.example.net'), 'sql-server.example.net');
+  const root = mkdtempSync(join(tmpdir(), 'catalog-secret-'));
+  try {
+    cpSync('tests/fixtures/hub-like', root, { recursive: true });
+    const sales = join(root, 'Projects/Alpha/MasterDataset/A.SemanticModel/definition/tables/Sales.tmdl');
+    writeFileSync(sales, readFileSync(sales, 'utf8').replace('"sql-server.example.net"', '"sql.example;User ID=analyst;Password=secret123"'));
+    const pbir = join(root, 'Projects/Alpha/Report/B.Report/definition.pbir');
+    writeFileSync(pbir, readFileSync(pbir, 'utf8').replace('Initial Catalog=A', 'Initial Catalog=A;Password=secret123'));
+    buildCatalog(root);
+    for (const dir of ['catalog', 'sources']) {
+      for (const f of readdirSync(join(root, 'kb', dir))) {
+        assert.doesNotMatch(readFileSync(join(root, 'kb', dir, f), 'utf8'), /secret123/, `${dir}/${f}`);
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

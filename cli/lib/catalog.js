@@ -2,7 +2,7 @@ import { readdirSync, existsSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { parseTmdl } from './tmdl.js';
 import { writeText, readText } from './fsutil.js';
-import { M_SOURCE_FUNCTIONS, CATALOG_HEADER, SOURCE_FIELDS, SOURCE_ID_RE, isSkippedDir } from './layout.js';
+import { SECRET_RE, M_SOURCE_FUNCTIONS, CATALOG_HEADER, SOURCE_FIELDS, SOURCE_ID_RE, isSkippedDir } from './layout.js';
 
 function walk(dir) {
   if (!existsSync(dir)) return [];
@@ -22,6 +22,17 @@ function directories(dir) {
   });
 }
 
+// Keeps only what identifies a source (server, database, URL without user info). Never returns a credential.
+export function safeLabel(value) {
+  let text = String(value ?? '').trim().replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1');
+  if (/=/.test(text) && /;/.test(text)) {
+    const keep = text.split(';').map((part) => part.trim())
+      .filter((part) => part && (!part.includes('=') || /^(data source|server|address|initial catalog|database)\s*=/i.test(part)));
+    text = keep.join(';');
+  }
+  return SECRET_RE.test(text) ? '(redacted)' : text;
+}
+
 function sourceInfo(expr) {
   for (const [fn, kind] of M_SOURCE_FUNCTIONS) {
     const at = expr.indexOf(fn);
@@ -29,7 +40,7 @@ function sourceInfo(expr) {
     const call = expr.slice(at + fn.length).match(/^\w*\s*\(/);
     if (!call) continue;
     const args = expr.slice(at + fn.length + call[0].length).match(/^\s*"([^"]+)"(?:\s*,\s*"([^"]+)")?/);
-    return { kind, label: args ? [args[1], args[2]].filter(Boolean).join(' / ') : kind };
+    return { kind, label: args ? [args[1], args[2]].filter(Boolean).map(safeLabel).join(' / ') : kind };
   }
   return null;
 }
@@ -125,7 +136,7 @@ function reportBinding(file, model) {
   const connection = reference.byConnection?.connectionString;
   if (!connection) return null;
   return connectionCatalog(connection).toLowerCase() === basename(model).replace(/\.SemanticModel$/i, '').toLowerCase()
-    ? { label: `byConnection: ${connection}` } : { unbound: true };
+    ? { label: `byConnection: ${safeLabel(connection)}` } : { unbound: true };
 }
 
 export function buildCatalog(root, path = root) {

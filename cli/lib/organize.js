@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync, readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { existsSync, readdirSync, statSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmdirSync } from 'node:fs';
 import { join, dirname, relative, resolve, extname } from 'node:path';
 import { PROJECTS_ALIASES, PROJECT_DIR_ALIASES, KB_AREAS, KB_FILES, REWRITE_EXT, MANUAL_EXT, JOURNAL_DIR, isSkippedDir } from './layout.js';
 
@@ -146,6 +146,9 @@ export function applyOrganize(root, plan, { exec = () => null } = {}) {
 
 function isTracked(root, path, exec) { try { return !!exec(['git', '-C', root, 'ls-files', '--error-unmatch', path]); } catch { return false; } }
 function movePath(root, from, to, tracked, exec, via) {
+  // An empty target folder was allowed by the plan; remove it so the rename (and git mv) cannot fail on Windows.
+  const target = join(root, to);
+  if (!via && empty(target)) rmdirSync(target);
   const move = (a, b) => tracked ? exec(['git', '-C', root, 'mv', a, b]) : renameSync(join(root, a), join(root, b));
   if (via) { move(from, via); move(via, to); } else move(from, to);
 }

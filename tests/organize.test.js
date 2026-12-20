@@ -163,3 +163,12 @@ test('plan lists only files whose text really changes, with the same counts appl
   applyOrganize(root, plan);
   assert.deepEqual(readFileSync(join(root, 'kb', 'library', 'standards', 'rules.md')), untouched);
 });
+
+test('an existing empty target folder is replaced, not a failure', () => {
+  const root = copyFixture();
+  mkdirSync(join(root, 'kb', 'library', 'standards'), { recursive: true });
+  const plan = planOrganize(root);
+  assert.ok(plan.moves.some((m) => m.to === 'kb/library/standards'));
+  applyOrganize(root, plan);
+  assert.ok(existsSync(join(root, 'kb', 'library', 'standards', 'rules.md')));
+});
