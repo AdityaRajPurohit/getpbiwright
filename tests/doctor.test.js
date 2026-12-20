@@ -23,7 +23,7 @@ test('old node fails', () => {
 test('online ok and plugin detection', () => {
   const h = home();
   mkdirSync(join(h, '.claude/plugins'), { recursive: true });
-  writeFileSync(join(h, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'powerbi-authoring@x': [] } }));
+  writeFileSync(join(h, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'powerbi-authoring@x': [{ scope: 'user' }] } }));
   const r = doctor({ exec: () => '9.9.9', root: '/w', home: h });
   const by = (n) => r.find((c) => c.check === n);
   assert.equal(by('fabric MCP').status, 'ok');
@@ -85,4 +85,15 @@ test('state check: ok when readable/missing, warns when .corrupt exists or state
   setLevel(w, 'lite');
   assert.equal(st().status, 'ok'); // level set again: warning clears
   assert.equal(doctor({ exec: () => null, root: null, home: home() }).some((c) => c.check === 'state'), false);
+});
+
+test('powerbi-authoring installed only for another project does not count', () => {
+  const h = home();
+  mkdirSync(join(h, '.claude/plugins'), { recursive: true });
+  writeFileSync(join(h, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: {
+    'powerbi-authoring@x': [{ scope: 'project', projectPath: 'E:\\Other\\proj' }],
+  } }));
+  const by = (root) => doctor({ exec: () => null, root, home: h }).find((c) => c.check === 'claude powerbi-authoring').status;
+  assert.equal(by('D:\\Mine'), 'warn');
+  assert.equal(by('e:/other/proj'), 'ok');
 });

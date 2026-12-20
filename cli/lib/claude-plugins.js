@@ -4,8 +4,11 @@ import { REPO_SLUG, MARKETPLACE } from './agents.js';
 export const SKILLS_PLUGIN = `powerbi-authoring@${MARKETPLACE}`;
 export const SKILLS_MANUAL = `/plugin marketplace add ${REPO_SLUG}\n/plugin install ${SKILLS_PLUGIN}`;
 
-// Fixed args only, no user input reaches the shell. shell:true lets Windows find claude.cmd.
-const defaultRun = (args) => spawnSync('claude', args, { encoding: 'utf8', shell: process.platform === 'win32', timeout: 120000 });
+// Fixed args only, no user input reaches the shell. On Windows the command is one string through the shell
+// so claude.cmd is found (passing an args array with shell:true triggers Node's DEP0190 warning).
+const defaultRun = (args) => process.platform === 'win32'
+  ? spawnSync(`claude ${args.join(' ')}`, { encoding: 'utf8', shell: true, timeout: 120000 })
+  : spawnSync('claude', args, { encoding: 'utf8', timeout: 120000 });
 
 // Best effort: install Microsoft's powerbi-authoring skills through the claude CLI. Never throws.
 // Returns {ok: boolean, message: string}.

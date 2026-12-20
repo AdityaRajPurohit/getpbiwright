@@ -39,6 +39,10 @@ export async function main(argv, ctx = defaultCtx()) {
     ctx.out(HELP);
     return 0;
   }
+  if (args.includes('--help') || args.includes('-h')) {
+    ctx.out(HELP);
+    return 0;
+  }
   const file = /^[a-z][a-z-]*$/.test(name) && new URL(`./commands/${name}.js`, import.meta.url);
   if (!file || !existsSync(file)) {
     ctx.err(`unknown command: ${name}\n`);

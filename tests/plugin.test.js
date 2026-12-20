@@ -28,7 +28,7 @@ test('every skills/* dir has SKILL.md', () => {
 test('marketplace lists getpbiwright and powerbi-authoring', () => {
   const by = Object.fromEntries(market.plugins.map((p) => [p.name, p]));
   assert.equal(by.getpbiwright.source, './');
-  assert.deepEqual(by['powerbi-authoring'].source, { source: 'git-subdir', url: 'microsoft/skills-for-fabric', path: 'plugins/powerbi-authoring' });
+  assert.deepEqual(by['powerbi-authoring'].source, { source: 'git-subdir', url: 'https://github.com/microsoft/skills-for-fabric.git', path: 'plugins/powerbi-authoring' });
 });
 
 test('hooks/hooks.json wires the 3 events to existing scripts', () => {
