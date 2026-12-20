@@ -134,3 +134,18 @@ test('two project folders that map to one target: the second is skipped, not mov
   assert.ok(plan.skipped.some((s) => s.to === 'projects/Alpha/report' && /already moves there/.test(s.reason)));
   assert.doesNotThrow(() => applyOrganize(root, plan));
 });
+
+test('init hints at organize in a hub-like folder, not in a fresh one; doctor reports it', async () => {
+  const run = async (cwd, args) => {
+    let out = '';
+    await main(args, { cwd, out: (v) => { out += v; }, err: () => {} });
+    return out;
+  };
+  const fresh = mkdtempSync(join(tmpdir(), 'organize-fresh-'));
+  assert.doesNotMatch(await run(fresh, ['init']), /pbi organize/);
+  const hub = copyFixture();
+  assert.match(await run(hub, ['init']), /\d+ items can be organized into the getpbiwright layout: run pbi organize/);
+  const { doctor } = await import('../cli/lib/doctor.js');
+  assert.equal(doctor({ root: hub }).find((c) => c.check === 'layout').status, 'warn');
+  assert.equal(doctor({ root: fresh }).find((c) => c.check === 'layout').status, 'ok');
+});

@@ -3,6 +3,7 @@ import { findWorkspace } from '../lib/workspace.js';
 import { installAgent, agentIds } from '../lib/install.js';
 import { installSkills, removeOtherCopies } from '../lib/claude-plugins.js';
 import { pluginInstalled } from '../lib/doctor.js';
+import { organizeHint } from '../lib/organize.js';
 
 export default function run(args, ctx) {
   const i = args.indexOf('--agent');
@@ -31,5 +32,7 @@ export default function run(args, ctx) {
       code = 1;
     }
   }
+  const hint = organizeHint(root);
+  if (hint) ctx.out(`${hint}\n`);
   return code;
 }

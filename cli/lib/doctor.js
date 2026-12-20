@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { LEVELS } from './state.js';
 import { staleRules } from './install.js';
 import { isSkippedDir } from './layout.js';
+import { organizeHint } from './organize.js';
 
 const PKG = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const HINT = '/plugin install powerbi-authoring@getpbiwright';
@@ -113,6 +114,10 @@ export function doctor(opts = {}) {
     return stale.length
       ? { status: 'warn', detail: `missing or older than the model: ${stale.slice(0, 3).join(', ')}${stale.length > 3 ? ` and ${stale.length - 3} more` : ''}; run: pbi kb catalog` }
       : { status: 'ok', detail: 'up to date' };
+  });
+  if (root) add('layout', () => {
+    const hint = organizeHint(root);
+    return hint ? { status: 'warn', detail: hint } : { status: 'ok', detail: 'nothing to organize' };
   });
   add('claude powerbi-authoring', () => pluginInstalled(home, root)
     ? { status: 'ok', detail: 'installed' } : { status: 'warn', detail: `not found; run ${HINT}` });

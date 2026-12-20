@@ -140,3 +140,13 @@ export function undoOrganize(root, journalPath, { exec = () => null } = {}) {
   }
   for (const r of journal.rewrites) { const path = join(root, r.originalPath); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, Buffer.from(r.data, 'base64')); }
 }
+
+// One-line nudge for init, install and doctor; '' when nothing would move. Never throws.
+export function organizeHint(root) {
+  try {
+    const n = planOrganize(root).moves.length;
+    return n ? `${n} item${n === 1 ? '' : 's'} can be organized into the getpbiwright layout: run pbi organize` : '';
+  } catch {
+    return '';
+  }
+}
