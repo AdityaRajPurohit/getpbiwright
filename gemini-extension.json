@@ -1,6 +1,6 @@
 {
   "name": "getpbiwright",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "contextFileName": "GEMINI.md",
   "mcpServers": {
     "powerbi-modeling": {
