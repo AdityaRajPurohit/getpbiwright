@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" height="56" alt="getDataWright getPbiWright">
+  </picture>
+</p>
+
 <h1 align="center">getPbiWright</h1>
 
 <p align="center">
@@ -10,6 +17,14 @@
   <img src="https://img.shields.io/badge/works%20with-10%20agents-111111?style=flat-square" alt="Works with 10 agents">
   <img src="https://img.shields.io/badge/by-getDataWright-111111?style=flat-square" alt="by getDataWright">
 </p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.png">
+    <img src="assets/hero-light.png" width="880" alt="getPbiWright: the smallest Power BI change that fully works. Example: asked to show product category, the agent found Sales[Category] and added 0 new objects.">
+  </picture>
+</p>
+
 
 ## Why I built this
 
@@ -32,6 +47,13 @@ It is not an MCP server, and it does not replace Microsoft's Power BI MCP server
 | Remembers across sessions | No | Yes, per client, in plain Markdown files |
 | Use together? | Yes. getPbiWright installs and uses them. | |
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/fits-dark.png">
+    <img src="assets/fits-light.png" width="880" alt="Your agent, then getPbiWright (the judgment: rules, knowledge base, audit, board), then Microsoft MCP and skills (the hands that edit and check the model).">
+  </picture>
+</p>
+
 ## Try it in two minutes
 
 ```
@@ -44,6 +66,13 @@ It is not an MCP server, and it does not replace Microsoft's Power BI MCP server
 That is Claude Code. Codex, Cursor, GitHub Copilot, Gemini CLI and others work too: see [Install](#install-30-seconds). Then ask for a change as usual. Run `pbi doctor` any time to check the setup.
 
 ## What you get
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/toolkit-dark.png">
+    <img src="assets/toolkit-light.png" width="880" alt="Seven parts: rules, knowledge base, audit, workspace, requirements, board and doctor, each with its pbi command.">
+  </picture>
+</p>
 
 1. **Rules the agent follows.** Six rules, in order, in one file: [rules/getpbiwright.md](rules/getpbiwright.md). Three levels, `lite`, `full` and `strict`, set with `pbi mode`.
 2. **A private knowledge base per client.** The agent searches it before it builds and saves what it learns. See [The knowledge base](#the-knowledge-base).
@@ -74,6 +103,13 @@ Next week, a new session starts from those files and does not rediscover anythin
 - It re-troubleshoots the same gotcha in every project, because the finding stayed in one chat.
 
 ## Before and after
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/before-after-dark.png">
+    <img src="assets/before-after-light.png" width="880" alt="Ask: show product category on the sales report. Without getPbiWright: 3 new objects. With getPbiWright: 0 new objects, it reuses Sales[Category].">
+  </picture>
+</p>
 
 You ask: *"Show product category on the sales report."*
 
