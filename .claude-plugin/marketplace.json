@@ -9,7 +9,7 @@
     },
     {
       "name": "powerbi-authoring",
-      "source": { "source": "git-subdir", "url": "microsoft/skills-for-fabric", "path": "plugins/powerbi-authoring" },
+      "source": { "source": "git-subdir", "url": "https://github.com/microsoft/skills-for-fabric.git", "path": "plugins/powerbi-authoring" },
       "description": "Microsoft's Power BI authoring plugin for semantic models and reports."
     }
   ]

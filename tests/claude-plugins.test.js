@@ -40,3 +40,17 @@ test('pbi install --agent claude-md runs skills step; --no-skills skips it', asy
   await main(['install', '--agent', 'claude-md', '--no-skills'], ctx);
   assert.equal(calls.length, n);
 });
+
+test('marketplace uses an https git url for the Microsoft subdir source', async () => {
+  const { readFileSync } = await import('node:fs');
+  const m = JSON.parse(readFileSync(new URL('../.claude-plugin/marketplace.json', import.meta.url), 'utf8'));
+  const src = m.plugins.find((p) => p.name === 'powerbi-authoring').source;
+  assert.match(src.url, /^https:\/\/github\.com\/microsoft\/skills-for-fabric\.git$/);
+});
+
+test('--help on any command prints help and does not run it', async () => {
+  let out = '';
+  const code = await main(['init', '--help'], { cwd: '/nonexistent', out: (s) => (out += s), err: () => {} });
+  assert.equal(code, 0);
+  assert.match(out, /Usage: pbi/);
+});

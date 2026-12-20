@@ -7,12 +7,17 @@ import { staleRules } from './install.js';
 const PKG = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const HINT = '/plugin install powerbi-authoring@getpbiwright';
 
-function pluginInstalled(home) {
+const norm = (p) => String(p ?? '').replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
+
+// A user-scope install counts; a project/local install counts only for this workspace.
+function pluginInstalled(home, root) {
   const dir = join(home, '.claude', 'plugins');
   const f = join(dir, 'installed_plugins.json');
   if (existsSync(f)) {
     const j = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
-    if (Object.keys(j.plugins ?? j).some((k) => k.startsWith('powerbi-authoring@'))) return true;
+    const all = j.plugins ?? j;
+    return Object.entries(all).some(([k, v]) => k.startsWith('powerbi-authoring@')
+      && (Array.isArray(v) ? v : [v]).some((e) => !e?.scope || e.scope === 'user' || (root && norm(e.projectPath) === norm(root))));
   }
   const cache = join(dir, 'cache');
   return existsSync(cache) && readdirSync(cache).some((m) => existsSync(join(cache, m, 'powerbi-authoring')));
@@ -72,7 +77,7 @@ export function doctor(opts = {}) {
       ? { status: 'warn', detail: `out of date: ${stale.map((x) => x.path).join(', ')}; run: ${stale.map((x) => `pbi install --agent ${x.agent}`).join(' ; ')}` }
       : { status: 'ok', detail: 'installed rules match this version' };
   });
-  add('claude powerbi-authoring', () => pluginInstalled(home)
+  add('claude powerbi-authoring', () => pluginInstalled(home, root)
     ? { status: 'ok', detail: 'installed' } : { status: 'warn', detail: `not found; run ${HINT}` });
   return out;
 }
