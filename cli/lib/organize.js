@@ -20,12 +20,41 @@ function mapPath(path, moves) {
   return out;
 }
 
+// Replaces path mentions of `from` with `to`; returns the new text and how many mentions changed.
 function replaceMentions(text, from, to) {
   const pathOnly = !from.includes('/');
   const suffix = pathOnly ? '(?=[\\\\/])' : '(?=$|[^A-Za-z0-9_.-])';
   const re = new RegExp(`(^|[^A-Za-z0-9_.-])(${pathPattern(from)})${suffix}`, 'gi');
-  return text.replace(re, (match, before, hit, offset) => isAbsoluteAt(text, offset + before.length)
-    ? match : before + (hit.includes('\\') ? to.replaceAll('/', '\\') : to));
+  let count = 0;
+  const out = text.replace(re, (match, before, hit, offset) => {
+    if (isAbsoluteAt(text, offset + before.length)) return match;
+    const next = before + (hit.includes('\\') ? to.replaceAll('/', '\\') : to);
+    if (next !== match) count++;
+    return next;
+  });
+  return { text: out, count };
+}
+
+// A relative form is worth rewriting only if it names a real path segment and actually changes.
+const usefulRelative = (from, to, full) => from && from !== to && from !== full && !/^(\.\.?\/)*\.\.?$/.test(from);
+
+// Rewrites every move's mentions in text, for a file that ends up at postPath (workspace-relative, '/').
+// planOrganize and applyOrganize both call this, so the plan's counts match what apply writes.
+function rewriteText(text, postPath, moves) {
+  const dir = dirname(postPath);
+  let count = 0;
+  for (const m of moves) {
+    const pairs = [[m.from, m.to]];
+    const relFrom = norm(relative(dir, m.from));
+    const relTo = norm(relative(dir, m.to));
+    if (usefulRelative(relFrom, relTo, m.from)) pairs.push([relFrom, relTo]);
+    for (const [a, b] of pairs) {
+      const r = replaceMentions(text, a, b);
+      text = r.text;
+      count += r.count;
+    }
+  }
+  return { text, count };
 }
 
 function isAbsoluteAt(text, offset) {
@@ -79,23 +108,14 @@ export function planOrganize(root, { exec = () => null } = {}) {
   }
   if (existsSync(kb)) for (const e of readdirSync(kb, { withFileTypes: true })) if (e.isFile() && !KB_FILES.includes(e.name)) add(join(kb, e.name), join(kb, 'library', e.name));
   const files = entries(root).filter((x) => !x.dir && [...REWRITE_EXT, ...MANUAL_EXT].includes(extname(x.path).toLowerCase()));
-  const originalMoves = moves.map((m) => ({ from: m.from, to: mapPath(m.to, moves.slice(moves.indexOf(m) + 1)) }));
   const postPath = (p) => mapPath(norm(relative(root, p)), moves);
   for (const f of files) {
     const body = readFileSync(f.path, 'utf8').replace(/^\uFEFF/, '');
-    let count = 0;
-    for (const pair of originalMoves) {
-      const from = pair.from, to = pair.to;
-      if (absoluteMentions(body, from)) warnings.push({ path: f.rel, reason: 'absolute path mention' });
-      const fdir = norm(dirname(f.rel));
-      const postDir = dirname(postPath(f.path));
-      for (const [a, b] of [[from, to], [fdir === '.' ? from : norm(relative(fdir, from)), fdir === '.' ? to : norm(relative(postDir, to))]]) {
-        const re = new RegExp(`(^|[^A-Za-z0-9_.-])(${pathPattern(a)})(?=$|[^A-Za-z0-9_.-])`, 'gi');
-        count += [...body.matchAll(re)].filter((match) => !isAbsoluteAt(body, match.index + match[1].length)).length;
-      }
-    }
-    if (count && MANUAL_EXT.includes(extname(f.path).toLowerCase())) manual.push(postPath(f.path));
-    else if (count) rewrites.push({ path: postPath(f.path), count });
+    if (moves.some((m) => absoluteMentions(body, m.from))) warnings.push({ path: f.rel, reason: 'absolute path mention' });
+    const { count } = rewriteText(body, postPath(f.path), moves);
+    if (!count) continue;
+    if (MANUAL_EXT.includes(extname(f.path).toLowerCase())) manual.push(postPath(f.path));
+    else rewrites.push({ path: postPath(f.path), count });
   }
   return { moves, rewrites, manual, skipped, warnings };
 }
@@ -118,8 +138,7 @@ export function applyOrganize(root, plan, { exec = () => null } = {}) {
   }
   for (const r of plan.rewrites) {
     const p = join(root, r.path), text = readFileSync(p, 'utf8'), bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
-    let rewritten = text.replace(/^\uFEFF/, '');
-    for (const m of plan.moves) rewritten = replaceMentions(replaceMentions(rewritten, m.from, m.to), norm(relative(dirname(r.path), m.from)), norm(relative(dirname(r.path), m.to)));
+    const { text: rewritten } = rewriteText(text.replace(/^\uFEFF/, ''), r.path, plan.moves);
     writeFileSync(p, bom + rewritten);
   }
   return journal;

@@ -21,7 +21,7 @@ export default async function run(args, ctx) {
   if (args.includes('--json')) { ctx.out(JSON.stringify(plan, null, 2) + '\n'); return 0; }
   ctx.out(`Moves (${plan.moves.length})\n`);
   plan.moves.forEach((x) => ctx.out(`  ${x.from} -> ${x.to}\n`));
-  ctx.out(`Link rewrites (${plan.rewrites.length} files, ${plan.rewrites.reduce((n, x) => n + x.count, 0)} mentions)\n`);
+  ctx.out(`Link rewrites (${plan.rewrites.length} files, ${plan.rewrites.reduce((n, x) => n + x.count, 0)} changes)\n`);
   plan.rewrites.forEach((x) => ctx.out(`  ${x.path}: ${x.count}\n`));
   for (const [name, list] of [['Manual checks', plan.manual], ['Skipped', plan.skipped], ['Warnings', plan.warnings]]) {
     ctx.out(`${name} (${list.length})\n`); list.forEach((x) => ctx.out(`  ${typeof x === 'string' ? x : JSON.stringify(x)}\n`));

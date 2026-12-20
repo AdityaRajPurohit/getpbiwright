@@ -149,3 +149,17 @@ test('init hints at organize in a hub-like folder, not in a fresh one; doctor re
   assert.equal(doctor({ root: hub }).find((c) => c.check === 'layout').status, 'warn');
   assert.equal(doctor({ root: fresh }).find((c) => c.check === 'layout').status, 'ok');
 });
+
+test('plan lists only files whose text really changes, with the same counts apply makes', () => {
+  const root = copyFixture();
+  const plan = planOrganize(root);
+  assert.deepEqual(plan.rewrites, [
+    { path: 'CLAUDE.md', count: 5 },
+    { path: 'kb/library/00-index.md', count: 2 },
+    { path: 'projects/Alpha/CLAUDE.md', count: 5 },
+    { path: 'projects/Alpha/STATUS.md', count: 1 },
+  ]);
+  const untouched = readFileSync(join(root, 'kb', 'standards', 'rules.md'));
+  applyOrganize(root, plan);
+  assert.deepEqual(readFileSync(join(root, 'kb', 'library', 'standards', 'rules.md')), untouched);
+});
