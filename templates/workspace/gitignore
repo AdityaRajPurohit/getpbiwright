@@ -2,3 +2,4 @@
 *.abf
 .pbi/cache.abf
 localSettings.json
+projects/*/requirements/.audit.lock

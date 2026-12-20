@@ -38,6 +38,13 @@ Client facts live only in the workspace `kb/` folder, never in this repo or any 
 - Types: column-meaning, use-this-source, measure, gotcha, rule, decision.
 - If `pbi kb add` prints `exists <file>`, the fact is already known: run `pbi kb touch <file>` to mark it verified. Do not reword the subject to force a new fact.
 
+## Requirements
+
+Every requirement or change the user states, pastes (ADO, Jira, email) or drops in `projects/<P>/requirements/inbox/` goes into `projects/<P>/requirements/` through `pbi req` (/pbi-req has the full flow). Capture is your job: hooks only remind.
+- Propose first: show the draft as new / enhances / modifies / conflicts with / supersedes REQ-x, and write only after the user confirms. Ask if it is ambiguous.
+- The user's words go verbatim under "Original request"; yours under "Interpretation (AI)". IDs come from `pbi req add`; never edit INDEX.md, DASHBOARD.md or audit.jsonl.
+- No Approved, Implemented, Tested or Completed without `--evidence` (commit, PR, test result or the user's explicit approval). Never invent status. Never store credentials.
+
 ## Phrases
 
 - "save state": rewrite `## State`, `## Decisions`, `## Open items`, `## Next step` in `projects/<P>/NOTES.md`. `<P>` is the folder under `projects/` you worked in; ask if there are several.

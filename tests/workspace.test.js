@@ -20,7 +20,8 @@ test('initWorkspace creates template, never overwrites', () => {
     assert.equal(JSON.parse(readFileSync(join(d, 'pbi-workspace.json'), 'utf8')).name, 'Acme');
     for (const p of ['AGENTS.md', 'CLAUDE.md', 'kb/INDEX.md', 'kb/facts/.gitkeep', 'kb/schema/.gitkeep',
       'projects/_template/NOTES.md', 'projects/_template/model/.gitkeep', 'projects/_template/report/.gitkeep',
-      'projects/_template/requirements/.gitkeep', 'projects/_template/sql/.gitkeep', 'theme/.gitkeep',
+      'projects/_template/requirements/README.md', 'projects/_template/requirements/inbox/.gitkeep',
+      'projects/_template/requirements/processed/.gitkeep', 'projects/_template/requirements/impact/.gitkeep', 'projects/_template/sql/.gitkeep', 'theme/.gitkeep',
       '_archive/.gitkeep', '.gitignore']) {
       assert.ok(existsSync(join(d, p)), p);
       assert.ok(r.created.includes(p), p);

@@ -10,6 +10,7 @@ Commands:
   init      create a workspace
   new       add a report folder
   kb        manage the knowledge base
+  req       capture and track requirements
   mode      show or set the level (lite|full|strict|off)
   install   install agent rules and hooks
   audit     find waste in a Power BI project

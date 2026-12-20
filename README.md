@@ -89,6 +89,18 @@ Each client gets a private workspace folder with a `kb/` inside it. One fact per
 
 Client data stays in your workspace. Keep that folder in your own private git repo.
 
+## Requirements
+
+Every requirement or change you state in chat, paste from ADO, Jira or an email, or drop into `projects/<P>/requirements/inbox/` (.md, .txt, .csv, .xlsx) ends up as one `REQ-###.md` file. A new session rebuilds the state from those files alone.
+
+- The agent shows a draft first (new, enhances, modifies, conflicts with or supersedes REQ-x) and writes only after you confirm.
+- Your words are kept verbatim. A change bumps the version, keeps the old text under History and appends to a hash-chained `audit.jsonl` that `pbi req validate` checks.
+- Approved, Implemented, Tested and Completed need evidence (a commit, PR, test result or your explicit approval).
+- `INDEX.md`, `DASHBOARD.md` and the xlsx export are generated from the REQ files. Nobody edits them by hand.
+- A change that modifies, supersedes or conflicts with another requirement creates an `IMPACT-###.md`. The decision stays yours.
+
+Capture is best-effort. The rules ask the agent to capture, and the hooks remind you at the end of a turn. Nothing forces it. There is no ADO or Jira sync and no credentials: `external_ref` only detects re-imports.
+
 ## Install (30 seconds)
 
 Requires Node 22+.
@@ -140,13 +152,14 @@ If Desktop shows "Fix this" errors after a file-level edit, close Desktop withou
 | `pbi init [--name X]` | Create a workspace in the current folder. |
 | `pbi new <name>` | Add a report project folder. |
 | `pbi kb add\|find\|index\|stale\|touch\|promote` | Manage the knowledge base. |
+| `pbi req add\|change\|status\|approve\|hold\|link\|impact\|import\|export\|index\|validate` | Capture and track requirements per project. |
 | `pbi audit [path] [--strict] [--json]` | Find waste in a Power BI project. Exit 1 on errors. |
 | `pbi mode [lite\|full\|strict\|off]` | Show or set the level. |
 | `pbi install --agent <id\|all>` | Write agent rules and MCP config. |
 | `pbi doctor` | Check the setup. |
 | `pbi db`, `pbi edit`, `pbi shot` | Planned. |
 
-Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/pbi-init`, `/pbi-new`, `/pbi-doctor`, `/pbi-audit`. Gemini CLI and OpenCode get the same commands where their format supports them. In other agents, say the phrases "save state", "wrap up" or "pbi prompt <ask>" and the rules do the same.
+Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/pbi-init`, `/pbi-new`, `/pbi-doctor`, `/pbi-audit`, `/pbi-req`. Gemini CLI and OpenCode get the same commands where their format supports them. In other agents, say the phrases "save state", "wrap up" or "pbi prompt <ask>" and the rules do the same.
 
 | Command | What it does |
 |---|---|
@@ -154,6 +167,7 @@ Claude Code slash commands: `/pbi`, `/pbi-prompt`, `/pbi-save`, `/pbi-wrap`, `/p
 | `/pbi-save` | Writes the current state, decisions and next step into the project's `NOTES.md`. |
 | `/pbi-wrap` | Saves state, records new findings in the KB, adds a 3-line entry to the project log. |
 | `/pbi-audit` | Runs `pbi audit` and explains each finding. |
+| `/pbi-req` | Captures a requirement or change: draft first, writes after your yes. |
 
 ## FAQ
 
