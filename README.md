@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" height="56" alt="getDataWright getPbiWright">
+  </picture>
+</p>
+
 <h1 align="center">getPbiWright</h1>
 
 <p align="center">
@@ -11,9 +18,81 @@
   <img src="https://img.shields.io/badge/by-getDataWright-111111?style=flat-square" alt="by getDataWright">
 </p>
 
-You ask your AI agent for one new number on a report. It adds a table, writes a fresh SQL query, wraps the logic in three nested `IF`s, and next week it does the same thing again because it forgot what it found.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.png">
+    <img src="assets/hero-light.png" width="880" alt="getPbiWright: the smallest Power BI change that fully works. Example: asked to show product category, the agent found Sales[Category] and added 0 new objects.">
+  </picture>
+</p>
 
-getPbiWright puts a careful senior Power BI developer inside your agent. It looks at what already exists before it builds anything, and it writes down what it learns in a private knowledge base for each client.
+
+## Why I built this
+
+I have built Power BI reports and models for more than seven years. Over that time I learned what separates a senior developer's work from a quick fix. A senior developer looks at what already exists before building anything. They reuse the column, the view or the measure that is already there. They keep DAX simple. They never cut a correct relationship or a row-level security rule to save time. And they write down what they learned, so the next project starts ahead.
+
+Then AI agents arrived in report development. They are fast, and we have to keep up with them. But an agent asked for "one new number" tends to add a table, write a new query, wrap the logic in three nested `IF`s, and do the same again next week because it forgot. It works, and it leaves a mess for someone to maintain.
+
+getPbiWright is where I put those years of habits. It does not make the agent smarter. It makes the agent work the way an experienced Power BI developer works: look first, build the smallest thing that fully works, and remember what it found.
+
+## What it is, in one line
+
+**A plugin with skills and rules, plus a small `pbi` command-line tool, that makes your AI agent work like a senior Power BI developer.**
+
+It is not an MCP server, and it does not replace Microsoft's Power BI MCP servers or skills. Microsoft's tools do the work: they edit the model, check it against a real engine and author reports. getPbiWright sits on top and tells the agent *how to behave* while using them.
+
+| | Microsoft's Power BI MCP and skills | getPbiWright |
+|---|---|---|
+| Role | The hands: read and change models and reports | The judgment: what to build, what to reuse, what to skip |
+| Gives the agent | Tools and authoring skills | Rules, a private knowledge base, an audit, a delivery board |
+| Remembers across sessions | No | Yes, per client, in plain Markdown files |
+| Use together? | Yes. getPbiWright installs and uses them. | |
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/fits-dark.png">
+    <img src="assets/fits-light.png" width="880" alt="Your agent, then getPbiWright (the judgment: rules, knowledge base, audit, board), then Microsoft MCP and skills (the hands that edit and check the model).">
+  </picture>
+</p>
+
+## Try it in two minutes
+
+```
+/plugin marketplace add AdityaRajPurohit/getpbiwright
+/plugin install getpbiwright@getpbiwright
+/plugin install powerbi-authoring@getpbiwright
+/pbi-init
+```
+
+That is Claude Code. Codex, Cursor, GitHub Copilot, Gemini CLI and others work too: see [Install](#install-30-seconds). Then ask for a change as usual. Run `pbi doctor` any time to check the setup.
+
+## What you get
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/toolkit-dark.png">
+    <img src="assets/toolkit-light.png" width="880" alt="Seven parts: rules, knowledge base, audit, workspace, requirements, board and doctor, each with its pbi command.">
+  </picture>
+</p>
+
+1. **Rules the agent follows.** Six rules, in order, in one file: [rules/getpbiwright.md](rules/getpbiwright.md). Three levels, `lite`, `full` and `strict`, set with `pbi mode`.
+2. **A private knowledge base per client.** The agent searches it before it builds and saves what it learns. See [The knowledge base](#the-knowledge-base).
+3. **An audit.** `pbi audit` lists waste in a finished model with `file:line`. See [below](#the-audit-finds-the-same-waste-in-finished-models).
+4. **A tidy workspace.** `pbi init` and `pbi new` create one layout for every client. `pbi organize` moves an existing messy folder into it, with an undo.
+5. **Requirements that don't get lost.** Every ask becomes a `REQ-###.md` file with history. See [Requirements](#requirements).
+6. **A delivery board.** A band above the prompt and a board page show open work, what is done this week and what the client can see. See [Band and delivery board](#band-and-delivery-board).
+7. **A doctor.** `pbi doctor` checks versions, rules, the catalog and that no client data is tracked by git.
+
+The knowledge base, organize, requirements and board are extras. You can use the rules and audit alone.
+
+## A day with it
+
+1. You open your workspace and say: *"Show product category on the sales report."*
+2. The agent runs `pbi kb find product` and searches the model. It finds `Sales[Category]` already exists.
+3. It uses that column through Microsoft's modeling MCP. No new table, no new query.
+4. It tells you what it skipped and why, and saves one fact: "category lives on Sales".
+5. You say `/pbi-wrap`. The state, the decision and the next step are written to the project notes and a 3-line log entry. To put the change on the board, log it with `pbi req log`.
+
+Next week, a new session starts from those files and does not rediscover anything.
 
 ## What goes wrong without it
 
@@ -24,6 +103,13 @@ getPbiWright puts a careful senior Power BI developer inside your agent. It look
 - It re-troubleshoots the same gotcha in every project, because the finding stayed in one chat.
 
 ## Before and after
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/before-after-dark.png">
+    <img src="assets/before-after-light.png" width="880" alt="Ask: show product category on the sales report. Without getPbiWright: 3 new objects. With getPbiWright: 0 new objects, it reuses Sales[Category].">
+  </picture>
+</p>
 
 You ask: *"Show product category on the sales report."*
 

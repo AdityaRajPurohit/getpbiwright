@@ -97,3 +97,7 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+## Geist and Geist Mono (used to render the images in assets/)
+
+The README images were rendered with Geist and Geist Mono, the getDataWright brand fonts (copies in assets/src/fonts/). They are licensed under the SIL Open Font License, Version 1.1. The license text is in assets/src/fonts/OFL.txt.
