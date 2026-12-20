@@ -1,6 +1,7 @@
 import { isAbsolute, resolve, join } from 'node:path';
 import { findWorkspace } from '../lib/workspace.js';
 import { addFact, addSource, formatSources, touchFact, buildIndex, findFacts, staleFacts, promoteDraft } from '../lib/kb.js';
+import { runCatalog } from '../lib/catalog.js';
 
 const USAGE = {
   add: 'usage: pbi kb add --type T --subject S --source SRC [--project P] [--system ID] [--evidence E] [--scope S] [--status S] [--owner-role R] -- <body text>\n',
@@ -29,12 +30,17 @@ export default function run(args, ctx) {
     const notes = sourceArgs[i] === '--' ? sourceArgs.slice(i + 1).join(' ') : sourceArgs.slice(i).join(' ');
     ctx.out(`created ${addSource(root, { ...flags, notes })}\n`); return 0;
   }
-  if (!['add', 'find', 'index', 'stale', 'touch', 'promote'].includes(sub)) {
-    ctx.err('usage: pbi kb add|source|find|index|stale|touch|promote\n');
+  if (!['add', 'find', 'index', 'stale', 'touch', 'promote', 'catalog'].includes(sub)) {
+    ctx.err('usage: pbi kb add|source|find|index|stale|touch|promote|catalog\n');
     return 2;
   }
   const root = findWorkspace(ctx.cwd);
   if (!root) { ctx.err('not in a getPbiWright workspace (run pbi init)\n'); return 1; }
+  if (sub === 'catalog') {
+    const code = runCatalog(root, rest, ctx);
+    buildIndex(root);
+    return code;
+  }
   if (sub === 'add') {
     // Flags first, then the body: after `--`, or (PowerShell drops `--`) from the first non-flag token.
     const flags = {};

@@ -64,13 +64,17 @@ The two MCP servers written or printed: `powerbi-modeling` (`@microsoft/powerbi-
 
 If Desktop shows "Fix this" errors after a file-level edit, close Desktop without saving and reopen the .pbip: Desktop holds the old model in memory.
 
+## Existing workspace
+
+Installing into a folder that already has your own layout (for example `Projects/X/MasterDataset`, `kb/db/schema`)? Run `pbi organize` after install: it shows a plan, asks `y/N`, moves the folders into the getpbiwright layout with `git mv`, rewrites path mentions in your docs, and can be undone with `pbi organize --undo <journal>`. Close Power BI Desktop first. Then run `pbi kb catalog` to index your models.
+
 ## Check
 
 ```
 pbi doctor
 ```
 
-Reports versions and whether Microsoft's `powerbi-authoring` plugin is installed. With `npx`, run `npx getpbiwright doctor`.
+Reports versions, whether Microsoft's `powerbi-authoring` plugin is installed, and whether `kb/catalog` is older than a model. With `npx`, run `npx getpbiwright doctor`.
 
 ## Uninstall
 

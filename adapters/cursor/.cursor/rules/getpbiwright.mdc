@@ -40,8 +40,11 @@ Client facts live only in the workspace `kb/` folder, never in this repo or any 
 - At session start read `kb/INDEX.md` if it exists.
 - Before creating a table, column, query or measure run `pbi kb find <term>`, and search the model folder.
 - When you learn something (what a column really means, which view to use and why, a measure definition, a gotcha, a rule, a decision) record it:
-  `pbi kb add --type <type> --subject <subject> --source <source> [--project <P>] -- <one-line body>`
-- Types: column-meaning, use-this-source, measure, gotcha, rule, decision.
+  `pbi kb add --type <type> --subject <subject> --source <source> [--project <P>] [--system <source-id>] [--evidence fact|unverified|assumption] -- <one-line body>`
+- Types: column-meaning, use-this-source, measure, gotcha, rule, decision, definition (business term or KPI), environment (workspace, dataset, refresh), open-question (with `--status open|closed --owner-role <role>`).
+- `--source` is where you learned it; `--system` is the data source it is about (`pbi kb source list`; add one with `pbi kb source add`). Mark guesses `--evidence assumption`.
+- KB areas: `facts/`, `sources/`, `schema/<source>/`, `catalog/` (generated: run `pbi kb catalog` after model changes, never edit it), `library/` (long-form docs; turn them into facts with /pbi-kb-harvest, only with the user's approval).
+- Never put passwords, tokens, keys or connection strings with credentials in the KB: `pbi kb` refuses them.
 - If `pbi kb add` prints `exists <file>`, the fact is already known: run `pbi kb touch <file>` to mark it verified. Do not reword the subject to force a new fact.
 
 ## Requirements
