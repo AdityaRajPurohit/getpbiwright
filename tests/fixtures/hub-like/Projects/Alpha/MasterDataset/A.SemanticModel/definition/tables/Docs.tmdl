@@ -1,0 +1,15 @@
+table Docs
+	lineageTag: 2b000000-0000-0000-0000-000000000003
+
+	column Name
+		dataType: string
+		sourceColumn: Name
+
+	partition Docs = m
+		mode: import
+		source = ```
+				let
+				    Source = SharePoint.Files("https://example.sharepoint.com/sites/Finance", [ApiVersion = 15])
+				in
+				    Source
+				```
