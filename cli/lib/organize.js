@@ -46,14 +46,19 @@ export function planOrganize(root, { exec = () => null } = {}) {
   const add = (from, to) => {
     const a = norm(relative(root, from)), b = norm(relative(root, to));
     const caseOnly = fold(a) === fold(b) && a !== b;
-    if (!caseOnly && existsSync(to) && !empty(to)) { skipped.push({ from: a, to: b, reason: 'target exists and is non-empty' }); return; }
-    if (worktrees.some((w) => fold(w).startsWith(fold(from) + '/'))) { skipped.push({ from: a, reason: 'contains registered git worktree' }); return; }
+    if (moves.some((m) => fold(m.to) === fold(b))) { skipped.push({ from: a, to: b, reason: 'another folder already moves there' }); return false; }
+    if (!caseOnly && existsSync(to) && !empty(to)) { skipped.push({ from: a, to: b, reason: 'target exists and is non-empty' }); return false; }
+    if (worktrees.some((w) => fold(w).startsWith(fold(from) + '/'))) { skipped.push({ from: a, reason: 'contains registered git worktree' }); return false; }
     moves.push({ from: a, to: b, ...(caseOnly ? { via: `${a}.organize-tmp` } : {}) });
+    return true;
   };
   const projectRoots = folders(root).filter((e) => PROJECTS_ALIASES.includes(e.name.toLowerCase()));
-  for (const e of projectRoots) if (e.name !== 'projects') add(join(root, e.name), join(root, 'projects'));
+  // Where each projects root sits after its own move: 'projects' if it moves (or already is), else its own name.
+  const settled = new Map();
+  for (const e of projectRoots) settled.set(e.name, e.name === 'projects' || add(join(root, e.name), join(root, 'projects')) ? 'projects' : e.name);
   for (const top of projectRoots) for (const proj of folders(join(root, top.name))) {
     const pd = join(root, top.name, proj.name);
+    const home = join(root, settled.get(top.name), proj.name);
     for (const child of folders(pd)) {
       if (isSkippedDir(child.name, { forOrganize: true })) continue;
       const content = entries(join(pd, child.name));
@@ -61,7 +66,7 @@ export function planOrganize(root, { exec = () => null } = {}) {
       const report = content.some((x) => x.dir && x.path.toLowerCase().endsWith('.report'));
       const alias = Object.entries(PROJECT_DIR_ALIASES).find(([, xs]) => xs.includes(child.name.toLowerCase()))?.[0];
       const target = model || alias === 'model' ? 'model' : report || alias === 'report' ? 'report' : alias;
-      if (target && child.name !== target) add(join(root, 'projects', proj.name, child.name), join(root, 'projects', proj.name, target));
+      if (target && child.name !== target) add(join(home, child.name), join(home, target));
       if (model && report) warnings.push({ path: norm(relative(root, join(pd, child.name))), reason: 'contains both model and report; byPath bindings may break' });
     }
   }

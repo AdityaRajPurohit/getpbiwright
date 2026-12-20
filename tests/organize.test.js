@@ -110,3 +110,27 @@ test('tracked fixture undo restores git status', (t) => {
   undoOrganize(root, journal, { exec: (args) => execFileSync(args[0], args.slice(1), { encoding: 'utf8' }) });
   assert.equal(execFileSync('git', ['-C', root, 'status', '--porcelain'], { encoding: 'utf8' }), before);
 });
+
+test('a skipped projects rename keeps child moves under the original folder name', () => {
+  const root = copyFixture();
+  // Projects -> projects is planned first, so Dashboards -> projects is skipped and its children must stay under Dashboards.
+  mkdirSync(join(root, 'Dashboards', 'Beta', 'Reports', 'C.Report'), { recursive: true });
+  writeFileSync(join(root, 'Dashboards', 'Beta', 'Reports', 'C.Report', 'definition.pbir'), '{}\n');
+  const both = planOrganize(root);
+  const dash = both.skipped.find((s) => s.from === 'Dashboards');
+  assert.ok(dash, 'Dashboards -> projects is skipped because Projects already moves there');
+  assert.ok(both.moves.some((m) => m.from === 'Dashboards/Beta/Reports' && m.to === 'Dashboards/Beta/report'), JSON.stringify(both.moves));
+  applyOrganize(root, both);
+  assert.ok(existsSync(join(root, 'Dashboards', 'Beta', 'report', 'C.Report', 'definition.pbir')));
+});
+
+test('two project folders that map to one target: the second is skipped, not moved over the first', () => {
+  const root = copyFixture();
+  mkdirSync(join(root, 'Projects', 'Alpha', 'Reports'), { recursive: true });
+  writeFileSync(join(root, 'Projects', 'Alpha', 'Reports', 'notes.md'), 'x\n');
+  const plan = planOrganize(root);
+  const reportMoves = plan.moves.filter((m) => m.to === 'projects/Alpha/report');
+  assert.equal(reportMoves.length, 1);
+  assert.ok(plan.skipped.some((s) => s.to === 'projects/Alpha/report' && /already moves there/.test(s.reason)));
+  assert.doesNotThrow(() => applyOrganize(root, plan));
+});
