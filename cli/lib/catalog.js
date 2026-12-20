@@ -2,7 +2,10 @@ import { readdirSync, existsSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { parseTmdl } from './tmdl.js';
 import { writeText, readText } from './fsutil.js';
-import { SECRET_RE, M_SOURCE_FUNCTIONS, CATALOG_HEADER, SOURCE_FIELDS, SOURCE_ID_RE, isSkippedDir } from './layout.js';
+import { SECRET_RE, M_SOURCE_FUNCTIONS, CATALOG_HEADER, SOURCE_FIELDS, SOURCE_ID_RE, JOURNAL_DIR, isSkippedDir as skipDir } from './layout.js';
+
+// The catalog also skips _archive: archived models are history, not the workspace's current models.
+const isSkippedDir = (name) => skipDir(name) || name.toLowerCase() === JOURNAL_DIR;
 
 function walk(dir) {
   if (!existsSync(dir)) return [];
@@ -33,16 +36,46 @@ export function safeLabel(value) {
   return SECRET_RE.test(text) ? '(redacted)' : text;
 }
 
-function sourceInfo(expr) {
+// Every source call in an M expression, in text order (a query can read SQL and a workbook).
+function sourceCalls(expr) {
+  const found = [];
   for (const [fn, kind] of M_SOURCE_FUNCTIONS) {
-    const at = expr.indexOf(fn);
-    if (at < 0) continue;
-    const call = expr.slice(at + fn.length).match(/^\w*\s*\(/);
-    if (!call) continue;
-    const args = expr.slice(at + fn.length + call[0].length).match(/^\s*"([^"]+)"(?:\s*,\s*"([^"]+)")?/);
-    return { kind, label: args ? [args[1], args[2]].filter(Boolean).map(safeLabel).join(' / ') : kind };
+    for (let at = expr.indexOf(fn); at >= 0; at = expr.indexOf(fn, at + fn.length)) {
+      if (/[A-Za-z0-9_.]/.test(expr[at - 1] ?? '')) continue;
+      const call = expr.slice(at + fn.length).match(/^\w*\s*\(/);
+      if (!call && fn !== '#table') continue;
+      const rest = expr.slice(at + fn.length + (call ? call[0].length : 0));
+      const args = rest.match(/^\s*"([^"]+)"(?:\s*,\s*"([^"]+)")?/);
+      const label = args ? [args[1], args[2]].filter(Boolean).map(safeLabel).join(' / ') : kind;
+      found.push({ at, kind, label });
+    }
   }
-  return null;
+  // Csv.Document(File.Contents(...)) is one csv source: drop a file call nested right inside another call.
+  const sorted = found.sort((a, b) => a.at - b.at);
+  return sorted.filter((s, i) => !(s.kind === 'file' && i > 0 && s.at - sorted[i - 1].at < 40))
+    .map(({ kind, label }) => ({ kind, label }));
+}
+
+// Shared M expressions (definition/expressions.tmdl): name -> sources, so tables that reference one inherit them.
+function expressionSources(model) {
+  const file = join(model, 'definition', 'expressions.tmdl');
+  const map = new Map();
+  if (!existsSync(file)) return map;
+  const blocks = readText(file).replace(/\r\n/g, '\n').split(/^(?=expression\s)/m);
+  for (const block of blocks) {
+    const name = block.match(/^expression\s+(?:'([^']+)'|"([^"]+)"|([^\s=]+))/);
+    if (name) map.set(name[1] ?? name[2] ?? name[3], sourceCalls(block));
+  }
+  return map;
+}
+
+function referenced(expr, expressions) {
+  const out = [];
+  for (const [name, sources] of expressions) {
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(?<![A-Za-z0-9_])(?:#"${esc}"|${esc})(?![A-Za-z0-9_])`).test(expr)) out.push(...sources);
+  }
+  return out;
 }
 
 function sourceStub(root, src) {
@@ -91,7 +124,7 @@ function measureFormat(file, line) {
   return '';
 }
 
-function tableSources(table) {
+function tableSources(table, expressions = new Map()) {
   const raw = readText(table.file).replace(/\r\n/g, '\n').split('\n');
   const blocks = [];
   let active = false;
@@ -108,10 +141,13 @@ function tableSources(table) {
   for (const text of blocks) {
     const partitionBlocks = text.split(/(?=^[\t ]+partition\s)/m).slice(1);
     for (const partition of partitionBlocks) {
-      const expr = partition.match(/source\s*=\s*```([\s\S]*?)```/)?.[1] ?? '';
-      const src = sourceInfo(expr) ?? (/partition\s+[^\r\n]*=\s*calculated/.test(partition)
-        ? { kind: 'dax', label: 'calculated' } : null);
-      if (src) result.set(`${src.kind}:${src.label}`, src);
+      // TMDL writes the M either fenced (source = ```...```) or as an indented block under `source =`:
+      // everything after `source =` in this partition is the expression either way.
+      const at = partition.search(/\bsource\s*=/);
+      const expr = at >= 0 ? partition.slice(at) : '';
+      const calculated = /partition\s+[^\r\n]*=\s*calculated/.test(partition);
+      const found = calculated ? [{ kind: 'dax', label: 'calculated' }] : [...sourceCalls(expr), ...referenced(expr, expressions)];
+      for (const src of found) result.set(`${src.kind}:${src.label}`, src);
     }
   }
   return [...result.values()];
@@ -148,10 +184,11 @@ export function buildCatalog(root, path = root) {
     const parsed = walk(model).filter((file) => extname(file).toLowerCase() === '.tmdl')
       .map((file) => ({ file, ...parseTmdl(readText(file), file) }));
     const sources = new Map();
+    const expressions = expressionSources(model);
     const tables = parsed.flatMap((item) => item.tables.map((table) => {
-      const found = tableSources(table);
+      const found = tableSources(table, expressions);
       for (const source of found) sources.set(`${source.kind}:${source.label}`, source);
-      return { ...table, kind: [...new Set(found.map((source) => source.kind))].join(', ') || 'unknown' };
+      return { ...table, kind: [...new Set(found.map((source) => source.kind))].join(', ') || 'M, no external source' };
     }));
     const lines = [CATALOG_HEADER, '', `# ${basename(model)}`, '', '## Sources',
       ...[...sources.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label))

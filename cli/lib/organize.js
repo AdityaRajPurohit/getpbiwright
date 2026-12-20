@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, statSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmdirSync } from 'node:fs';
-import { join, dirname, relative, resolve, extname } from 'node:path';
+import { join, dirname, relative, resolve, extname, posix } from 'node:path';
 import { PROJECTS_ALIASES, PROJECT_DIR_ALIASES, KB_AREAS, KB_FILES, REWRITE_EXT, MANUAL_EXT, JOURNAL_DIR, isSkippedDir } from './layout.js';
 
 const norm = (p) => p.replaceAll('\\', '/');
@@ -24,7 +24,7 @@ function mapPath(path, moves) {
 function replaceMentions(text, from, to) {
   const pathOnly = !from.includes('/');
   const suffix = pathOnly ? '(?=[\\\\/])' : '(?=$|[^A-Za-z0-9_.-])';
-  const re = new RegExp(`(^|[^A-Za-z0-9_.-])(${pathPattern(from)})${suffix}`, 'gi');
+  const re = new RegExp(`(^|[^A-Za-z0-9_.$%-])(${pathPattern(from)})${suffix}`, 'gi');
   let count = 0;
   const out = text.replace(re, (match, before, hit, offset) => {
     if (isAbsoluteAt(text, offset + before.length)) return match;
@@ -96,7 +96,6 @@ export function planOrganize(root, { exec = () => null } = {}) {
       const alias = Object.entries(PROJECT_DIR_ALIASES).find(([, xs]) => xs.includes(child.name.toLowerCase()))?.[0];
       const target = model || alias === 'model' ? 'model' : report || alias === 'report' ? 'report' : alias;
       if (target && child.name !== target) add(join(home, child.name), join(home, target));
-      if (model && report) warnings.push({ path: norm(relative(root, join(pd, child.name))), reason: 'contains both model and report; byPath bindings may break' });
     }
   }
   const kb = join(root, 'kb');
@@ -107,8 +106,11 @@ export function planOrganize(root, { exec = () => null } = {}) {
     add(p, join(kb, 'library', e.name));
   }
   if (existsSync(kb)) for (const e of readdirSync(kb, { withFileTypes: true })) if (e.isFile() && !KB_FILES.includes(e.name)) add(join(kb, e.name), join(kb, 'library', e.name));
-  const files = entries(root).filter((x) => !x.dir && [...REWRITE_EXT, ...MANUAL_EXT].includes(extname(x.path).toLowerCase()));
+  const all = entries(root);
+  const archived = (rel) => fold(rel).startsWith(`${JOURNAL_DIR.toLowerCase()}/`);
+  const files = all.filter((x) => !x.dir && !archived(x.rel) && [...REWRITE_EXT, ...MANUAL_EXT].includes(extname(x.path).toLowerCase()));
   const postPath = (p) => mapPath(norm(relative(root, p)), moves);
+  const bindings = planBindings(all.filter((x) => x.dir && !archived(x.rel) && fold(x.rel).endsWith('.report')), moves, warnings);
   for (const f of files) {
     const body = readFileSync(f.path, 'utf8').replace(/^\uFEFF/, '');
     if (moves.some((m) => absoluteMentions(body, m.from))) warnings.push({ path: f.rel, reason: 'absolute path mention' });
@@ -117,7 +119,35 @@ export function planOrganize(root, { exec = () => null } = {}) {
     if (MANUAL_EXT.includes(extname(f.path).toLowerCase())) manual.push(postPath(f.path));
     else rewrites.push({ path: postPath(f.path), count });
   }
-  return { moves, rewrites, manual, skipped, warnings };
+  return { moves, rewrites, bindings, manual, skipped, warnings };
+}
+
+// A report bound byPath to a model that moves relative to it (e.g. ../../MasterDataset/X.SemanticModel when
+// MasterDataset becomes model) needs its definition.pbir path updated, or Power BI Desktop cannot open it.
+function planBindings(reports, moves, warnings) {
+  const out = [];
+  for (const report of reports) {
+    const file = join(report.path, 'definition.pbir');
+    if (!existsSync(file)) continue;
+    let old;
+    try { old = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')).datasetReference?.byPath?.path; } catch { old = null; }
+    if (typeof old !== 'string' || !old) continue;
+    const target = posix.normalize(posix.join(report.rel, norm(old)));
+    const next = posix.relative(mapPath(report.rel, moves), mapPath(target, moves));
+    const styled = old.includes('\\') ? next.replaceAll('/', '\\') : next;
+    if (styled === old) continue;
+    if (target.startsWith('..')) { warnings.push({ path: report.rel, reason: 'byPath points outside the workspace; left as is' }); continue; }
+    out.push({ path: posix.join(mapPath(report.rel, moves), 'definition.pbir'), from: old, to: styled });
+  }
+  return out;
+}
+
+// Replaces only the byPath value in definition.pbir text, keeping the rest byte for byte.
+function rewriteBinding(text, from, to) {
+  const out = text.replace(JSON.stringify(from), () => JSON.stringify(to));
+  const check = JSON.parse(out.replace(/^\uFEFF/, '')).datasetReference?.byPath?.path;
+  if (check !== to) throw new Error(`could not update byPath (${from} -> ${to})`);
+  return out;
 }
 
 function originalPath(path, moves) { return mapPath(path, [...moves].reverse().map((m) => ({ from: m.to, to: m.from }))); }
@@ -130,27 +160,52 @@ export function applyOrganize(root, plan, { exec = () => null } = {}) {
   root = resolve(root);
   const journal = join(root, JOURNAL_DIR, `organize-${Date.now()}.json`);
   mkdirSync(dirname(journal), { recursive: true });
-  const record = { moves: plan.moves.map((m) => ({ ...m, tracked: isTracked(root, m.from, exec) })), rewrites: plan.rewrites.map((r) => recordRewrite(root, r, plan.moves)) };
+  const bindings = plan.bindings ?? [];
+  const record = {
+    moves: plan.moves.map((m) => ({ ...m, tracked: isTracked(root, m.from, exec) })),
+    rewrites: [...plan.rewrites, ...bindings].map((r) => recordRewrite(root, r, plan.moves)),
+  };
   writeFileSync(journal, JSON.stringify(record, null, 2) + '\n');
+  record.created = [];
   for (const m of record.moves) {
-    mkdirSync(dirname(join(root, m.to)), { recursive: true });
-    movePath(root, m.from, m.to, m.tracked, exec, m.via);
+    const made = mkdirSync(dirname(join(root, m.to)), { recursive: true });
+    if (made) record.created.push(norm(relative(root, made.replace(/^\\\\\?\\/, '')))); // Windows may return \\?\C:\...
+    m.tracked = movePath(root, m.from, m.to, m.tracked, exec, m.via);
+    writeFileSync(journal, JSON.stringify(record, null, 2) + '\n'); // keep the journal true to what happened
   }
   for (const r of plan.rewrites) {
     const p = join(root, r.path), text = readFileSync(p, 'utf8'), bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
     const { text: rewritten } = rewriteText(text.replace(/^\uFEFF/, ''), r.path, plan.moves);
     writeFileSync(p, bom + rewritten);
   }
+  for (const b of bindings) {
+    const p = join(root, b.path);
+    writeFileSync(p, rewriteBinding(readFileSync(p, 'utf8'), b.from, b.to));
+  }
   return journal;
 }
 
 function isTracked(root, path, exec) { try { return !!exec(['git', '-C', root, 'ls-files', '--error-unmatch', path]); } catch { return false; } }
+// Moves one path; returns true when git mv did it. git mv refuses a folder whose tracked files are missing
+// from disk (a dirty tree); it checks before moving anything, so a plain rename is then safe.
 function movePath(root, from, to, tracked, exec, via) {
   // An empty target folder was allowed by the plan; remove it so the rename (and git mv) cannot fail on Windows.
   const target = join(root, to);
   if (!via && empty(target)) rmdirSync(target);
-  const move = (a, b) => tracked ? exec(['git', '-C', root, 'mv', a, b]) : renameSync(join(root, a), join(root, b));
-  if (via) { move(from, via); move(via, to); } else move(from, to);
+  const steps = via ? [[from, via], [via, to]] : [[from, to]];
+  if (tracked) {
+    try {
+      exec(['git', '-C', root, 'mv', ...steps[0]]);
+    } catch {
+      tracked = false;
+    }
+    if (tracked) {
+      for (const [a, b] of steps.slice(1)) exec(['git', '-C', root, 'mv', a, b]);
+      return true;
+    }
+  }
+  for (const [a, b] of steps) renameSync(join(root, a), join(root, b));
+  return false;
 }
 
 export function undoOrganize(root, journalPath, { exec = () => null } = {}) {
@@ -161,6 +216,14 @@ export function undoOrganize(root, journalPath, { exec = () => null } = {}) {
     movePath(root, m.to, m.from, m.tracked, exec, m.via && `${m.to}.organize-tmp`);
   }
   for (const r of journal.rewrites) { const path = join(root, r.originalPath); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, Buffer.from(r.data, 'base64')); }
+  // Folders apply created (e.g. kb/library) go again once empty, deepest first.
+  for (const dir of [...(journal.created ?? [])].reverse()) removeEmptyTree(join(root, dir));
+}
+
+function removeEmptyTree(dir) {
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return;
+  for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) removeEmptyTree(join(dir, e.name));
+  if (empty(dir)) rmdirSync(dir);
 }
 
 // One-line nudge for init, install and doctor; '' when nothing would move. Never throws.

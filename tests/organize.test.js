@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -171,4 +171,67 @@ test('an existing empty target folder is replaced, not a failure', () => {
   assert.ok(plan.moves.some((m) => m.to === 'kb/library/standards'));
   applyOrganize(root, plan);
   assert.ok(existsSync(join(root, 'kb', 'library', 'standards', 'rules.md')));
+});
+
+test('a report bound byPath across folders gets its definition.pbir updated, and undo restores it', () => {
+  const root = copyFixture();
+  // Report/B.Report bound to ../../MasterDataset/A.SemanticModel, as some real workspaces do.
+  const pbir = join(root, 'Projects', 'Alpha', 'Report', 'B.Report', 'definition.pbir');
+  const original = Buffer.from('{\r\n  "version": "4.0",\r\n  "datasetReference": { "byPath": { "path": "../../MasterDataset/A.SemanticModel" } }\r\n}\r\n');
+  writeFileSync(pbir, original);
+  const plan = planOrganize(root);
+  assert.deepEqual(plan.bindings, [{
+    path: 'projects/Alpha/report/B.Report/definition.pbir',
+    from: '../../MasterDataset/A.SemanticModel',
+    to: '../../model/A.SemanticModel',
+  }]);
+  const journal = applyOrganize(root, plan);
+  const moved = join(root, 'projects', 'Alpha', 'report', 'B.Report', 'definition.pbir');
+  assert.equal(readFileSync(moved, 'utf8'), original.toString('utf8').replace('MasterDataset', 'model'));
+  assert.ok(existsSync(join(root, 'projects', 'Alpha', 'report', '..', '..', 'Alpha', 'model', 'A.SemanticModel')));
+  undoOrganize(root, journal);
+  assert.deepEqual(readFileSync(pbir), original);
+});
+
+test('files under _archive are never rewritten', () => {
+  const root = copyFixture();
+  mkdirSync(join(root, '_archive', 'old'), { recursive: true });
+  writeFileSync(join(root, '_archive', 'old', 'notes.md'), 'See `kb/standards/rules.md`.\n');
+  const plan = planOrganize(root);
+  assert.ok(!plan.rewrites.some((r) => r.path.startsWith('_archive/')));
+});
+
+test('git mv refusing a folder with a deleted tracked file falls back to a plain rename; undo still restores', (t) => {
+  try { execFileSync('git', ['--version'], { stdio: 'ignore' }); } catch { t.skip('git is unavailable'); return; }
+  const root = copyFixture();
+  const git = (...args) => execFileSync('git', ['-C', root, '-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { encoding: 'utf8' });
+  git('init');
+  git('add', '.');
+  git('commit', '-m', 'fixture');
+  writeFileSync(join(root, '.git', 'info', 'exclude'), '_archive/\n');
+  rmSync(join(root, 'Projects', 'Alpha', 'Requirements', 'requirements.md')); // tracked, now missing: git mv Projects fails
+  const before = git('status', '--porcelain');
+  const exec = (args) => execFileSync(args[0], args.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const journal = applyOrganize(root, planOrganize(root, { exec }), { exec });
+  assert.deepEqual(readdirSync(root).filter((n) => /^projects$/i.test(n)), ['projects']);
+  assert.equal(JSON.parse(readFileSync(journal, 'utf8')).moves[0].tracked, false);
+  undoOrganize(root, journal, { exec });
+  assert.equal(git('status', '--porcelain'), before);
+});
+
+test('a path behind a shell or batch variable ($KB/..., %KB%/...) is left alone', () => {
+  const root = copyFixture();
+  const doc = join(root, 'notes.md');
+  writeFileSync(doc, 'run "$KB/standards/rules.md" and %KB%\\standards\\rules.md, then read kb/standards/rules.md\n');
+  applyOrganize(root, planOrganize(root));
+  assert.equal(readFileSync(doc, 'utf8'), 'run "$KB/standards/rules.md" and %KB%\\standards\\rules.md, then read kb/library/standards/rules.md\n');
+});
+
+test('undo removes the folders apply created once they are empty', () => {
+  const root = copyFixture();
+  const journal = applyOrganize(root, planOrganize(root));
+  assert.ok(existsSync(join(root, 'kb', 'library')));
+  undoOrganize(root, journal);
+  assert.ok(!existsSync(join(root, 'kb', 'library')));
+  assert.ok(!existsSync(join(root, 'kb', 'schema')));
 });

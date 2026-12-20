@@ -23,6 +23,9 @@ export default async function run(args, ctx) {
   plan.moves.forEach((x) => ctx.out(`  ${x.from} -> ${x.to}\n`));
   ctx.out(`Link rewrites (${plan.rewrites.length} files, ${plan.rewrites.reduce((n, x) => n + x.count, 0)} changes)\n`);
   plan.rewrites.forEach((x) => ctx.out(`  ${x.path}: ${x.count}\n`));
+  const bindings = plan.bindings ?? [];
+  ctx.out(`Report bindings (${bindings.length})\n`);
+  bindings.forEach((x) => ctx.out(`  ${x.path}: byPath ${x.from} -> ${x.to}\n`));
   for (const [name, list] of [['Manual checks', plan.manual], ['Skipped', plan.skipped], ['Warnings', plan.warnings]]) {
     ctx.out(`${name} (${list.length})\n`); list.forEach((x) => ctx.out(`  ${typeof x === 'string' ? x : JSON.stringify(x)}\n`));
   }
@@ -30,8 +33,8 @@ export default async function run(args, ctx) {
   let dirty = false; try { dirty = !!exec(['git', '-C', root, 'status', '--porcelain']).trim(); } catch {}
   if (dirty) ctx.err('Warning: git working tree is dirty.\n');
   let yes = args.includes('--yes');
-  if ((ctx.isTTY ?? process.stdin.isTTY) && !yes) yes = /^y(es)?$/i.test(String(await (ctx.prompt ?? prompt)(`Apply ${plan.moves.length + plan.rewrites.length} changes? [y/N] `)).trim());
-  if (!yes || !plan.moves.length && !plan.rewrites.length) return 0;
+  if ((ctx.isTTY ?? process.stdin.isTTY) && !yes) yes = /^y(es)?$/i.test(String(await (ctx.prompt ?? prompt)(`Apply ${plan.moves.length + plan.rewrites.length + bindings.length} changes? [y/N] `)).trim());
+  if (!yes || !plan.moves.length && !plan.rewrites.length && !bindings.length) return 0;
   const journal = applyOrganize(root, plan, { exec });
   ctx.out(`Applied. Journal: ${journal}\n`); return 0;
 }
