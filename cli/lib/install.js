@@ -52,11 +52,11 @@ function mergeBlock(path, existing, block) {
   return existing + sep + block;
 }
 
-const servers = (withType) => Object.fromEntries(Object.entries(MCP_SERVERS).map(([n, d]) => [n, withType ? { type: 'stdio', ...d } : { ...d }]));
+const servers = (withType, skip = []) => Object.fromEntries(Object.entries(MCP_SERVERS).filter(([n]) => !skip.includes(n)).map(([n, d]) => [n, withType ? { type: 'stdio', ...d } : { ...d }]));
 
 // Returns {next: string|null (null = leave file alone), notes: string[]}. Never throws.
-function planMcp(path, text, key, withType) {
-  const ours = servers(withType);
+function planMcp(path, text, key, withType, skip = []) {
+  const ours = servers(withType, skip);
   const manual = () => ({ next: null, notes: [`${path} has comments, trailing commas or an unexpected shape; not modified. Add these servers by hand:\n${JSON.stringify({ [key]: ours }, null, 2)}`] });
   let cfg = {};
   if (text.trim() !== '') { try { cfg = JSON.parse(text); } catch { return manual(); } }
@@ -66,6 +66,10 @@ function planMcp(path, text, key, withType) {
   if (cur === null || typeof cur !== 'object' || Array.isArray(cur)) return manual();
   const notes = [];
   let changed = false;
+  // Servers another plugin already provides: drop our own unmodified copy, keep any entry the user changed.
+  for (const n of skip) {
+    if (cur[n] !== undefined && isDeepStrictEqual(cur[n], servers(withType)[n])) { delete cur[n]; changed = true; notes.push(`removed duplicate ${n} entry from ${path} (provided by the powerbi-authoring plugin)`); }
+  }
   for (const [n, def] of Object.entries(ours)) {
     if (cur[n] === undefined) { cur[n] = def; changed = true; }
     else if (!isDeepStrictEqual(cur[n], def)) notes.push(`kept your existing ${n} entry in ${path} (not updated)`);
@@ -90,7 +94,8 @@ function snippet(id) {
   return `${json}\n(paste into ${where})`;
 }
 
-export function installAgent(root, agentId) {
+// opts.skipServers: MCP server names to leave out because another installed plugin already provides them.
+export function installAgent(root, agentId, opts = {}) {
   const id = String(agentId).toLowerCase();
   const a = Object.hasOwn(AGENTS, id) ? AGENTS[id] : null;
   if (!a) throw new Error(`unknown agent "${agentId}"; valid: ${agentIds().join(', ')}, all`);
@@ -111,7 +116,7 @@ export function installAgent(root, agentId) {
   }
   if (a.mcp) {
     const raw = readText(join(root, a.mcp.path));
-    const { next, notes: n } = planMcp(a.mcp.path, raw.replace(/\r\n/g, '\n'), a.mcp.key, a.mcp.key === 'servers');
+    const { next, notes: n } = planMcp(a.mcp.path, raw.replace(/\r\n/g, '\n'), a.mcp.key, a.mcp.key === 'servers', opts.skipServers);
     stage(a.mcp.path, raw, next);
     notes.push(...n);
   } else {

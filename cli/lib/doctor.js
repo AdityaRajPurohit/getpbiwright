@@ -10,7 +10,7 @@ const HINT = '/plugin install powerbi-authoring@getpbiwright';
 const norm = (p) => String(p ?? '').replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
 
 // A user-scope install counts; a project/local install counts only for this workspace.
-function pluginInstalled(home, root) {
+export function pluginInstalled(home, root) {
   const dir = join(home, '.claude', 'plugins');
   const f = join(dir, 'installed_plugins.json');
   if (existsSync(f)) {
