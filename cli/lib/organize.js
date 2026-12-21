@@ -29,6 +29,20 @@ function holdsProjects(dir, name) {
   return kids.some((k) => hasPbip(join(dir, k.name)) || folders(join(dir, k.name)).some((g) => hasPbip(join(dir, k.name, g.name))));
 }
 
+// A top-level folder that is one project itself (a loose project): a .pbip of its own, a .Report or .SemanticModel
+// child, or a child named like a project part (MasterDataset, Report, ...) that holds .pbip or .Report/.SemanticModel.
+// Template and hub folders (kb, theme, _archive, projects and its aliases) are never loose projects.
+const PBI_DIR_RE = /\.(report|semanticmodel|dataset)$/i;
+function looksLikeProject(dir, name) {
+  const lower = name.toLowerCase();
+  const partNames = Object.values(PROJECT_DIR_ALIASES).flat();
+  if (lower === 'kb' || lower === 'theme' || lower === JOURNAL_DIR.toLowerCase() || lower.startsWith('.') || PROJECTS_ALIASES.includes(lower)
+    || partNames.includes(lower) || isSkippedDir(name, { forOrganize: true })) return false;
+  if (hasPbip(dir)) return true;
+  return folders(dir).some((k) => PBI_DIR_RE.test(k.name) || (partNames.includes(k.name.toLowerCase())
+    && entries(join(dir, k.name)).some((x) => (x.dir ? PBI_DIR_RE.test(x.path) : x.path.toLowerCase().endsWith('.pbip')))));
+}
+
 function mapPath(path, moves) {
   let out = norm(path);
   for (const m of moves) if (out === m.from || out.startsWith(m.from + '/')) out = m.to + out.slice(m.from.length);
@@ -140,9 +154,16 @@ export function planOrganize(root, { exec = () => null } = {}) {
   // Where each projects root sits after its own move: 'projects' if it moves (or already is), else its own name.
   const settled = new Map();
   for (const e of projectRoots) settled.set(e.name, e.name === 'projects' || add(join(root, e.name), join(root, 'projects')) ? 'projects' : e.name);
-  for (const top of projectRoots) for (const proj of folders(join(root, top.name))) {
-    const pd = join(root, top.name, proj.name);
-    const home = join(root, settled.get(top.name), proj.name);
+  // Each project as [where it is now, where it sits after the earlier moves].
+  const projects = [];
+  for (const top of projectRoots) for (const proj of folders(join(root, top.name))) projects.push([join(root, top.name, proj.name), join(root, settled.get(top.name), proj.name)]);
+  // Loose projects sitting at the workspace root move into projects/ (the target must not be a file or a clash).
+  const rootNames = new Set(projectRoots.map((e) => e.name));
+  for (const e of folders(root)) {
+    if (rootNames.has(e.name) || !looksLikeProject(join(root, e.name), e.name)) continue;
+    projects.push([join(root, e.name), add(join(root, e.name), join(root, 'projects', e.name)) ? join(root, 'projects', e.name) : join(root, e.name)]);
+  }
+  for (const [pd, home] of projects) {
     for (const child of folders(pd)) {
       if (isSkippedDir(child.name, { forOrganize: true })) continue;
       const content = entries(join(pd, child.name));
