@@ -4,7 +4,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { contextTone, contextWarning, CONTEXT_WARN, mcpObject, projectOf, saveStatePrompt, tmdlObject } from './objects'
+import { compactPercent, contextTone, contextWarning, CONTEXT_WARN, mcpObject, projectOf, saveStatePrompt, tmdlObject } from './objects'
 import type { Band, Summary } from './types'
 
 const LEVELS = ['lite', 'full', 'strict', 'off']
@@ -23,6 +23,8 @@ const EMPTY: Band = {
   toasted: false,
   model: '',
   projects: [],
+  ctxPct: null,
+  pendingSave: [],
 }
 const band = atom({ plugin: 'getpbiwright', key: 'band' } as const, EMPTY)
 // State kept by an older version of the band lacks newer fields.
@@ -148,9 +150,17 @@ export const register: Register = on => {
       if (used) await update($, band, b => ({ ...EMPTY, ...b, tokensTotal: b.tokensTotal + tokens, tokensOutput: b.tokensOutput + used.output_tokens }))
       return next(e)
     }
+    // How close auto-compaction is, read once per turn (a local estimate) so drawing and prompts need no call.
+    const est = await $.session.usage({ breakdown: 'summary' }).catch(() => undefined)
+    const bd = est?.context.breakdown
+    const ctxPct = compactPercent(est?.context.tokens, bd?.isAutoCompactEnabled ? bd.autoCompactThreshold : undefined, est?.context.percent) ?? null
     const b = await update($, band, x => ({
       ...EMPTY,
       ...x,
+      ctxPct,
+      // A Save state turn has ended: the objects it was asked to log leave the edited list.
+      objects: x.pendingSave.length ? x.objects.filter(o => !x.pendingSave.includes(o)) : x.objects,
+      pendingSave: [],
       turns: x.turns + 1,
       agentMs: x.agentMs + e.durationMs,
       tokensTotal: x.tokensTotal + tokens,
@@ -187,12 +197,16 @@ export const register: Register = on => {
 
   // Once the context is filling up, ask Claude to end each reply with a line saying to save state.
   on('prompt.submit', async ($, e, next) => {
-    const b = await load($)
-    if (b.summary === null || e.command) return next(e)
-    const percent = (await $.session.usage().catch(() => undefined))?.context.percent
-    if (percent === undefined || percent < CONTEXT_WARN) return next(e)
-    return next({ ...e, context: [...(e.context ?? []), contextWarning(percent)] })
-  }).catch(($, e, next) => next(e))
+    // Work out the extra line first, so next(e) runs exactly once whatever fails.
+    let line: string | undefined
+    try {
+      const b = await load($)
+      if (b.summary !== null && !e.command && b.ctxPct !== null && b.ctxPct >= CONTEXT_WARN) line = contextWarning(b.ctxPct)
+    } catch {
+      line = undefined
+    }
+    return next(line ? { ...e, context: [...(e.context ?? []), line] } : e)
+  })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const b = await load($)
@@ -221,13 +235,13 @@ export const register: Register = on => {
     const save = async () => {
       const objects = b.objects
       try {
+        await update($, band, x => ({ ...x, pendingSave: objects }))
         await $.prompt.submit({ text: saveStatePrompt(objects), consent: 'Pressed Save state in the getPbiWright band' })
-        await update($, band, x => ({ ...x, objects: x.objects.filter(o => !objects.includes(o)) }))
       } catch {
         $.ui.toast('getPbiWright: could not start Save state; say "save state" instead')
       }
     }
-    const percent = usage?.context.percent
+    const percent = b.ctxPct ?? undefined
     const tone = contextTone(percent)
 
     const { Box, Text, Button } = $.ui.resolve(e)

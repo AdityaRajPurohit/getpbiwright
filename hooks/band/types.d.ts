@@ -28,6 +28,10 @@ export type Band = {
   model: string
   // Project folders (projects/<P>) of the files edited this session; one entry names the ledger row's project.
   projects: string[]
+  // Percent of the way to auto-compaction after the last turn; null until known.
+  ctxPct: number | null
+  // Objects a Save state press asked Claude to log; cleared from `objects` when that turn ends.
+  pendingSave: string[]
 }
 
 declare module 'claude-code' {

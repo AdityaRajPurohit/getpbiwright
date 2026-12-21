@@ -1,10 +1,17 @@
 // The band's model-change matchers (hooks/band/objects.ts). Node 24 strips the TypeScript types.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mcpObject, tmdlObject, projectOf, contextTone, contextWarning, saveStatePrompt } from '../hooks/band/objects.ts'
+import { mcpObject, tmdlObject, projectOf, compactPercent, contextTone, contextWarning, saveStatePrompt } from '../hooks/band/objects.ts'
 
 test('contextTone: nothing below 70%, warning from 70%, error from 85%', () => {
   assert.deepEqual([undefined, 0, 69, 70, 84, 85, 100].map(contextTone), [undefined, undefined, undefined, 'warning', 'warning', 'error', 'error'])
+})
+
+test('compactPercent measures against the auto-compact threshold, falling back to the window percent', () => {
+  assert.equal(compactPercent(140_000, 200_000, 14), 70, 'a 1M window reads 14%, but compaction is 70% away')
+  assert.equal(compactPercent(250_000, 200_000, 25), 100, 'capped at 100')
+  assert.equal(compactPercent(50_000, undefined, 5), 5, 'auto-compact off: window percent')
+  assert.equal(compactPercent(undefined, 200_000, undefined), undefined, 'no figures yet')
 })
 
 test('contextWarning names the percent and the Save state step', () => {

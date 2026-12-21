@@ -34,6 +34,13 @@ export const CONTEXT_URGENT = 85
 export const contextTone = (percent: number | undefined) =>
   percent === undefined || percent < CONTEXT_WARN ? undefined : percent < CONTEXT_URGENT ? ('warning' as const) : ('error' as const)
 
+// How close the session is to auto-compaction, as a whole percent: input tokens over the compaction threshold.
+// Auto-compact off (no threshold) or no figures yet: the window's own percent, which may be undefined.
+export function compactPercent(tokens: number | undefined, threshold: number | undefined, windowPercent: number | undefined) {
+  if (tokens === undefined || threshold === undefined || threshold <= 0) return windowPercent
+  return Math.min(100, Math.round((tokens / threshold) * 100))
+}
+
 // The line Claude is asked to end each reply with once the context is filling up.
 export const contextWarning = (percent: number) =>
   `The context window is ${percent}% full. End your reply with this line, as written: ` +
