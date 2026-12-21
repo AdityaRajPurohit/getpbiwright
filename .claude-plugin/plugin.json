@@ -1,6 +1,6 @@
 {
   "name": "getpbiwright",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "getPbiWright, by getDataWright: lean agent mode for Power BI",
   "author": {
     "name": "getDataWright"
