@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT license">
+  <img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT licence">
   <img src="https://img.shields.io/badge/node-22%2B-111111?style=flat-square" alt="Node 22+">
   <img src="https://img.shields.io/badge/works%20with-10%20agents-111111?style=flat-square" alt="Works with 10 agents">
   <img src="https://img.shields.io/badge/by-getDataWright-111111?style=flat-square" alt="by getDataWright">
@@ -80,7 +80,7 @@ That is Claude Code. Codex, Cursor, GitHub Copilot, Gemini CLI and others work t
 4. **A tidy workspace.** `pbi init` and `pbi new` create one layout for every client. `pbi organize` moves an existing messy folder into it, with an undo.
 5. **Requirements that don't get lost.** Every ask becomes a `REQ-###.md` file with history. See [Requirements](#requirements).
 6. **A delivery board.** A band above the prompt and a board page show open work, what is done this week and what the client can see. See [Band and delivery board](#band-and-delivery-board).
-7. **A doctor.** `pbi doctor` checks versions, rules, the catalog and that no client data is tracked by git.
+7. **A doctor.** `pbi doctor` checks versions, rules, the catalogue and that no client data is tracked by git.
 
 The knowledge base, organize, requirements and board are extras. You can use the rules and audit alone.
 
