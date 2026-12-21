@@ -116,6 +116,19 @@ test('reason annotation silences the relationship and divide errors', () => {
   assert.deepEqual(brief(findings.filter((f) => f.severity === 'error')), []);
 });
 
+test('divide-unguarded ignores a nonzero literal divisor but flags columns, measures, expressions and zero', () => {
+  const measure = (name, expr) => `\tmeasure ${name} = ${expr}\n`;
+  const files = {
+    'definition/tables/F.tmdl': 'table F\n' + [
+      ['Pct', 'SUM(F[A]) / 100'], ['Mil', 'SUM(F[A]) / 1000000'], ['Dec', 'SUM(F[A]) / 12.5'], ['Nested', 'SUMX(F, F[A] * RELATED(D[P]) / 100)'],
+      ['Col', 'SUM(F[A]) / SUM(F[B])'], ['Meas', '[Pct] / [Mil]'], ['Paren', 'SUM(F[A]) / (1 + 1)'], ['Zero', 'SUM(F[A]) / 0'], ['Mixed', 'SUM(F[A]) / 100 / SUM(F[B])'],
+    ].map(([n, e]) => measure(n, e)).join('') + '\tcolumn A\n\tcolumn B\n',
+    'definition/tables/D.tmdl': 'table D\n\tcolumn P\n',
+  };
+  const flagged = auditProject(null, { files }).findings.filter((f) => f.rule === 'divide-unguarded').map((f) => f.subject).sort();
+  assert.deepEqual(flagged, ['F[Col]', 'F[Meas]', 'F[Mixed]', 'F[Paren]', 'F[Zero]']);
+});
+
 test('strict promotes warnings to errors', () => {
   const { findings } = auditProject(EXAMPLE, { strict: true });
   assert.ok(findings.every((f) => f.severity === 'error'));

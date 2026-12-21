@@ -54,6 +54,17 @@ function reportRefs(reports) {
   return refs;
 }
 
+// A `/` is safe when the divisor is a nonzero number written in the expression (/ 100, / 1000000, / 12.5).
+// Anything else (a column, a measure, a parenthesised expression, a literal zero) can be zero or blank.
+const LITERAL_DIVISOR = /^\s*[+-]?(\d[\d_,]*(?:\.\d+)?|\.\d+)(?![\w.[(])/;
+function hasRiskyDivide(expr) {
+  for (let i = expr.indexOf('/'); i !== -1; i = expr.indexOf('/', i + 1)) {
+    const lit = LITERAL_DIVISOR.exec(expr.slice(i + 1));
+    if (!lit || Number(lit[1].replace(/[_,]/g, '')) === 0) return true;
+  }
+  return false;
+}
+
 export function auditProject(root, { strict = false, files = null, reports = [], kbMeasures = [] } = {}) {
   if (!files) ({ files, reports } = collect(root));
   const tables = [];
@@ -83,7 +94,7 @@ export function auditProject(root, { strict = false, files = null, reports = [],
 
   for (const t of tables) {
     for (const m of t.measures) {
-      if (HAS_REASON.test(m.doc) || !m.expr.replace(NOISE, '').includes('/')) continue;
+      if (HAS_REASON.test(m.doc) || !hasRiskyDivide(m.expr.replace(NOISE, ''))) continue;
       add('divide-unguarded', 'error', m, `${t.name}[${m.name}]`, 'uses "/" so a zero or blank denominator errors: use DIVIDE()');
     }
   }

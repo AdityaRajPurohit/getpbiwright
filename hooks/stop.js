@@ -21,8 +21,10 @@ hook(({ input, root }) => {
     const content = o?.message?.content;
     if (o?.type === 'user' && !o.isMeta) {
       // The user's own text; tool results also arrive as user entries and are skipped.
-      if (typeof content === 'string') said.push(content);
-      else if (Array.isArray(content)) for (const c of content) if (c?.type === 'text' && typeof c.text === 'string') said.push(c.text);
+      // Text the harness injected (system reminders, browser instructions) is not the user's own words.
+      const mine = (t) => !/^\s*<(system-reminder|browser_instruction|command-|local-command)/i.test(t);
+      if (typeof content === 'string') { if (mine(content)) said.push(content); }
+      else if (Array.isArray(content)) for (const c of content) if (c?.type === 'text' && typeof c.text === 'string' && mine(c.text)) said.push(c.text);
       continue;
     }
     if (!Array.isArray(content)) continue;

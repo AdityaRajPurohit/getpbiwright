@@ -40,6 +40,16 @@ test('Stop hook never writes a REQ file; lists uncaptured statements once', () =
   assert.match(JSON.parse(run('stop', { cwd: d, session_id: 's1', transcript_path: t }).stdout).systemMessage, /^getPbiWright: Requirements captured this session: 2\.$/);
 });
 
+test('Stop hook ignores harness-injected text that only reads like a requirement', () => {
+  const d = ws();
+  const injected = '<browser_instruction># Claude in Chrome. You must load every tool you expect to need in ONE ToolSearch call.</browser_instruction>';
+  const t = transcript(d, 't2.jsonl', [
+    { type: 'user', message: { role: 'user', content: [{ type: 'text', text: injected }, { type: 'text', text: '<system-reminder>The report must follow these rules.</system-reminder>' }] } },
+  ]);
+  const r = run('stop', { cwd: d, session_id: 's9', transcript_path: t });
+  assert.doesNotMatch(r.stdout, /Possibly not captured/);
+});
+
 test('Stop hook: transcript fallback count, silent with nothing to say, KB nudge still blocks', () => {
   const d = ws();
   const t = transcript(d, 'a.jsonl', [bash('pbi req add --title X -- y'), user('thanks')]);
