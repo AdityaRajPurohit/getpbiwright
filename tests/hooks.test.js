@@ -121,6 +121,14 @@ test('session-start mentions saved state only for projects whose NOTES.md has St
   assert.doesNotMatch(ctx, /model half done/, 'the notes themselves are not injected');
 });
 
+test('session-start says rules are loaded twice when CLAUDE.md still holds our block', () => {
+  const d = ws();
+  const ctx = () => JSON.parse(run('session-start', { cwd: d, session_id: 'z' }).stdout).hookSpecificOutput.additionalContext;
+  assert.doesNotMatch(ctx(), /loaded twice/);
+  writeFileSync(join(d, 'CLAUDE.md'), '# x\n\n<!-- getpbiwright:start -->\nrules\n<!-- getpbiwright:end -->\n');
+  assert.match(ctx(), /rules are loaded twice.*run pbi update/);
+});
+
 test('statusline counts facts since session start', () => {
   const d = ws();
   addFact(d, { type: 'rule', subject: 'old', body: 'b', source: 't' });

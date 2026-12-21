@@ -130,3 +130,30 @@ test('kb catalog check ignores models under _archive', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// getpbiwright plugin copies as installed_plugins.json records them, and a workspace for the doctor to look at.
+const pluginHome = (entries) => {
+  const h = home();
+  mkdirSync(join(h, '.claude', 'plugins'), { recursive: true });
+  writeFileSync(join(h, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'getpbiwright@getpbiwright': entries } }));
+  return h;
+};
+const plainWs = () => { const d = mkdtempSync(join(tmpdir(), 'pbi-ws-')); writeFileSync(join(d, 'pbi-workspace.json'), '{}'); return d; };
+const pluginCheck = (h, root) => doctor({ exec: () => null, root, home: h }).find((c) => c.check === 'claude getpbiwright plugin');
+
+test('doctor names getpbiwright plugin problems, each with run pbi update', async () => {
+  const { version } = JSON.parse((await import('node:fs')).readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const d = plainWs();
+  const block = '<!-- getpbiwright:start -->\nrules\n<!-- getpbiwright:end -->\n';
+  writeFileSync(join(d, 'CLAUDE.md'), block);
+  assert.match(pluginCheck(home(), d).detail, /not installed.*run pbi update/);
+  rmSync(join(d, 'CLAUDE.md'));
+  assert.equal(pluginCheck(home(), d).status, 'ok', 'no copy and no Claude signals: not used, no warning');
+  assert.match(pluginCheck(pluginHome([{ scope: 'user', version: '0.0.1' }]), d).detail, /0\.0\.1.*older than the CLI.*run pbi update/);
+  assert.match(pluginCheck(pluginHome([{ scope: 'user', version }, { scope: 'project', projectPath: d, version }]), d).detail, /installed twice.*run pbi update/);
+  writeFileSync(join(d, 'CLAUDE.md'), block);
+  assert.match(pluginCheck(pluginHome([{ scope: 'user', version }]), d).detail, /rules loaded twice.*run pbi update/);
+  rmSync(join(d, 'CLAUDE.md'));
+  const ok = pluginCheck(pluginHome([{ scope: 'user', version }]), d);
+  assert.equal(ok.status, 'ok');
+});

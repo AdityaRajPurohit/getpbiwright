@@ -2,12 +2,20 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { LEVELS } from './state.js';
-import { staleRules } from './install.js';
+import { staleRules, hasClaudeBlock } from './install.js';
+import { mainPluginCopies } from './claude-plugins.js';
 import { isSkippedDir, JOURNAL_DIR } from './layout.js';
 import { organizeHint } from './organize.js';
 
 const PKG = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 const HINT = '/plugin install powerbi-authoring@getpbiwright';
+
+// a newer than b, comparing major.minor.patch.
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => String(v).split(/[.-]/).slice(0, 3).map((n) => Number(n) || 0));
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+};
 
 const norm = (p) => String(p ?? '').replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
 
@@ -119,6 +127,18 @@ export function doctor(opts = {}) {
   if (root) add('layout', () => {
     const hint = organizeHint(root);
     return hint ? { status: 'warn', detail: hint } : { status: 'ok', detail: 'nothing to organize' };
+  });
+  if (root) add('claude getpbiwright plugin', () => {
+    const c = mainPluginCopies(home, root);
+    const block = hasClaudeBlock(root);
+    if (!c.user && !c.here.length) return block
+      ? { status: 'warn', detail: 'not installed (CLAUDE.md rules only: no band, hooks or slash commands); run pbi update' }
+      : { status: 'ok', detail: 'not used in this workspace' };
+    if (c.user && c.here.length) return { status: 'warn', detail: 'installed twice (user and project scope), the older copy may win; run pbi update' };
+    if (!c.user) return { status: 'warn', detail: `installed at ${c.here[0].scope} scope only; run pbi update` };
+    if (newer(PKG.version, c.user)) return { status: 'warn', detail: `${c.user} is older than the CLI (${PKG.version}); run pbi update` };
+    if (block) return { status: 'warn', detail: 'rules loaded twice (CLAUDE.md block and the plugin); run pbi update' };
+    return { status: 'ok', detail: `${c.user} (user scope)` };
   });
   add('claude powerbi-authoring', () => pluginInstalled(home, root)
     ? { status: 'ok', detail: 'installed' } : { status: 'warn', detail: `not found; run ${HINT}` });
