@@ -16,7 +16,9 @@ While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH (the plu
 
 ### Claude Code from npm (VS Code extension)
 
-If `/plugin` is not available but the `claude` CLI is on your PATH, run in your workspace: `npm i -g getpbiwright`, `pbi init`, `pbi install --agent claude`. It installs the `getpbiwright` plugin (rules hook, slash commands, band) and `powerbi-authoring` for this workspace through the CLI, and writes no files. Restart Claude Code. On failure it prints the manual `/plugin` lines.
+Run in your workspace: `npm i -g getpbiwright`, `pbi init`, `pbi install --agent claude`. It installs one user-scope copy of the `getpbiwright` plugin (rules hook, slash commands, band) and `powerbi-authoring` through the `claude` CLI, removes rule and MCP files an older `claude-md` install left, and prints `Ready. Restart Claude Code.` On failure it prints the manual `/plugin` lines.
+
+To upgrade: `npm i -g getpbiwright`, then `pbi update`, then restart Claude Code. `pbi doctor` names version mismatches, duplicate copies and doubled rules; the fix is always `pbi update`.
 
 ### Claude Code without the plugin
 

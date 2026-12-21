@@ -128,3 +128,47 @@ export function installAgent(root, agentId, opts = {}) {
   }
   return { written: plan.map((p) => p.rel), printed: notes.join('\n') };
 }
+
+// Once the getpbiwright plugin is in, it loads the rules and brings the MCP servers: the CLAUDE.md block and our
+// own .mcp.json entries would load them twice. Removes our block (the rest of CLAUDE.md stays; a file that held
+// only the block is left empty) and our unchanged server entries (entries the user changed stay). Never throws on
+// a file it cannot parse: that file is left alone. Returns {written: [paths changed]}.
+export function removeClaudeFiles(root, { keep = [] } = {}) {
+  const written = [];
+  const md = join(root, 'CLAUDE.md');
+  const raw = readText(md);
+  if (raw) {
+    const lines = raw.replace(/\r\n/g, '\n').split('\n');
+    const s = lines.findIndex((l) => l.trim() === START);
+    const e = lines.findIndex((l) => l.trim() === END);
+    if (s !== -1 && e >= s) {
+      const rest = [...lines.slice(0, s), ...lines.slice(e + 1)].join('\n').replace(/\n{3,}/g, '\n\n');
+      const text = rest.trim() === '' ? '' : rest.replace(/\s+$/, '') + '\n';
+      writeFileSync(md, /\r\n/.test(raw) ? text.replace(/\n/g, '\r\n') : text, 'utf8');
+      written.push('CLAUDE.md');
+    }
+  }
+  const mcp = join(root, '.mcp.json');
+  const mraw = readText(mcp);
+  if (mraw.trim()) {
+    try {
+      const cfg = JSON.parse(mraw);
+      const cur = cfg?.mcpServers;
+      if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+        let changed = false;
+        for (const [n, def] of Object.entries(MCP_SERVERS)) {
+          if (!keep.includes(n) && cur[n] !== undefined && (isDeepStrictEqual(cur[n], def) || isDeepStrictEqual(cur[n], { type: 'stdio', ...def }))) { delete cur[n]; changed = true; }
+        }
+        if (changed) {
+          const indent = mraw.match(/\n([ \t]+)\S/)?.[1] ?? 2;
+          writeFileSync(mcp, JSON.stringify(cfg, null, indent) + '\n', 'utf8');
+          written.push('.mcp.json');
+        }
+      }
+    } catch { /* not ours to fix */ }
+  }
+  return { written };
+}
+
+// True when CLAUDE.md holds our managed rules block.
+export const hasClaudeBlock = (root) => readText(join(root, 'CLAUDE.md')).split(/\r?\n/).some((l) => l.trim() === START);

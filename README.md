@@ -209,20 +209,7 @@ Capture is best-effort. The rules ask the agent to capture, and the hooks remind
 
 Requires Node 22+.
 
-**Claude Code (full features: slash commands, hooks, status line)**
-
-```
-/plugin marketplace add AdityaRajPurohit/getpbiwright
-/plugin install getpbiwright@getpbiwright
-/plugin install powerbi-authoring@getpbiwright
-/pbi-init
-```
-
-The `powerbi-authoring` line installs Microsoft's Power BI skills (model and report authoring). getPbiWright does not bundle them, so this step is required for report (PBIR) work. `pbi doctor` warns if they are missing.
-
-While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH. For Claude's PowerShell tool, and on hosted Claude surfaces (claude.ai, Cowork) that may not allow plugins with a `bin/` folder, also run `npm i -g getpbiwright`.
-
-**Claude Code from npm, with the plugin** (VS Code extension where `/plugin` is missing, as long as the `claude` CLI is on your PATH). One route, full features (band, slash commands, hooks):
+**Claude Code (full features: band, slash commands, hooks).** In the folder where you want the workspace:
 
 ```
 npm i -g getpbiwright
@@ -230,7 +217,17 @@ pbi init
 pbi install --agent claude
 ```
 
-It installs the `getpbiwright` and `powerbi-authoring` plugins for this workspace through the `claude` CLI and writes no files. Restart Claude Code afterwards. If the CLI is missing or an install fails, it prints the `/plugin` lines to run by hand.
+`pbi install --agent claude` uses the `claude` CLI to install the `getpbiwright` plugin (one copy, user scope) and Microsoft's `powerbi-authoring` skills, which getPbiWright needs for model and report work. It prints `Ready. Restart Claude Code.` If the CLI is missing or an install fails, it prints the `/plugin` lines to run inside Claude Code instead:
+
+```
+/plugin marketplace add AdityaRajPurohit/getpbiwright
+/plugin install getpbiwright@getpbiwright
+/plugin install powerbi-authoring@getpbiwright
+```
+
+**Upgrade.** Run `npm i -g getpbiwright`, then `pbi update` in the workspace, then restart Claude Code. `pbi update` brings the plugin to the same version, removes duplicate copies and rule files from older installs, and refreshes other agents' rules. `pbi doctor` names anything out of line, and the fix is always `pbi update`.
+
+On hosted Claude surfaces (claude.ai, Cowork) that may not allow plugins with a `bin/` folder, use the global `pbi` from npm.
 
 **Claude Code without the plugin** (no `claude` CLI, or you want plain files only):
 

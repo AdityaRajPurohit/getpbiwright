@@ -15,6 +15,7 @@ Commands:
   organize  move an existing folder into the workspace layout
   mode      show or set the level (lite|full|strict|off)
   install   install agent rules and hooks
+  update    repair the agent setup after npm i -g getpbiwright
   audit     find waste in a Power BI project
   doctor    check the setup
   help      show this help
