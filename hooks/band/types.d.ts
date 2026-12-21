@@ -26,6 +26,8 @@ export type Band = {
   visibleAtStart: number
   toasted: boolean
   model: string
+  // Project folders (projects/<P>) of the files edited this session; one entry names the ledger row's project.
+  projects: string[]
 }
 
 declare module 'claude-code' {

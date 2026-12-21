@@ -313,7 +313,11 @@ After a model edit to a `.tmdl` file or a write through the Power BI modeling MC
 pbi req log "<what and why>" --kind fix --objects "..."
 ```
 
-`pbi req log` records work that is already done as a Completed item in one step. All work follows the same rule: approval and evidence are optional, and the board shows what is missing without blocking anything. A change to a measure, column, relationship, role, page or filter is marked client-visible. Use `/pbi-board` or the band’s **Board** button to open the board.
+`pbi req log` records work that is already done as a Completed item in one step. All work follows the same rule: approval and evidence are optional, and the board shows what is missing without blocking anything. A change to a measure, column, relationship, role, page or filter is marked client-visible; add `--client-visible no` when only descriptions, annotations or `/// reason:` lines changed. Use `/pbi-board` or the band’s **Board** button to open the board.
+
+**Save state** asks Claude to log this session's unlogged changes and write `projects/<P>/NOTES.md` (State, Decisions, Open items, Next step), the same as saying "save state" or `/pbi-save`. Then start a new session: it mentions the saved state, and saying "resume" picks it up. A fresh session costs far fewer tokens than a long one and cannot lose context to auto-compact.
+
+As the context window fills, the band shows `ctx NN%` and colours **Log change** and **Save state**: amber from 70%, red from 85%. From 70%, Claude also ends each reply with a line asking you to save state and start a new session.
 
 Run `pbi board` to write the workspace board and global board. Add `--open` to open the board. Use `pbi board --client` to write a client view without session rows, cost or tokens.
 

@@ -57,6 +57,20 @@ export function listProjects(root) {
   return readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('_')).map((e) => e.name).sort();
 }
 
+// Projects whose NOTES.md holds saved state (a non-empty ## State or ## Next step), newest first. Never throws.
+export function savedStates(root) {
+  const out = [];
+  for (const p of listProjects(root)) {
+    const f = join(root, 'projects', p, 'NOTES.md');
+    try {
+      const text = readText(f).replace(/\r\n/g, '\n');
+      const body = (h) => (text.split(new RegExp(`^## ${h}[ \\t]*$`, 'm'))[1] ?? '').split(/^## /m)[0].trim();
+      if (body('State') || body('Next step')) out.push({ project: p, savedMs: statSync(f).mtimeMs });
+    } catch { /* no NOTES.md */ }
+  }
+  return out.sort((x, y) => y.savedMs - x.savedMs);
+}
+
 export function resolveProject(root, name) {
   const all = listProjects(root);
   if (name) {

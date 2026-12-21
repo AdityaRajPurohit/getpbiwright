@@ -22,3 +22,35 @@ export function mcpObject(e: { readonly tool: string } & Record<string, unknown>
   return typeof name === 'string' && name !== '' ? `${kind}: ${name}` : kind
 }
 
+// The project folder a workspace path sits in: .../projects/<P>/... -> P. Anything else gives undefined.
+export const projectOf = (file: string) => {
+  const m = /(?:^|\/)projects\/([^/]+)\//i.exec(file.replace(/\\/g, '/'))
+  return m && m[1] !== '_template' ? m[1] : undefined
+}
+
+// How full the context window is, as a band colour: nothing below 70%, warning from 70%, error from 85%.
+export const CONTEXT_WARN = 70
+export const CONTEXT_URGENT = 85
+export const contextTone = (percent: number | undefined) =>
+  percent === undefined || percent < CONTEXT_WARN ? undefined : percent < CONTEXT_URGENT ? ('warning' as const) : ('error' as const)
+
+// The line Claude is asked to end each reply with once the context is filling up.
+export const contextWarning = (percent: number) =>
+  `The context window is ${percent}% full. End your reply with this line, as written: ` +
+  `"⚠ Context ${percent}% full: press Save state (or say 'save state'), then start a new session."`
+
+// What the Save state button asks Claude to do: log what this session changed, save NOTES.md, point to a new session.
+export function saveStatePrompt(objects: readonly string[]) {
+  const edited = objects.length
+    ? `Model objects edited this session and not yet logged: ${objects.join(', ')}. Log them with ` +
+      `pbi req log "<what and why>" --objects "<the objects>", one entry per change; add --client-visible no when only ` +
+      `descriptions, annotations or "/// reason:" lines changed.`
+    : 'Log any change this session made that is not yet logged, with pbi req log "<what and why>" --objects "...".'
+  return [
+    'Save state (getPbiWright).',
+    `1. ${edited}`,
+    '2. Rewrite projects/<P>/NOTES.md as /pbi-save does: ## State, ## Decisions, ## Open items, ## Next step. Keep the rest of the file.',
+    '3. Reply in one line: what was saved, then "Saved. Start a new session and say resume."',
+  ].join('\n')
+}
+

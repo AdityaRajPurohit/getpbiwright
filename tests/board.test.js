@@ -88,3 +88,15 @@ test('cli: pbi board and pbi board record', async () => {
     assert.equal(data.client, true);
   } finally { delete process.env.GETPBIWRIGHT_HOME; }
 });
+
+test('next line names the project when visible changes span more than one project', () => {
+  const d = ws(['Sales', 'Ops']);
+  logReq(d, { project: 'Sales', title: 'Margin fix', objects: 'Sales[Margin]' });
+  logReq(d, { project: 'Ops', title: 'Stock fix', objects: 'Stock[Days]' });
+  const b = boardData(d);
+  assert.equal(b.next.tone, 'visible');
+  assert.match(b.next.text, /Ops REQ-001, Sales REQ-001|Sales REQ-001, Ops REQ-001/);
+  const one = ws(['Sales']);
+  logReq(one, { project: 'Sales', title: 'Margin fix', objects: 'Sales[Margin]' });
+  assert.match(boardData(one).next.text, /\(REQ-001\)/);
+});

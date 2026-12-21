@@ -82,7 +82,10 @@ function nextAction(projects, client = false) {
   const e = client ? undefined : projects.flatMap((p) => p.noEvidence.map((id) => all.find((r) => r.id === id && r.project === p.name))).find((r) => r?.approved);
   if (e) return { tone: 'evidence', text: `${e.id} ${e.title} is ${e.status} without evidence or a link. Add it with pbi req link ${e.id}.` };
   const v = all.filter((r) => r.status === 'Completed' && r.client_visible && Date.now() - Date.parse(`${r.updated}T00:00:00`) < 7 * 864e5);
-  if (v.length) return { tone: 'visible', text: client ? `${v.length} change${v.length > 1 ? 's' : ''} finished this week change${v.length > 1 ? '' : 's'} what you see: ${v.slice(0, 3).map((r) => r.id).join(', ')}.` : `${v.length} change${v.length > 1 ? 's' : ''} finished this week touch what the client sees (${v.slice(0, 3).map((r) => r.id).join(', ')}). Mention them in your next update.` };
+  // REQ ids restart in each project: name the project when the changes span more than one.
+  const many = new Set(v.map((r) => r.project)).size > 1;
+  const ids = v.slice(0, 3).map((r) => (many ? `${r.project} ${r.id}` : r.id)).join(', ');
+  if (v.length) return { tone: 'visible', text: client ? `${v.length} change${v.length > 1 ? 's' : ''} finished this week change${v.length > 1 ? '' : 's'} what you see: ${v.slice(0, 3).map((r) => r.id).join(', ')}.` : `${v.length} change${v.length > 1 ? 's' : ''} finished this week touch what the client sees (${ids}). Mention them in your next update.` };
   return { tone: 'clear', text: client ? 'Nothing is waiting on you.' : 'Nothing needs you right now.' };
 }
 

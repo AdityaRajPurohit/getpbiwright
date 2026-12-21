@@ -108,6 +108,19 @@ test('session-start context and state', () => {
   assert.ok(getSession(d, 'a').startedMs > 0);
 });
 
+test('session-start mentions saved state only for projects whose NOTES.md has State or Next step', async () => {
+  const { mkdirSync } = await import('node:fs');
+  const d = ws();
+  for (const [p, notes] of [['Alpha', '## State\nmodel half done\n\n## Next step\nfinish measures\n'], ['Empty', '## State\n\n## Decisions\n\n## Open items\n\n## Next step\n']]) {
+    mkdirSync(join(d, 'projects', p), { recursive: true });
+    writeFileSync(join(d, 'projects', p, 'NOTES.md'), notes);
+  }
+  const ctx = JSON.parse(run('session-start', { cwd: d, session_id: 'r' }).stdout).hookSpecificOutput.additionalContext;
+  assert.match(ctx, /Saved state: projects\/Alpha\/NOTES\.md \(saved \d{4}-\d{2}-\d{2}\)\. If the user says resume/);
+  assert.doesNotMatch(ctx, /projects\/Empty\/NOTES/);
+  assert.doesNotMatch(ctx, /model half done/, 'the notes themselves are not injected');
+});
+
 test('statusline counts facts since session start', () => {
   const d = ws();
   addFact(d, { type: 'rule', subject: 'old', body: 'b', source: 't' });
