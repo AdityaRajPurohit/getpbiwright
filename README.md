@@ -32,7 +32,7 @@ I have built Power BI reports and models for more than seven years. Over that ti
 
 Then AI agents arrived in report development. They are fast, and we have to keep up with them. But an agent asked for "one new number" tends to add a table, write a new query, wrap the logic in three nested `IF`s, and do the same again next week because it forgot. It works, and it leaves a mess for someone to maintain.
 
-getPbiWright is where I put those years of habits. It does not make the agent smarter. It makes the agent work the way an experienced Power BI developer works: look first, build the smallest thing that fully works, and remember what it found.
+getPbiWright is where I put those years of knowledge and Skills. It makes the agent smarter; it makes the agent work the way an experienced Power BI developer works: look first, build the smallest thing that fully works, and remember what it found.
 
 ## What it is, in one line
 
