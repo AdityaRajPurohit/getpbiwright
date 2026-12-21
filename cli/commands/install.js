@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { findWorkspace } from '../lib/workspace.js';
 import { installAgent, agentIds } from '../lib/install.js';
-import { installSkills, removeOtherCopies } from '../lib/claude-plugins.js';
+import { installSkills, installMainPlugin, removeOtherCopies } from '../lib/claude-plugins.js';
 import { pluginInstalled } from '../lib/doctor.js';
 import { organizeHint } from '../lib/organize.js';
 
@@ -14,6 +14,11 @@ export default function run(args, ctx) {
   // Claude routes: install Microsoft's skills first. That plugin ships its own powerbi-modeling MCP server,
   // so we leave ours out of .mcp.json to avoid two copies of the same tools.
   let skipServers = [];
+  // The claude route is the full plugin: rules hook, slash commands and band. Without the CLI it prints the manual lines.
+  if (id === 'claude') {
+    const m = installMainPlugin(ctx.run, root);
+    (m.ok ? ctx.out : ctx.err)(`plugin: ${m.message}\n`);
+  }
   if ((id === 'claude' || id === 'claude-md') && !args.includes('--no-skills')) {
     const s = installSkills(ctx.run);
     (s.ok ? ctx.out : ctx.err)(`skills: ${s.message}\n`);
@@ -32,6 +37,7 @@ export default function run(args, ctx) {
       code = 1;
     }
   }
+  if (id === 'claude-md') ctx.out('plugin: the band, slash commands and hooks need the plugin. Run: pbi install --agent claude\n');
   const hint = organizeHint(root);
   if (hint) ctx.out(`${hint}\n`);
   return code;

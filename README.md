@@ -222,7 +222,17 @@ The `powerbi-authoring` line installs Microsoft's Power BI skills (model and rep
 
 While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH. For Claude's PowerShell tool, and on hosted Claude surfaces (claude.ai, Cowork) that may not allow plugins with a `bin/` folder, also run `npm i -g getpbiwright`.
 
-**Claude Code without the plugin** (VS Code extension where `/plugin` is missing, or no Claude app):
+**Claude Code from npm, with the plugin** (VS Code extension where `/plugin` is missing, as long as the `claude` CLI is on your PATH). One route, full features (band, slash commands, hooks):
+
+```
+npm i -g getpbiwright
+pbi init
+pbi install --agent claude
+```
+
+It installs the `getpbiwright` and `powerbi-authoring` plugins for this workspace through the `claude` CLI and writes no files. Restart Claude Code afterwards. If the CLI is missing or an install fails, it prints the `/plugin` lines to run by hand.
+
+**Claude Code without the plugin** (no `claude` CLI, or you want plain files only):
 
 ```
 npm i -g getpbiwright
