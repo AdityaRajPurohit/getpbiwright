@@ -232,3 +232,39 @@ test('pbi update says when npm has a newer version', async () => {
   await main(['update'], { cwd: d, home: mkdtempSync(join(tmpdir(), 'pbi-home-')), out: (s) => (out += s), err: (s) => (out += s), exec: () => '9.9.9', run: () => ok });
   assert.match(out, /9\.9\.9 available: run npm i -g getpbiwright first/);
 });
+
+// Final review findings: the modeling server must survive every path where Microsoft's skills are not confirmed.
+const mcpKeys = async (d) => Object.keys(JSON.parse(await readF(join(d, '.mcp.json'))).mcpServers).sort();
+
+test('review: pbi update with no claude CLI and stale claude-md rules keeps powerbi-modeling', async () => {
+  const { d, home } = await claudeMdWorkspace();
+  const md = await readF(join(d, 'CLAUDE.md'));
+  writeFileSync(join(d, 'CLAUDE.md'), md.replace(/<!-- getpbiwright:start -->[\s\S]*<!-- getpbiwright:end -->/, '<!-- getpbiwright:start -->\nold rules\n<!-- getpbiwright:end -->'));
+  const code = await main(['update'], { cwd: d, home, out: () => {}, err: () => {}, exec: () => null, run: () => ({ error: new Error('ENOENT'), status: null }) });
+  assert.equal(code, 1);
+  assert.ok((await mcpKeys(d)).includes('powerbi-modeling'));
+  assert.doesNotMatch(await readF(join(d, 'CLAUDE.md')), /old rules/, 'stale rules refreshed');
+});
+
+test('review: when the skills step fails, the claude route keeps powerbi-modeling in .mcp.json', async () => {
+  const { d, home } = await claudeMdWorkspace();
+  const run = (a) => (a[0] === 'plugin' && a[1] === 'install' && a[2] === 'powerbi-authoring@getpbiwright' ? { status: 1, stderr: 'no' } : ok);
+  const code = await main(['install', '--agent', 'claude'], { cwd: d, home, out: () => {}, err: () => {}, run });
+  assert.equal(code, 1);
+  assert.ok((await mcpKeys(d)).includes('powerbi-modeling'));
+});
+
+test('review: the manual lines after a plugin failure include the powerbi-authoring install', () => {
+  const r = installMainPlugin(() => ({ error: new Error('ENOENT'), status: null }), 'e:/ws', mkdtempSync(join(tmpdir(), 'pbi-home-')));
+  assert.match(r.message, /\/plugin install powerbi-authoring@getpbiwright/);
+});
+
+test('review: a corrupt installed_plugins.json does not stop the claude route', async () => {
+  const { d, home } = await claudeMdWorkspace();
+  mkdirSync(join(home, '.claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), '{ not json');
+  let out = '';
+  const code = await main(['install', '--agent', 'claude'], { cwd: d, home, out: (s) => (out += s), err: (s) => (out += s), run: () => ok });
+  assert.equal(code, 0, out);
+  assert.doesNotMatch(await readF(join(d, 'CLAUDE.md')), new RegExp(START));
+});

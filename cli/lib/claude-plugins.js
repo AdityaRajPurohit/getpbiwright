@@ -5,7 +5,7 @@ import { REPO_SLUG, MARKETPLACE } from './agents.js';
 
 export const SKILLS_PLUGIN = `powerbi-authoring@${MARKETPLACE}`;
 export const MAIN_PLUGIN = `getpbiwright@${MARKETPLACE}`;
-export const MAIN_MANUAL = `/plugin marketplace add ${REPO_SLUG}\n/plugin install ${MAIN_PLUGIN}`;
+export const MAIN_MANUAL = `/plugin marketplace add ${REPO_SLUG}\n/plugin install ${MAIN_PLUGIN}\n/plugin install powerbi-authoring@${MARKETPLACE}`;
 export const SKILLS_MANUAL = `/plugin marketplace add ${REPO_SLUG}\n/plugin install ${SKILLS_PLUGIN}`;
 
 // Fixed args only, no user input reaches the shell. On Windows the command is one string through the shell
@@ -21,7 +21,8 @@ const norm = (p) => String(p ?? '').replace(/[\\/]+$/, '').replace(/\\/g, '/').t
 export function otherCopies(home, root) {
   const f = join(home, '.claude', 'plugins', 'installed_plugins.json');
   if (!existsSync(f)) return [];
-  const all = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
+  let all;
+  try { all = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return []; } // unreadable: nothing to remove
   const found = [];
   for (const [key, v] of Object.entries(all.plugins ?? all)) {
     if (!key.startsWith('powerbi-authoring@') || key === SKILLS_PLUGIN) continue;

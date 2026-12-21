@@ -133,7 +133,7 @@ export function installAgent(root, agentId, opts = {}) {
 // own .mcp.json entries would load them twice. Removes our block (the rest of CLAUDE.md stays; a file that held
 // only the block is left empty) and our unchanged server entries (entries the user changed stay). Never throws on
 // a file it cannot parse: that file is left alone. Returns {written: [paths changed]}.
-export function removeClaudeFiles(root) {
+export function removeClaudeFiles(root, { keep = [] } = {}) {
   const written = [];
   const md = join(root, 'CLAUDE.md');
   const raw = readText(md);
@@ -157,7 +157,7 @@ export function removeClaudeFiles(root) {
       if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
         let changed = false;
         for (const [n, def] of Object.entries(MCP_SERVERS)) {
-          if (cur[n] !== undefined && (isDeepStrictEqual(cur[n], def) || isDeepStrictEqual(cur[n], { type: 'stdio', ...def }))) { delete cur[n]; changed = true; }
+          if (!keep.includes(n) && cur[n] !== undefined && (isDeepStrictEqual(cur[n], def) || isDeepStrictEqual(cur[n], { type: 'stdio', ...def }))) { delete cur[n]; changed = true; }
         }
         if (changed) {
           const indent = mraw.match(/\n([ \t]+)\S/)?.[1] ?? 2;

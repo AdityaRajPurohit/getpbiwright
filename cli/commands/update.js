@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { findWorkspace } from '../lib/workspace.js';
 import { installAgent, staleRules, hasClaudeBlock } from '../lib/install.js';
 import { mainPluginCopies } from '../lib/claude-plugins.js';
+import { pluginInstalled } from '../lib/doctor.js';
 import { MCP_SERVERS } from '../lib/agents.js';
 import { readText } from '../lib/fsutil.js';
 import { setupClaude } from './install.js';
@@ -45,7 +46,8 @@ export default function run(args, ctx) {
     code = setupClaude(ctx, root);
     // No claude CLI (or the plugin failed): keep a claude-md workspace's rules current instead.
     if (code !== 0 && staleRules(root).some((s) => s.agent === 'claude-md')) {
-      for (const p of installAgent(root, 'claude-md', { skipServers: ['powerbi-modeling'] }).written) ctx.out(`wrote ${p}\n`);
+      const skipServers = pluginInstalled(ctx.home ?? homedir(), root) ? ['powerbi-modeling'] : [];
+      for (const p of installAgent(root, 'claude-md', { skipServers }).written) ctx.out(`wrote ${p}\n`);
     }
   }
   for (const s of staleRules(root)) {

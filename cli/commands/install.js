@@ -53,13 +53,17 @@ export function setupClaude(ctx, root, { skills = true } = {}) {
   if (!m.ok) { ctx.err(`plugin: ${m.message}\n`); return 1; }
   ctx.out(`plugin: ${m.message}\n`);
   let code = 0;
+  let skillsOk = false;
   if (skills) {
     const s = installSkills(ctx.run);
     (s.ok ? ctx.out : ctx.err)(`skills: ${s.message}\n`);
     if (s.ok) for (const n of removeOtherCopies(ctx.run ?? undefined, home, root)) ctx.out(`skills: ${n}\n`);
     else code = 1;
+    skillsOk = s.ok;
   }
-  for (const p of removeClaudeFiles(root).written) ctx.out(`cleaned ${p} (the plugin loads the rules and MCP servers)\n`);
+  // Microsoft's skills plugin brings powerbi-modeling; until it is confirmed, our .mcp.json entry stays.
+  const keep = skillsOk || pluginInstalled(home, root) ? [] : ['powerbi-modeling'];
+  for (const p of removeClaudeFiles(root, { keep }).written) ctx.out(`cleaned ${p} (the plugin loads the rules and MCP servers)\n`);
   if (code === 0) ctx.out('Ready. Restart Claude Code.\n');
   return code;
 }
