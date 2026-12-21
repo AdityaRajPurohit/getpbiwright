@@ -116,6 +116,19 @@ test('reason annotation silences the relationship and divide errors', () => {
   assert.deepEqual(brief(findings.filter((f) => f.severity === 'error')), []);
 });
 
+test('a reason in the description of either joined table silences relationship-no-reason', () => {
+  const rel = 'relationship r\n\tcrossFilteringBehavior: bothDirections\n\tfromColumn: F.K\n\ttoColumn: D.K\n';
+  const run = (fDoc, dDoc) => auditProject(null, { files: {
+    'definition/tables/F.tmdl': `${fDoc}table F\n\tcolumn K\n`,
+    'definition/tables/D.tmdl': `${dDoc}table D\n\tcolumn K\n\tcolumn Z\n`,
+    'definition/relationships.tmdl': rel,
+  } }).findings.filter((f) => f.rule === 'relationship-no-reason').length;
+  assert.equal(run('', ''), 1, 'no reason anywhere is flagged');
+  assert.equal(run('/// reason: bridge, must filter forward\n', ''), 0, 'from-table description');
+  assert.equal(run('', '/// Calendar. reason: bridge, must filter forward\n'), 0, 'to-table description');
+  assert.equal(run('/// Just a description\n', '/// No justification here\n'), 1, 'a description without "reason:" does not count');
+});
+
 test('divide-unguarded ignores a nonzero literal divisor but flags columns, measures, expressions and zero', () => {
   const measure = (name, expr) => `\tmeasure ${name} = ${expr}\n`;
   const files = {

@@ -134,7 +134,7 @@ Sample.SemanticModel/definition/tables/Scratch.tmdl:1: warning unused-table Scra
 3 errors, 3 warnings
 ```
 
-Errors exit with code 1, so it works in CI. `--strict` turns warnings into errors, `--json` prints machine-readable output. Each rule has a bad/good example in [patterns/](patterns/). If a flagged item is deliberate, add a `/// reason: ...` line above it and the audit accepts it.
+Errors exit with code 1, so it works in CI. `--strict` turns warnings into errors, `--json` prints machine-readable output. Each rule has a bad/good example in [patterns/](patterns/). If a flagged item is deliberate, add a `/// reason: ...` line above it and the audit accepts it. For a bidirectional or many-to-many relationship you can instead write `reason: ...` in the description of either table it joins, which the modeling tools can set (they cannot set a relationship's own description). A division by a nonzero number written in the measure (`/ 100`) is never flagged.
 
 ## How it works
 

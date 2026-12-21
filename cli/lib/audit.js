@@ -86,8 +86,11 @@ export function auditProject(root, { strict = false, files = null, reports = [],
     add('auto-date-table', 'error', t, t.name, 'auto date/time table: turn off auto date/time and use one shared date table');
   }
 
+  // A reason may sit above the relationship, or in the description of either table it joins (the modeling
+  // tools can set a table description but not a relationship's).
+  const tableReason = (ref) => !!ref && tables.some((t) => lc(t.name) === lc(ref.table) && HAS_REASON.test(t.doc));
   for (const r of rels) {
-    if (!(r.bidirectional || r.manyToMany) || HAS_REASON.test(r.doc)) continue;
+    if (!(r.bidirectional || r.manyToMany) || HAS_REASON.test(r.doc) || tableReason(r.from) || tableReason(r.to)) continue;
     const kind = r.manyToMany ? 'many-to-many' : 'bidirectional';
     add('relationship-no-reason', 'error', r, r.name, `${kind} relationship without a "/// reason:" comment above it`);
   }
