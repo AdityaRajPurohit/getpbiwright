@@ -134,7 +134,7 @@ Sample.SemanticModel/definition/tables/Scratch.tmdl:1: warning unused-table Scra
 3 errors, 3 warnings
 ```
 
-Errors exit with code 1, so it works in CI. `--strict` turns warnings into errors, `--json` prints machine-readable output. Each rule has a bad/good example in [patterns/](patterns/). If a flagged item is deliberate, add a `/// reason: ...` line above it and the audit accepts it.
+Errors exit with code 1, so it works in CI. `--strict` turns warnings into errors, `--json` prints machine-readable output. Each rule has a bad/good example in [patterns/](patterns/). If a flagged item is deliberate, add a `/// reason: ...` line above it and the audit accepts it. For a bidirectional or many-to-many relationship you can instead write `reason: ...` in the description of either table it joins, which the modeling tools can set (they cannot set a relationship's own description). A division by a nonzero number written in the measure (`/ 100`) is never flagged.
 
 ## How it works
 
@@ -222,7 +222,17 @@ The `powerbi-authoring` line installs Microsoft's Power BI skills (model and rep
 
 While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH. For Claude's PowerShell tool, and on hosted Claude surfaces (claude.ai, Cowork) that may not allow plugins with a `bin/` folder, also run `npm i -g getpbiwright`.
 
-**Claude Code without the plugin** (VS Code extension where `/plugin` is missing, or no Claude app):
+**Claude Code from npm, with the plugin** (VS Code extension where `/plugin` is missing, as long as the `claude` CLI is on your PATH). One route, full features (band, slash commands, hooks):
+
+```
+npm i -g getpbiwright
+pbi init
+pbi install --agent claude
+```
+
+It installs the `getpbiwright` and `powerbi-authoring` plugins for this workspace through the `claude` CLI and writes no files. Restart Claude Code afterwards. If the CLI is missing or an install fails, it prints the `/plugin` lines to run by hand.
+
+**Claude Code without the plugin** (no `claude` CLI, or you want plain files only):
 
 ```
 npm i -g getpbiwright
@@ -303,7 +313,11 @@ After a model edit to a `.tmdl` file or a write through the Power BI modeling MC
 pbi req log "<what and why>" --kind fix --objects "..."
 ```
 
-`pbi req log` records work that is already done as a Completed item in one step. All work follows the same rule: approval and evidence are optional, and the board shows what is missing without blocking anything. A change to a measure, column, relationship, role, page or filter is marked client-visible. Use `/pbi-board` or the band’s **Board** button to open the board.
+`pbi req log` records work that is already done as a Completed item in one step. All work follows the same rule: approval and evidence are optional, and the board shows what is missing without blocking anything. A change to a measure, column, relationship, role, page or filter is marked client-visible; add `--client-visible no` when only descriptions, annotations or `/// reason:` lines changed. Use `/pbi-board` or the band’s **Board** button to open the board.
+
+**Save state** asks Claude to log this session's unlogged changes and write `projects/<P>/NOTES.md` (State, Decisions, Open items, Next step), the same as saying "save state" or `/pbi-save`. Then start a new session: it mentions the saved state, and saying "resume" picks it up. A fresh session costs far fewer tokens than a long one and cannot lose context to auto-compact.
+
+As the context window fills, the band shows `ctx NN%` and colours **Log change** and **Save state**: amber from 70%, red from 85%. From 70%, Claude also ends each reply with a line asking you to save state and start a new session.
 
 Run `pbi board` to write the workspace board and global board. Add `--open` to open the board. Use `pbi board --client` to write a client view without session rows, cost or tokens.
 

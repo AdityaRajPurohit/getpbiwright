@@ -254,7 +254,7 @@ test('links inside a file that moves are re-pointed from its new folder; externa
     assert.ok(existsSync(join(root, 'kb', 'library', t)), `broken: ${t}`);
 });
 
-test('a top-level folder of any name holding .pbip projects is organized; a single project folder is not', () => {
+test('a top-level folder of any name holding .pbip projects is organized; a lone project folder moves into projects/ as one project', () => {
   const root = copyFixture();
   cpSync(join(root, 'Projects'), join(root, 'Work'), { recursive: true });
   rmSync(join(root, 'Projects'), { recursive: true, force: true });
@@ -263,7 +263,8 @@ test('a top-level folder of any name holding .pbip projects is organized; a sing
   const moves = planOrganize(root).moves.map((m) => [m.from, m.to]);
   assert.deepEqual(moves[0], ['Work', 'projects']);
   assert.ok(moves.some(([f, t]) => f === 'projects/Alpha/MasterDataset' && t === 'projects/Alpha/model'));
-  assert.ok(!moves.some(([f]) => f.startsWith('Solo')));
+  assert.ok(moves.some(([f, to]) => f === 'Solo' && to === 'projects/Solo'));
+  assert.ok(moves.some(([f, to]) => f === 'projects/Solo/Report' && to === 'projects/Solo/report'));
 });
 
 test('a move that fails stops apply with the journal path; undo reverses only the moves that ran', () => {
@@ -282,4 +283,32 @@ test('a move that fails stops apply with the journal path; undo reverses only th
   undoOrganize(root, err.journal);
   assert.deepEqual(snap(), before);
   assert.deepEqual(readdirSync(root).filter((n) => n.toLowerCase() === 'projects'), ['Projects']);
+});
+
+test('loose project folders at the root move into projects/, parts are renamed, report bindings follow; kb and theme stay', () => {
+  const root = mkdtempSync(join(tmpdir(), 'organize-'));
+  const w = (rel, text = '{}') => { mkdirSync(join(root, rel, '..'), { recursive: true }); writeFileSync(join(root, rel), text); };
+  w('kb/INDEX.md', '# kb\n'); w('theme/t.json');
+  w('Originator Performance/MasterDataset/O.pbip');
+  w('Originator Performance/MasterDataset/O.SemanticModel/definition.pbism');
+  w('Originator Performance/Report/R.pbip');
+  w('Originator Performance/Report/R.Report/definition.pbir', JSON.stringify({ datasetReference: { byPath: { path: '../../MasterDataset/O.SemanticModel' } } }));
+  w('Originator Performance/Requirements/story.txt', 'x');
+  w('Originator Performance/export.xlsx', 'x');
+  w('Notes/readme.txt', 'x');
+  const plan = planOrganize(root);
+  assert.deepEqual(plan.moves.map((m) => [m.from, m.to]), [
+    ['Originator Performance', 'projects/Originator Performance'],
+    ['projects/Originator Performance/MasterDataset', 'projects/Originator Performance/model'],
+    ['projects/Originator Performance/Report', 'projects/Originator Performance/report'],
+    ['projects/Originator Performance/Requirements', 'projects/Originator Performance/requirements'],
+  ]);
+  const journal = applyOrganize(root, plan);
+  const pbir = join(root, 'projects/Originator Performance/report/R.Report/definition.pbir');
+  assert.equal(JSON.parse(readFileSync(pbir, 'utf8')).datasetReference.byPath.path, '../../model/O.SemanticModel');
+  assert.ok(existsSync(join(root, 'projects/Originator Performance/export.xlsx')));
+  assert.ok(existsSync(join(root, 'Notes/readme.txt')) && existsSync(join(root, 'theme/t.json')));
+  undoOrganize(root, journal);
+  assert.ok(existsSync(join(root, 'Originator Performance/MasterDataset/O.pbip')));
+  assert.equal(JSON.parse(readFileSync(join(root, 'Originator Performance/Report/R.Report/definition.pbir'), 'utf8')).datasetReference.byPath.path, '../../MasterDataset/O.SemanticModel');
 });

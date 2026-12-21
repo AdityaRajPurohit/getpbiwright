@@ -2,11 +2,13 @@ description = "Write the current session state to projects/<P>/NOTES.md. Use whe
 prompt = """
 The project `<P>` is the folder under `projects/` this session worked in. If there are several, ask which.
 
-Rewrite these four sections in `projects/<P>/NOTES.md` (keep the rest of the file):
+First log each change this session made that is not yet logged: `pbi req log "<what and why>" --objects "..."`, adding `--client-visible no` when only descriptions, annotations or `/// reason:` lines changed.
+
+Then rewrite these four sections in `projects/<P>/NOTES.md` (keep the rest of the file):
 
 ## State
 ## Decisions
 ## Open items
 ## Next step
 
-State = done and in progress. Be short. Reply with one line: what is saved and the next step."""
+State = done and in progress. Be short. Reply with one line: what is saved and the next step, ending "Saved. Start a new session and say resume.""""

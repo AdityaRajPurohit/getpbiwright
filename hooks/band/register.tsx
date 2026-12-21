@@ -4,7 +4,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { mcpObject, tmdlObject } from './objects'
+import { compactPercent, contextTone, contextWarning, CONTEXT_WARN, mcpObject, projectOf, saveStatePrompt, tmdlObject } from './objects'
 import type { Band, Summary } from './types'
 
 const LEVELS = ['lite', 'full', 'strict', 'off']
@@ -22,6 +22,9 @@ const EMPTY: Band = {
   visibleAtStart: 0,
   toasted: false,
   model: '',
+  projects: [],
+  ctxPct: null,
+  pendingSave: [],
 }
 const band = atom({ plugin: 'getpbiwright', key: 'band' } as const, EMPTY)
 // State kept by an older version of the band lacks newer fields.
@@ -122,7 +125,13 @@ export const register: Register = on => {
       const file = typeof ev.file_path === 'string' ? ev.file_path : ''
       const object = ev.tool === 'Edit' || ev.tool === 'Write' || ev.tool === 'MultiEdit' ? tmdlObject(file) : mcpObject(ev)
       if (object === undefined) return ran
-      const after = await update($, band, x => ({ ...EMPTY, ...x, objects: [...new Set([...x.objects, object])] }))
+      const project = projectOf(file)
+      const after = await update($, band, x => ({
+        ...EMPTY,
+        ...x,
+        objects: [...new Set([...x.objects, object])],
+        projects: project === undefined ? x.projects : [...new Set([...x.projects, project])],
+      }))
       if (!after.toasted) {
         await update($, band, x => ({ ...x, toasted: true }))
         $.ui.toast(`Model changed (${object}). Log it: pbi req log "<what and why>" --objects "${object}"`)
@@ -141,9 +150,17 @@ export const register: Register = on => {
       if (used) await update($, band, b => ({ ...EMPTY, ...b, tokensTotal: b.tokensTotal + tokens, tokensOutput: b.tokensOutput + used.output_tokens }))
       return next(e)
     }
+    // How close auto-compaction is, read once per turn (a local estimate) so drawing and prompts need no call.
+    const est = await $.session.usage({ breakdown: 'summary' }).catch(() => undefined)
+    const bd = est?.context.breakdown
+    const ctxPct = compactPercent(est?.context.tokens, bd?.isAutoCompactEnabled ? bd.autoCompactThreshold : undefined, est?.context.percent) ?? null
     const b = await update($, band, x => ({
       ...EMPTY,
       ...x,
+      ctxPct,
+      // A Save state turn has ended: the objects it was asked to log leave the edited list.
+      objects: x.pendingSave.length ? x.objects.filter(o => !x.pendingSave.includes(o)) : x.objects,
+      pendingSave: [],
       turns: x.turns + 1,
       agentMs: x.agentMs + e.durationMs,
       tokensTotal: x.tokensTotal + tokens,
@@ -157,7 +174,7 @@ export const register: Register = on => {
       const row = {
         key: b.key,
         started: b.started,
-        project: '',
+        project: b.projects.length === 1 ? b.projects[0] : '',
         name: '',
         wall_min: minutes(now - (usage?.startedAt ?? now)),
         agent_min: minutes(b.agentMs),
@@ -177,6 +194,19 @@ export const register: Register = on => {
     }
     return next(e)
   }).catch(($, e, next) => next(e))
+
+  // Once the context is filling up, ask Claude to end each reply with a line saying to save state.
+  on('prompt.submit', async ($, e, next) => {
+    // Work out the extra line first, so next(e) runs exactly once whatever fails.
+    let line: string | undefined
+    try {
+      const b = await load($)
+      if (b.summary !== null && !e.command && b.ctxPct !== null && b.ctxPct >= CONTEXT_WARN) line = contextWarning(b.ctxPct)
+    } catch {
+      line = undefined
+    }
+    return next(line ? { ...e, context: [...(e.context ?? []), line] } : e)
+  })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const b = await load($)
@@ -202,6 +232,18 @@ export const register: Register = on => {
       $.ui.toast(done.isCopied ? 'Command copied: paste it, then fill in the title' : `Copy failed: ${done.reason}`)
     }
 
+    const save = async () => {
+      const objects = b.objects
+      try {
+        await update($, band, x => ({ ...x, pendingSave: objects }))
+        await $.prompt.submit({ text: saveStatePrompt(objects), consent: 'Pressed Save state in the getPbiWright band' })
+      } catch {
+        $.ui.toast('getPbiWright: could not start Save state; say "save state" instead')
+      }
+    }
+    const percent = b.ctxPct ?? undefined
+    const tone = contextTone(percent)
+
     const { Box, Text, Button } = $.ui.resolve(e)
     const width = e.surface === 'terminal' ? e.props.bodyColumns : undefined
     const unlogged = b.objects.length
@@ -225,8 +267,14 @@ export const register: Register = on => {
         </Text>
         {usage && <Text dimColor>{elapsed(now - usage.startedAt)}</Text>}
         {cost !== undefined && <Text dimColor>${cost.toFixed(2)}</Text>}
+        {tone && <Text color={tone}>ctx {percent}%</Text>}
         <Box flexGrow={1} />
-        <Button key="log" plain label="Log change" onPress={log} />
+        <Button key="log" plain onPress={log}>
+          <Text color={tone}>Log change</Text>
+        </Button>
+        <Button key="save" plain onPress={save}>
+          <Text color={tone} bold={tone !== undefined}>Save state</Text>
+        </Button>
         <Button key="board" plain label="Board" onPress={board} />
       </Box>
     )

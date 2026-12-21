@@ -67,3 +67,13 @@ test('cli: pbi req log and pbi req summary --json', async () => {
   assert.equal(JSON.parse(s.out).doneWeek, 1);
   assert.equal((await cli(['req', 'add', '--title', 'x', '--origin', 'client', '--', 'words'], d)).code, 2, '--origin is gone');
 });
+
+test('cli: pbi req log --client-visible no overrides the object rule; a bad value is a usage error', async () => {
+  const d = ws();
+  const r = await cli(['req', 'log', 'Reason lines on 8 measures', '--objects', 'Sales[Margin]', '--client-visible', 'no'], d);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(meta(d).client_visible, 'no');
+  await cli(['req', 'log', 'Real change', '--objects', 'Sales[Margin]'], d);
+  assert.equal(meta(d, 'REQ-002').client_visible, 'yes');
+  assert.equal((await cli(['req', 'log', 'x', '--client-visible', 'maybe'], d)).code, 2);
+});

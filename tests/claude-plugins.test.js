@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { installSkills } from '../cli/lib/claude-plugins.js';
+import { installSkills, installMainPlugin } from '../cli/lib/claude-plugins.js';
 import { main } from '../cli/pbi.js';
 
 const ok = { status: 0, stdout: '', stderr: '' };
@@ -97,4 +97,38 @@ test('other powerbi-authoring copies: removed for user + this workspace only, an
   const bad = (a, o) => (calls.push(a.join(' ')), a[1] === 'install' ? { status: 1, stderr: 'x' } : ok);
   await main(['install', '--agent', 'claude-md'], { ...ctx, run: bad });
   assert.equal(calls.filter((c) => c.startsWith('plugin uninstall')).length, 0);
+});
+
+test('installMainPlugin: refreshes the marketplace, then installs getpbiwright at project scope in the workspace', () => {
+  const calls = [];
+  const r = installMainPlugin((a, o) => (calls.push([a.join(' '), o?.cwd]), ok), '/ws');
+  assert.equal(r.ok, true);
+  assert.deepEqual(calls.map((c) => c[0]), ['--version', 'plugin marketplace add AdityaRajPurohit/getpbiwright', 'plugin marketplace update getpbiwright', 'plugin install getpbiwright@getpbiwright --scope project']);
+  assert.equal(calls[3][1], '/ws');
+});
+
+test('installMainPlugin: no claude CLI or a failed install gives the manual lines, no throw', () => {
+  const none = installMainPlugin(() => ({ error: new Error('ENOENT'), status: null }));
+  assert.equal(none.ok, false);
+  assert.match(none.message, /\/plugin install getpbiwright@getpbiwright/);
+  const bad = installMainPlugin((a) => (a[1] === 'install' ? { status: 1, stderr: 'boom\nmore' } : ok));
+  assert.equal(bad.ok, false);
+  assert.match(bad.message, /\(boom\)/);
+});
+
+test('pbi install --agent claude installs the plugin and writes no files; claude-md points to it', async () => {
+  const { readdirSync } = await import('node:fs');
+  const d = mkdtempSync(join(tmpdir(), 'pbi-'));
+  writeFileSync(join(d, 'pbi-workspace.json'), '{}');
+  const calls = [];
+  let out = '';
+  const ctx = { cwd: d, home: mkdtempSync(join(tmpdir(), 'pbi-home-')), out: (s) => (out += s), err: () => {}, run: (a) => (calls.push(a.join(' ')), ok) };
+  const before = readdirSync(d).sort();
+  await main(['install', '--agent', 'claude'], ctx);
+  assert.match(out, /plugin: installed getpbiwright@getpbiwright/);
+  assert.ok(calls.includes('plugin install getpbiwright@getpbiwright --scope project'));
+  assert.deepEqual(readdirSync(d).sort(), before);
+  out = '';
+  await main(['install', '--agent', 'claude-md'], ctx);
+  assert.match(out, /pbi install --agent claude/);
 });

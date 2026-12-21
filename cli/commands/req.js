@@ -8,7 +8,7 @@ import { planImport, formatPlan, applyImport } from '../lib/req-import.js';
 const USAGE = `usage: pbi req <command> [--project P]
   add     --title T [--kind K] [--set priority=Must|Should|Could|Won't] [--source S] [--external-ref ID] [--external-url URL] [--set rel=REQ-x] [--draft F] [--interpretation T] [--acceptance T] -- <user's words>
   change  <REQ-id> --reason R [--draft F] [--set k=v]... [--approved --evidence E]
-  log     "<what you changed>" [--kind fix|improve|refactor|perf|cleanup|feature] [--objects "Sales[Margin], ..."]
+  log     "<what you changed>" [--kind fix|improve|refactor|perf|cleanup|feature] [--objects "Sales[Margin], ..."] [--client-visible yes|no]
           (work already done: logged as Completed in one step)
   status  <REQ-id> <Status> [--evidence E] [--reason R]
   approve <REQ-id> --evidence E
@@ -26,7 +26,7 @@ const COMMON = ['project', 'session', 'actor', 'source'];
 const SPEC = {
   add: { values: [...COMMON, 'kind', 'objects', 'title', 'external-ref', 'external-url', 'draft', 'interpretation', 'acceptance', 'evidence', 'reason'], multi: ['set'], bools: ['approved'] },
   change: { values: [...COMMON, 'objects', 'reason', 'draft', 'original', 'interpretation', 'acceptance', 'evidence'], multi: ['set'], bools: ['approved'] },
-  log: { values: [...COMMON, 'kind', 'objects', 'reason'] },
+  log: { values: [...COMMON, 'kind', 'objects', 'reason', 'client-visible'] },
   summary: { values: COMMON, bools: ['json'] },
   status: { values: [...COMMON, 'evidence', 'reason'] },
   approve: { values: [...COMMON, 'evidence'] },
@@ -104,7 +104,9 @@ export default function run(args, ctx) {
     } else if (sub === 'log') {
       const title = a.body ?? a.pos.join(' ');
       need(title.trim(), 'log needs a description of the change');
-      const r = logReq(root, { ...base, title, kind: f.kind, objects: f.objects, reason: f.reason });
+      const cv = f['client-visible'];
+      if (cv !== undefined && !['yes', 'no'].includes(cv)) throw new UsageError('--client-visible must be yes or no');
+      const r = logReq(root, { ...base, title, kind: f.kind, objects: f.objects, reason: f.reason, ...(cv ? { set: { client_visible: cv } } : {}) });
       ctx.out(`logged ${r.id} (${r.kind}, Completed) in ${r.file}\n`);
     } else if (sub === 'summary') {
       const s = boardSummary(root);

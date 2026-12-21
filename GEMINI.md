@@ -52,7 +52,8 @@ Every requirement or change the user states, pastes (ADO, Jira, email) or drops 
 
 ## Phrases
 
-- "save state": rewrite `## State`, `## Decisions`, `## Open items`, `## Next step` in `projects/<P>/NOTES.md`. `<P>` is the folder under `projects/` you worked in; ask if there are several.
+- "save state": first log each unlogged change of this session with `pbi req log` (add `--client-visible no` when only descriptions, annotations or `/// reason:` lines changed), then rewrite `## State`, `## Decisions`, `## Open items`, `## Next step` in `projects/<P>/NOTES.md`. `<P>` is the folder under `projects/` you worked in; ask if there are several. End with: "Saved. Start a new session and say resume."
+- "resume": read `projects/<P>/NOTES.md` and continue from `## Next step`. Do not reread files it already summarises.
 - "wrap up": save state, then list findings not in the KB and `pbi kb add` each, then append `YYYY-MM-DD: <3 lines>` to `projects/<P>/LOG.md`. Reply with one summary line and the next action.
 - "pbi prompt <rough ask>": rewrite the ask as Goal, Targets, Data fields, Steps (numbered), Done, Ask me first. Ground names in the KB and model. Turn probable typos into questions. Never ask which platform (it is Power BI). Show it and wait for "go".
 - "pbi init", "pbi new <name>", "pbi doctor": run the matching `pbi` command and explain the output.

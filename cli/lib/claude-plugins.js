@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { REPO_SLUG, MARKETPLACE } from './agents.js';
 
 export const SKILLS_PLUGIN = `powerbi-authoring@${MARKETPLACE}`;
+export const MAIN_PLUGIN = `getpbiwright@${MARKETPLACE}`;
+export const MAIN_MANUAL = `/plugin marketplace add ${REPO_SLUG}\n/plugin install ${MAIN_PLUGIN}`;
 export const SKILLS_MANUAL = `/plugin marketplace add ${REPO_SLUG}\n/plugin install ${SKILLS_PLUGIN}`;
 
 // Fixed args only, no user input reaches the shell. On Windows the command is one string through the shell
@@ -58,4 +60,21 @@ export function installSkills(run = defaultRun) {
     return { ok: false, message: `could not install ${SKILLS_PLUGIN}${why ? ` (${why})` : ''}. ${manual}` };
   }
   return { ok: true, message: `installed ${SKILLS_PLUGIN}` };
+}
+
+// Best effort: install the getpbiwright plugin (rules hook, slash commands, band) for this workspace through the
+// claude CLI, project scope. Refreshes the marketplace first so an old cached version is not installed. Never throws.
+export function installMainPlugin(run = defaultRun, root) {
+  const manual = `Install the plugin inside Claude Code:\n${MAIN_MANUAL}`;
+  const probe = run(['--version']);
+  if (probe.error || probe.status !== 0) return { ok: false, message: `claude CLI not found on PATH. ${manual}` };
+  const opts = root ? { cwd: root } : {};
+  run(['plugin', 'marketplace', 'add', REPO_SLUG], opts);
+  run(['plugin', 'marketplace', 'update', MARKETPLACE], opts);
+  const r = run(['plugin', 'install', MAIN_PLUGIN, '--scope', 'project'], opts);
+  if (r.error || r.status !== 0) {
+    const why = String(r.stderr || r.stdout || r.error?.message || '').trim().split('\n')[0];
+    return { ok: false, message: `could not install ${MAIN_PLUGIN}${why ? ` (${why})` : ''}. ${manual}` };
+  }
+  return { ok: true, message: `installed ${MAIN_PLUGIN}. Restart Claude Code to load the band, slash commands and hooks` };
 }

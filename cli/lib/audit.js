@@ -54,6 +54,17 @@ function reportRefs(reports) {
   return refs;
 }
 
+// A `/` is safe when the divisor is a nonzero number written in the expression (/ 100, / 1000000, / 12.5).
+// Anything else (a column, a measure, a parenthesised expression, a literal zero) can be zero or blank.
+const LITERAL_DIVISOR = /^\s*[+-]?(\d[\d_,]*(?:\.\d+)?|\.\d+)(?![\w.[(])/;
+function hasRiskyDivide(expr) {
+  for (let i = expr.indexOf('/'); i !== -1; i = expr.indexOf('/', i + 1)) {
+    const lit = LITERAL_DIVISOR.exec(expr.slice(i + 1));
+    if (!lit || Number(lit[1].replace(/[_,]/g, '')) === 0) return true;
+  }
+  return false;
+}
+
 export function auditProject(root, { strict = false, files = null, reports = [], kbMeasures = [] } = {}) {
   if (!files) ({ files, reports } = collect(root));
   const tables = [];
@@ -75,15 +86,18 @@ export function auditProject(root, { strict = false, files = null, reports = [],
     add('auto-date-table', 'error', t, t.name, 'auto date/time table: turn off auto date/time and use one shared date table');
   }
 
+  // A reason may sit above the relationship, or in the description of either table it joins (the modeling
+  // tools can set a table description but not a relationship's).
+  const tableReason = (ref) => !!ref && tables.some((t) => lc(t.name) === lc(ref.table) && HAS_REASON.test(t.doc));
   for (const r of rels) {
-    if (!(r.bidirectional || r.manyToMany) || HAS_REASON.test(r.doc)) continue;
+    if (!(r.bidirectional || r.manyToMany) || HAS_REASON.test(r.doc) || tableReason(r.from) || tableReason(r.to)) continue;
     const kind = r.manyToMany ? 'many-to-many' : 'bidirectional';
     add('relationship-no-reason', 'error', r, r.name, `${kind} relationship without a "/// reason:" comment above it`);
   }
 
   for (const t of tables) {
     for (const m of t.measures) {
-      if (HAS_REASON.test(m.doc) || !m.expr.replace(NOISE, '').includes('/')) continue;
+      if (HAS_REASON.test(m.doc) || !hasRiskyDivide(m.expr.replace(NOISE, ''))) continue;
       add('divide-unguarded', 'error', m, `${t.name}[${m.name}]`, 'uses "/" so a zero or blank denominator errors: use DIVIDE()');
     }
   }

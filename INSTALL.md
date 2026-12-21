@@ -14,9 +14,13 @@ Agents marked **verified** have an adapter checked against that agent's document
 
 While the plugin is enabled, Claude's Bash tool finds `pbi` on its PATH (the plugin ships `bin/pbi`). Claude's PowerShell tool does not get it: run `npm i -g getpbiwright` once. Hosted Claude surfaces (claude.ai, Cowork) may not allow plugins with `bin/`; use the global install there too.
 
+### Claude Code from npm (VS Code extension)
+
+If `/plugin` is not available but the `claude` CLI is on your PATH, run in your workspace: `npm i -g getpbiwright`, `pbi init`, `pbi install --agent claude`. It installs the `getpbiwright` plugin (rules hook, slash commands, band) and `powerbi-authoring` for this workspace through the CLI, and writes no files. Restart Claude Code. On failure it prints the manual `/plugin` lines.
+
 ### Claude Code without the plugin
 
-If `/plugin` is not available (some VS Code setups, no Claude app), run in your workspace: `npm i -g getpbiwright`, `pbi init`, `pbi install --agent claude-md`. It writes the rules block into `CLAUDE.md` and the MCP servers into `.mcp.json`. It also tries `claude plugin install powerbi-authoring@getpbiwright` (Microsoft's Power BI skills) when the `claude` CLI is on PATH; `--no-skills` skips it, and on failure it prints the manual `/plugin` lines. With the plugin route, run `/plugin install powerbi-authoring@getpbiwright` yourself. Restart Claude Code and approve the project MCP servers. No slash commands or status line. `--agent all` does not include it, so the plugin and the file route never double up.
+If there is no `claude` CLI at all, run in your workspace: `npm i -g getpbiwright`, `pbi init`, `pbi install --agent claude-md`. It writes the rules block into `CLAUDE.md` and the MCP servers into `.mcp.json`. It also tries `claude plugin install powerbi-authoring@getpbiwright` (Microsoft's Power BI skills) when the `claude` CLI is on PATH; `--no-skills` skips it, and on failure it prints the manual `/plugin` lines. With the plugin route, run `/plugin install powerbi-authoring@getpbiwright` yourself. Restart Claude Code and approve the project MCP servers. No slash commands or status line. `--agent all` does not include it, so the plugin and the file route never double up.
 
 The marketplace also lists Microsoft's `powerbi-authoring` plugin. Install it with `/plugin install powerbi-authoring@getpbiwright`.
 

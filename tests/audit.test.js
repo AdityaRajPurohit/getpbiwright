@@ -116,6 +116,32 @@ test('reason annotation silences the relationship and divide errors', () => {
   assert.deepEqual(brief(findings.filter((f) => f.severity === 'error')), []);
 });
 
+test('a reason in the description of either joined table silences relationship-no-reason', () => {
+  const rel = 'relationship r\n\tcrossFilteringBehavior: bothDirections\n\tfromColumn: F.K\n\ttoColumn: D.K\n';
+  const run = (fDoc, dDoc) => auditProject(null, { files: {
+    'definition/tables/F.tmdl': `${fDoc}table F\n\tcolumn K\n`,
+    'definition/tables/D.tmdl': `${dDoc}table D\n\tcolumn K\n\tcolumn Z\n`,
+    'definition/relationships.tmdl': rel,
+  } }).findings.filter((f) => f.rule === 'relationship-no-reason').length;
+  assert.equal(run('', ''), 1, 'no reason anywhere is flagged');
+  assert.equal(run('/// reason: bridge, must filter forward\n', ''), 0, 'from-table description');
+  assert.equal(run('', '/// Calendar. reason: bridge, must filter forward\n'), 0, 'to-table description');
+  assert.equal(run('/// Just a description\n', '/// No justification here\n'), 1, 'a description without "reason:" does not count');
+});
+
+test('divide-unguarded ignores a nonzero literal divisor but flags columns, measures, expressions and zero', () => {
+  const measure = (name, expr) => `\tmeasure ${name} = ${expr}\n`;
+  const files = {
+    'definition/tables/F.tmdl': 'table F\n' + [
+      ['Pct', 'SUM(F[A]) / 100'], ['Mil', 'SUM(F[A]) / 1000000'], ['Dec', 'SUM(F[A]) / 12.5'], ['Nested', 'SUMX(F, F[A] * RELATED(D[P]) / 100)'],
+      ['Col', 'SUM(F[A]) / SUM(F[B])'], ['Meas', '[Pct] / [Mil]'], ['Paren', 'SUM(F[A]) / (1 + 1)'], ['Zero', 'SUM(F[A]) / 0'], ['Mixed', 'SUM(F[A]) / 100 / SUM(F[B])'],
+    ].map(([n, e]) => measure(n, e)).join('') + '\tcolumn A\n\tcolumn B\n',
+    'definition/tables/D.tmdl': 'table D\n\tcolumn P\n',
+  };
+  const flagged = auditProject(null, { files }).findings.filter((f) => f.rule === 'divide-unguarded').map((f) => f.subject).sort();
+  assert.deepEqual(flagged, ['F[Col]', 'F[Meas]', 'F[Mixed]', 'F[Paren]', 'F[Zero]']);
+});
+
 test('strict promotes warnings to errors', () => {
   const { findings } = auditProject(EXAMPLE, { strict: true });
   assert.ok(findings.every((f) => f.severity === 'error'));
