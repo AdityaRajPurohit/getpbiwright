@@ -4,7 +4,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initWorkspace } from '../cli/lib/workspace.js';
-import { installAgent } from '../cli/lib/install.js';
+import { installAgent, removeClaudeFiles } from '../cli/lib/install.js';
+import { existsSync } from 'node:fs';
+import { MCP_SERVERS } from '../cli/lib/agents.js';
 import { main } from '../cli/pbi.js';
 
 const ws = () => { const d = mkdtempSync(join(tmpdir(), 'pbi-inst-')); initWorkspace(d, { name: 't' }); return d; };
@@ -159,4 +161,27 @@ test('claude-md writes a CLAUDE.md block and .mcp.json, and is idempotent', () =
   assert.match(readFileSync(join(d, 'CLAUDE.md'), 'utf8'), /^# Mine\n[\s\S]*getpbiwright:start/);
   assert.ok(JSON.parse(readFileSync(join(d, '.mcp.json'), 'utf8')).mcpServers['powerbi-modeling']);
   assert.deepEqual(installAgent(d, 'claude-md').written, []);
+});
+
+test('removeClaudeFiles strips our CLAUDE.md block and unchanged .mcp.json entries, keeping the user\'s', () => {
+  const d = ws();
+  writeFileSync(join(d, 'CLAUDE.md'), ''); // init writes a template; start from our block alone
+  installAgent(d, 'claude-md');
+  writeFileSync(join(d, 'CLAUDE.md'), '# Mine\n\n' + rd(d, 'CLAUDE.md'));
+  const changed = { command: 'npx', args: ['mine'] };
+  writeFileSync(join(d, '.mcp.json'), JSON.stringify({ mcpServers: { fabric: MCP_SERVERS.fabric, 'powerbi-modeling': changed, other: { command: 'x' } } }, null, 2));
+  const r = removeClaudeFiles(d);
+  assert.deepEqual(r.written.sort(), ['.mcp.json', 'CLAUDE.md']);
+  assert.equal(rd(d, 'CLAUDE.md'), '# Mine\n');
+  assert.deepEqual(Object.keys(JSON.parse(rd(d, '.mcp.json')).mcpServers).sort(), ['other', 'powerbi-modeling']);
+  assert.deepEqual(removeClaudeFiles(d).written, [], 'a second run changes nothing');
+});
+
+test('removeClaudeFiles leaves an empty CLAUDE.md when it held only our block', () => {
+  const d = ws();
+  writeFileSync(join(d, 'CLAUDE.md'), '');
+  installAgent(d, 'claude-md');
+  removeClaudeFiles(d);
+  assert.ok(existsSync(join(d, 'CLAUDE.md')));
+  assert.equal(rd(d, 'CLAUDE.md'), '');
 });

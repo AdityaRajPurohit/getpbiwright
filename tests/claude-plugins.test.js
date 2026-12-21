@@ -163,3 +163,72 @@ test('pbi install --agent claude installs the plugin and writes no files; claude
   await main(['install', '--agent', 'claude-md'], ctx);
   assert.match(out, /pbi install --agent claude/);
 });
+
+// A workspace set up the old way (claude-md), as the test workspace was.
+const claudeMdWorkspace = async () => {
+  const d = mkdtempSync(join(tmpdir(), 'pbi-'));
+  const home = mkdtempSync(join(tmpdir(), 'pbi-home-'));
+  await main(['init'], { cwd: d, out: () => {}, err: () => {} });
+  await main(['install', '--agent', 'claude-md', '--no-skills'], { cwd: d, home, out: () => {}, err: () => {} });
+  return { d, home };
+};
+const START = '<!-- getpbiwright:start -->';
+const readF = async (p) => (await import('node:fs')).readFileSync(p, 'utf8');
+
+test('pbi install --agent claude: Ready line, no manual lines, and the old CLAUDE.md block is gone', async () => {
+  const { d, home } = await claudeMdWorkspace();
+  let out = '';
+  const code = await main(['install', '--agent', 'claude'], { cwd: d, home, out: (s) => (out += s), err: (s) => (out += s), run: () => ok });
+  assert.equal(code, 0);
+  assert.match(out, /Ready\. Restart Claude Code\./);
+  assert.doesNotMatch(out, /\/plugin marketplace add/);
+  assert.doesNotMatch(await readF(join(d, 'CLAUDE.md')), new RegExp(START));
+});
+
+test('a failed plugin install keeps the CLAUDE.md block, prints the manual lines and exits 1', async () => {
+  const { d, home } = await claudeMdWorkspace();
+  let err = '';
+  const run = (a) => (a[0] === 'plugin' && (a[1] === 'install' || a[1] === 'update') && a[2] === 'getpbiwright@getpbiwright' ? { status: 1, stderr: 'boom' } : ok);
+  const code = await main(['install', '--agent', 'claude'], { cwd: d, home, out: () => {}, err: (s) => (err += s), run });
+  assert.equal(code, 1);
+  assert.match(err, /\/plugin install getpbiwright@getpbiwright/);
+  assert.match(await readF(join(d, 'CLAUDE.md')), new RegExp(START));
+});
+
+test('pbi update with no claude CLI changes no files and exits 1', async () => {
+  const { d, home } = await claudeMdWorkspace();
+  const before = await readF(join(d, 'CLAUDE.md'));
+  const code = await main(['update'], { cwd: d, home, out: () => {}, err: () => {}, exec: () => null, run: () => ({ error: new Error('ENOENT'), status: null }) });
+  assert.equal(code, 1);
+  assert.equal(await readF(join(d, 'CLAUDE.md')), before);
+});
+
+test('pbi update switches a claude-md workspace to the plugin', async () => {
+  const { d, home } = await claudeMdWorkspace();
+  let out = '';
+  const code = await main(['update'], { cwd: d, home, out: (s) => (out += s), err: (s) => (out += s), exec: () => null, run: () => ok });
+  assert.equal(code, 0, out);
+  assert.match(out, /Ready\. Restart Claude Code\./);
+  assert.doesNotMatch(await readF(join(d, 'CLAUDE.md')), new RegExp(START));
+});
+
+test('pbi update reinstalls stale rules for other agents', async () => {
+  const { mkdirSync: mk } = await import('node:fs');
+  const { renderAdapter } = await import('../cli/lib/agents.js');
+  const d = mkdtempSync(join(tmpdir(), 'pbi-'));
+  await main(['init'], { cwd: d, out: () => {}, err: () => {} });
+  mk(join(d, '.cursor', 'rules'), { recursive: true });
+  writeFileSync(join(d, '.cursor', 'rules', 'getpbiwright.mdc'), 'old rules\n');
+  const code = await main(['update'], { cwd: d, home: mkdtempSync(join(tmpdir(), 'pbi-home-')), out: () => {}, err: () => {}, exec: () => null, run: () => ok });
+  assert.equal(code, 0);
+  const fresh = renderAdapter('cursor', await readF(new URL('../rules/getpbiwright.md', import.meta.url)));
+  assert.equal((await readF(join(d, '.cursor', 'rules', 'getpbiwright.mdc'))).replace(/\r\n/g, '\n'), fresh);
+});
+
+test('pbi update says when npm has a newer version', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'pbi-'));
+  await main(['init'], { cwd: d, out: () => {}, err: () => {} });
+  let out = '';
+  await main(['update'], { cwd: d, home: mkdtempSync(join(tmpdir(), 'pbi-home-')), out: (s) => (out += s), err: (s) => (out += s), exec: () => '9.9.9', run: () => ok });
+  assert.match(out, /9\.9\.9 available: run npm i -g getpbiwright first/);
+});

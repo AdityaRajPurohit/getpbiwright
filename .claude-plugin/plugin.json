@@ -8,14 +8,6 @@
   "license": "MIT",
   "types": "./hooks/band/types.d.ts",
   "mcpServers": {
-    "powerbi-modeling": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@microsoft/powerbi-modeling-mcp@latest",
-        "--start"
-      ]
-    },
     "fabric": {
       "command": "npx",
       "args": [

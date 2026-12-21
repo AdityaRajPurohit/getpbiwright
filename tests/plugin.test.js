@@ -8,10 +8,10 @@ const pkg = rd('../package.json');
 const plugin = rd('../.claude-plugin/plugin.json');
 const market = rd('../.claude-plugin/marketplace.json');
 
-test('plugin.json matches package version and MCP_SERVERS', () => {
+test('plugin.json matches package version and brings only fabric (powerbi-authoring brings powerbi-modeling)', () => {
   assert.equal(plugin.name, 'getpbiwright');
   assert.equal(plugin.version, pkg.version);
-  assert.deepEqual(plugin.mcpServers, MCP_SERVERS);
+  assert.deepEqual(plugin.mcpServers, { fabric: MCP_SERVERS.fabric });
 });
 
 test('plugin.json relies on default skills/ and hooks/ discovery', () => {
