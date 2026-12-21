@@ -16,7 +16,7 @@ export default function run(args, ctx) {
   let skipServers = [];
   // The claude route is the full plugin: rules hook, slash commands and band. Without the CLI it prints the manual lines.
   if (id === 'claude') {
-    const m = installMainPlugin(ctx.run, root);
+    const m = installMainPlugin(ctx.run, root, ctx.home ?? homedir());
     (m.ok ? ctx.out : ctx.err)(`plugin: ${m.message}\n`);
   }
   if ((id === 'claude' || id === 'claude-md') && !args.includes('--no-skills')) {

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { installSkills, installMainPlugin } from '../cli/lib/claude-plugins.js';
+import { installSkills, installMainPlugin, mainPluginCopies } from '../cli/lib/claude-plugins.js';
 import { main } from '../cli/pbi.js';
 
 const ok = { status: 0, stdout: '', stderr: '' };
@@ -99,19 +99,50 @@ test('other powerbi-authoring copies: removed for user + this workspace only, an
   assert.equal(calls.filter((c) => c.startsWith('plugin uninstall')).length, 0);
 });
 
-test('installMainPlugin: refreshes the marketplace, then installs getpbiwright at project scope in the workspace', () => {
+// installed_plugins.json as Claude Code writes it (with a BOM), in a fresh fake home.
+const homeWith = (plugins) => {
+  const h = mkdtempSync(join(tmpdir(), 'pbi-home-'));
+  mkdirSync(join(h, '.claude', 'plugins'), { recursive: true });
+  writeFileSync(join(h, '.claude', 'plugins', 'installed_plugins.json'), '\uFEFF' + JSON.stringify({ version: 2, plugins }));
+  return h;
+};
+const OLD = { 'getpbiwright@getpbiwright': [
+  { scope: 'user', version: '0.3.1' },
+  { scope: 'project', projectPath: 'E:\\Ws', version: '0.3.2' },
+  { scope: 'project', projectPath: 'D:\\other', version: '0.1.0' },
+] };
+
+test('mainPluginCopies reads the user copy and this workspace\'s copies, ignoring case and slashes', () => {
+  assert.deepEqual(mainPluginCopies(homeWith(OLD), 'e:/ws/'), { user: '0.3.1', here: [{ scope: 'project' }] });
+  assert.deepEqual(mainPluginCopies(mkdtempSync(join(tmpdir(), 'pbi-home-')), 'e:/ws'), { user: null, here: [] });
+});
+
+test('installMainPlugin updates an existing user copy and removes this workspace\'s project copy', () => {
   const calls = [];
-  const r = installMainPlugin((a, o) => (calls.push([a.join(' '), o?.cwd]), ok), '/ws');
+  const r = installMainPlugin((a, o) => (calls.push([a.join(' '), o?.cwd]), ok), 'e:/ws', homeWith(OLD));
   assert.equal(r.ok, true);
-  assert.deepEqual(calls.map((c) => c[0]), ['--version', 'plugin marketplace add AdityaRajPurohit/getpbiwright', 'plugin marketplace update getpbiwright', 'plugin install getpbiwright@getpbiwright --scope project']);
-  assert.equal(calls[3][1], '/ws');
+  const cmds = calls.map((c) => c[0]);
+  assert.ok(cmds.includes('plugin marketplace update getpbiwright'));
+  assert.ok(cmds.includes('plugin update getpbiwright@getpbiwright --scope user'));
+  assert.ok(!cmds.some((c) => c.startsWith('plugin install getpbiwright@getpbiwright')));
+  const un = calls.find((c) => c[0] === 'plugin uninstall getpbiwright@getpbiwright --scope project');
+  assert.ok(un, 'project copy removed');
+  assert.equal(un[1], 'e:/ws');
+});
+
+test('installMainPlugin installs at user scope when there is no copy', () => {
+  const calls = [];
+  const r = installMainPlugin((a) => (calls.push(a.join(' ')), ok), 'e:/ws', mkdtempSync(join(tmpdir(), 'pbi-home-')));
+  assert.equal(r.ok, true);
+  assert.ok(calls.includes('plugin install getpbiwright@getpbiwright --scope user'));
+  assert.match(r.message, /installed getpbiwright@getpbiwright/);
 });
 
 test('installMainPlugin: no claude CLI or a failed install gives the manual lines, no throw', () => {
   const none = installMainPlugin(() => ({ error: new Error('ENOENT'), status: null }));
   assert.equal(none.ok, false);
   assert.match(none.message, /\/plugin install getpbiwright@getpbiwright/);
-  const bad = installMainPlugin((a) => (a[1] === 'install' ? { status: 1, stderr: 'boom\nmore' } : ok));
+  const bad = installMainPlugin((a) => (a[1] === 'install' ? { status: 1, stderr: 'boom\nmore' } : ok), 'e:/ws', mkdtempSync(join(tmpdir(), 'pbi-home-')));
   assert.equal(bad.ok, false);
   assert.match(bad.message, /\(boom\)/);
 });
@@ -126,7 +157,7 @@ test('pbi install --agent claude installs the plugin and writes no files; claude
   const before = readdirSync(d).sort();
   await main(['install', '--agent', 'claude'], ctx);
   assert.match(out, /plugin: installed getpbiwright@getpbiwright/);
-  assert.ok(calls.includes('plugin install getpbiwright@getpbiwright --scope project'));
+  assert.ok(calls.includes('plugin install getpbiwright@getpbiwright --scope user'));
   assert.deepEqual(readdirSync(d).sort(), before);
   out = '';
   await main(['install', '--agent', 'claude-md'], ctx);

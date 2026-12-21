@@ -62,19 +62,45 @@ export function installSkills(run = defaultRun) {
   return { ok: true, message: `installed ${SKILLS_PLUGIN}` };
 }
 
-// Best effort: install the getpbiwright plugin (rules hook, slash commands, band) for this workspace through the
-// claude CLI, project scope. Refreshes the marketplace first so an old cached version is not installed. Never throws.
-export function installMainPlugin(run = defaultRun, root) {
+// The getpbiwright plugin copies that matter here: the user-scope version (null when none), and project or
+// local copies registered for this workspace. Other workspaces' copies are not ours. Never throws.
+export function mainPluginCopies(home, root) {
+  const out = { user: null, here: [] };
+  try {
+    const f = join(home, '.claude', 'plugins', 'installed_plugins.json');
+    if (!existsSync(f)) return out;
+    const all = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
+    const v = (all.plugins ?? all)[MAIN_PLUGIN];
+    for (const e of Array.isArray(v) ? v : v ? [v] : []) {
+      const scope = e?.scope ?? 'user';
+      if (scope === 'user') out.user = String(e?.version ?? 'unknown');
+      else if (root && norm(e?.projectPath) === norm(root)) out.here.push({ scope });
+    }
+  } catch { /* unreadable: treat as no copies */ }
+  return out;
+}
+
+// Best effort: one copy of the getpbiwright plugin (rules hook, slash commands, band), at user scope, on the
+// marketplace's latest version. Updates a user copy or installs one, then removes this workspace's project or
+// local copies so the old one cannot win. Never throws. Returns {ok, message}.
+export function installMainPlugin(run = defaultRun, root, home) {
   const manual = `Install the plugin inside Claude Code:\n${MAIN_MANUAL}`;
   const probe = run(['--version']);
   if (probe.error || probe.status !== 0) return { ok: false, message: `claude CLI not found on PATH. ${manual}` };
-  const opts = root ? { cwd: root } : {};
-  run(['plugin', 'marketplace', 'add', REPO_SLUG], opts);
-  run(['plugin', 'marketplace', 'update', MARKETPLACE], opts);
-  const r = run(['plugin', 'install', MAIN_PLUGIN, '--scope', 'project'], opts);
+  run(['plugin', 'marketplace', 'add', REPO_SLUG]);
+  run(['plugin', 'marketplace', 'update', MARKETPLACE]);
+  const copies = mainPluginCopies(home, root);
+  const r = copies.user
+    ? run(['plugin', 'update', MAIN_PLUGIN, '--scope', 'user'])
+    : run(['plugin', 'install', MAIN_PLUGIN, '--scope', 'user']);
   if (r.error || r.status !== 0) {
     const why = String(r.stderr || r.stdout || r.error?.message || '').trim().split('\n')[0];
-    return { ok: false, message: `could not install ${MAIN_PLUGIN}${why ? ` (${why})` : ''}. ${manual}` };
+    return { ok: false, message: `could not ${copies.user ? 'update' : 'install'} ${MAIN_PLUGIN}${why ? ` (${why})` : ''}. ${manual}` };
   }
-  return { ok: true, message: `installed ${MAIN_PLUGIN}. Restart Claude Code to load the band, slash commands and hooks` };
+  const notes = [];
+  for (const c of copies.here) {
+    const u = run(['plugin', 'uninstall', MAIN_PLUGIN, '--scope', c.scope], { cwd: root });
+    if (u.error || u.status !== 0) notes.push(` Could not remove the ${c.scope} copy; run: claude plugin uninstall ${MAIN_PLUGIN} --scope ${c.scope}`);
+  }
+  return { ok: true, message: `${copies.user ? 'updated' : 'installed'} ${MAIN_PLUGIN} (user scope)${notes.join('')}` };
 }
