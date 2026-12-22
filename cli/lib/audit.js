@@ -1,17 +1,18 @@
 import { readdirSync, readFileSync, statSync, lstatSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, posix as px, resolve } from 'node:path';
 import { parseTmdl } from './tmdl.js';
 
-const SKIP = /(^|[\\/])(node_modules|\.git)([\\/]|$)/;
+const SKIP = /(^|[\\/])(node_modules|\.git|_archive)([\\/]|$)/i; // _archive is history, not a current model
 const AUTO_DATE = /^(LocalDateTable|DateTableTemplate)_/i;
 const HAS_REASON = /reason:/i;
 const SEP = '\u0001'; // table/column key separator; cannot appear in a name
 const posix = (p) => p.replace(/\\/g, '/');
-const stripCommentsAndStrings = (s) => s.replace(/"(?:[^"]|"")*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ' ');
+const stripCommentsAndStrings = (s) => s.replace(/"(?:[^"]|"")*"|\/\*[\s\S]*?\*\/|(?:\/\/|--)[^\n]*/g, ' ');
 const lc = (s) => s.toLowerCase();
 
-const NOISE = /"(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\]]*\]|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
-export const normalizeDax = (s) => s.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '').replace(/\s+/g, '').toLowerCase();
+const NOISE = /"(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\]]*\]|\/\*[\s\S]*?\*\/|(?:\/\/|--)[^\n]*/g;
+// Comments go, strings stay ("http://x" is not a comment).
+export const normalizeDax = (s) => s.replace(/("(?:[^"]|"")*")|\/\*[\s\S]*?\*\/|(?:\/\/|--)[^\n]*/g, (_, str) => str ?? '').replace(/\s+/g, '').toLowerCase();
 
 // Expression of a KB measure fact: first `code span`, else the whole body.
 const kbExpr = (body) => (body.match(/`([^`]+)`/)?.[1] ?? body);
@@ -20,38 +21,86 @@ const QUALIFIED = /(?:'((?:[^']|'')+)'|\b([A-Za-z_]\w*))\[([^\]]+)\]/g;
 const mentions = (expr, name) =>
   expr.includes(`'${name.replace(/'/g, "''")}'`) || (/^[A-Za-z_]\w*$/.test(name) && new RegExp(`\\b${name}\\b`, 'i').test(expr));
 
+// The *.SemanticModel (or *.Report) folder a file sits in, '' when there is none.
+const folderOf = (path, kind) => path.match(new RegExp(`^(?:.*?/)?[^/]+\\.${kind}(?=/)`, 'i'))?.[0] ?? '';
+
+// Reads a project: TMDL files by path, and one { report, path, text } per report file.
 function collect(root) {
   const files = {};
   const reports = [];
-  const walk = (p) => {
-    if (statSync(p).isFile()) { files[posix(p === root ? p.split(/[\\/]/).pop() : p)] = readFileSync(p, 'utf8'); return; }
-    for (const rel of readdirSync(p, { recursive: true })) {
-      if (SKIP.test(rel)) continue;
-      const abs = join(p, rel);
-      // lstat: skip symlinks (broken or pointing outside the project) and anything that is not a plain file.
-      let st;
-      try { st = lstatSync(abs); } catch { continue; }
-      if (!st.isFile()) continue;
-      if (/\.tmdl$/i.test(rel)) files[posix(rel)] = readFileSync(abs, 'utf8');
-      else if (/\.json$/i.test(rel) && /(^|[\\/])[^\\/]+\.Report[\\/]/i.test(rel)) reports.push(readFileSync(abs, 'utf8'));
-    }
-  };
-  walk(resolve(root));
+  const base = resolve(root);
+  if (statSync(base).isFile()) {
+    files[posix(base).split('/').pop()] = readFileSync(base, 'utf8');
+    return { files, reports };
+  }
+  for (const rel of readdirSync(base, { recursive: true })) {
+    if (SKIP.test(rel)) continue;
+    const abs = join(base, rel);
+    // lstat: skip symlinks (broken or pointing outside the project) and anything that is not a plain file.
+    let st;
+    try { st = lstatSync(abs); } catch { continue; }
+    if (!st.isFile()) continue;
+    const path = posix(rel);
+    const report = folderOf(path, 'Report');
+    if (/\.tmdl$/i.test(path)) files[path] = readFileSync(abs, 'utf8');
+    else if (report && /\.(json|pbir)$/i.test(path)) reports.push({ report, path, text: readFileSync(abs, 'utf8') });
+  }
   return { files, reports };
 }
 
-// Fields a report uses: objects shaped { Expression: { SourceRef: { Entity } }, Property }.
+const json = (text) => { try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch { return null; } };
+
+// The model folder a report is bound to by path (lower case), or null when definition.pbir does not say.
+function boundModel(pbir) {
+  const path = json(pbir.text)?.datasetReference?.byPath?.path;
+  return typeof path === 'string' ? lc(px.normalize(px.join(pbir.report, posix(path)))).replace(/\/$/, '') : null;
+}
+
+// One group per semantic model: its own files and the reports that read it. A report bound to a model in this
+// folder counts for that model only; a report we cannot place counts for every model.
+function groups(files, reports) {
+  const models = new Map();
+  for (const f of Object.keys(files)) {
+    if (!/\.tmdl$/i.test(f)) continue;
+    const key = lc(folderOf(f, 'SemanticModel'));
+    if (!models.has(key)) models.set(key, {});
+    models.get(key)[f] = files[f];
+  }
+  const list = reports.map((r) => (typeof r === 'string' ? { report: '', path: '', text: r } : r));
+  const isPbir = (r) => /\.pbir$/i.test(r.path);
+  const bound = new Map(list.filter(isPbir).map((r) => [r.report, boundModel(r)]));
+  return [...models].map(([key, own]) => ({
+    files: own,
+    reports: list.filter((r) => {
+      const to = bound.get(r.report);
+      return !isPbir(r) && (!to || !models.has(to) || to === key);
+    }).map((r) => r.text),
+  }));
+}
+
+// What a report uses: fields shaped { Expression: { SourceRef: { Entity } }, Property }, where a filter may name the
+// table by an alias from its From list, plus the DAX of report-level measures. Older report.json files hold JSON
+// inside strings, so those are opened too.
 function reportRefs(reports) {
   const refs = new Set();
-  const visit = (o) => {
-    if (Array.isArray(o)) return o.forEach(visit);
+  const dax = [];
+  const visit = (o, alias) => {
+    if (typeof o === 'string') { if (/^\s*[[{]/.test(o)) visit(json(o), alias); return; }
+    if (Array.isArray(o)) { for (const x of o) visit(x, alias); return; }
     if (!o || typeof o !== 'object') return;
-    const entity = o.Expression?.SourceRef?.Entity;
+    let names = alias;
+    if (Array.isArray(o.From)) {
+      names = new Map(alias);
+      for (const f of o.From) if (typeof f?.Name === 'string' && typeof f.Entity === 'string') names.set(f.Name, f.Entity);
+    }
+    const src = o.Expression?.SourceRef;
+    const entity = src?.Entity ?? names.get(src?.Source);
     if (typeof entity === 'string' && typeof o.Property === 'string') refs.add(`${lc(entity)}${SEP}${lc(o.Property)}`);
-    Object.values(o).forEach(visit);
+    if (typeof o.expression === 'string') dax.push(o.expression);
+    for (const v of Object.values(o)) visit(v, names);
   };
-  for (const text of reports) { try { visit(JSON.parse(text)); } catch { /* not JSON, ignore */ } }
-  return refs;
+  for (const text of reports) visit(json(text), new Map());
+  return { refs, dax };
 }
 
 // A `/` is safe when the divisor is a nonzero number written in the expression (/ 100, / 1000000, / 12.5).
@@ -67,13 +116,25 @@ function hasRiskyDivide(expr) {
 
 export function auditProject(root, { strict = false, files = null, reports = [], kbMeasures = [] } = {}) {
   if (!files) ({ files, reports } = collect(root));
+  const results = groups(files, reports).map((g) => auditModel(g.files, g.reports, strict, kbMeasures));
+  return {
+    findings: results.flatMap((r) => r.findings).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line),
+    tmdlFiles: results.reduce((n, r) => n + r.tmdlFiles, 0),
+    models: results.length,
+    unusedChecked: results.length > 0 && results.every((r) => r.unusedChecked),
+  };
+}
+
+function auditModel(files, reports, strict, kbMeasures) {
   const tables = [];
   const rels = [];
+  const uses = [];
   const names = Object.keys(files).filter((f) => /\.tmdl$/i.test(f)).sort();
   for (const f of names) {
     const p = parseTmdl(files[f], f);
     tables.push(...p.tables);
     rels.push(...p.relationships);
+    uses.push(...p.uses);
   }
   const findings = [];
   const add = (rule, severity, obj, subject, message) =>
@@ -138,18 +199,24 @@ export function auditProject(root, { strict = false, files = null, reports = [],
     const key = (t, c) => `${lc(t)}${SEP}${lc(c)}`;
     const useCol = (t, c) => { colUsed.add(key(t, c)); tableUsed.add(lc(t)); };
     for (const r of rels) for (const e of [r.from, r.to]) if (e) useCol(e.table, e.column);
-    for (const k of fromReport) { const [t, c] = k.split(SEP); useCol(t, c); }
+    for (const k of fromReport.refs) { const [t, c] = k.split(SEP); useCol(t, c); }
+    const useDax = (dax, home) => {
+      const expr = stripCommentsAndStrings(dax);
+      for (const m of expr.matchAll(QUALIFIED)) useCol((m[1] ?? m[2]).replace(/''/g, "'"), m[3]);
+      // Unqualified [Name] refers to the table the expression belongs to; qualified refs were handled above.
+      for (const m of expr.replace(QUALIFIED, ' ').matchAll(/\[([^\]]+)\]/g)) colUsed.add(key(home, m[1]));
+      for (const o of tables) if (lc(o.name) !== lc(home) && mentions(expr, o.name)) tableUsed.add(lc(o.name));
+    };
     for (const t of tables) {
       for (const c of t.sortBy) useCol(t.name, c);
-      for (const item of [...t.measures, ...t.columns]) {
-        if (!item.expr) continue;
-        const expr = stripCommentsAndStrings(item.expr);
-        for (const m of expr.matchAll(QUALIFIED)) useCol((m[1] ?? m[2]).replace(/''/g, "'"), m[3]);
-        // Unqualified [Name] refers to this table; qualified refs were handled above.
-        for (const m of expr.replace(QUALIFIED, ' ').matchAll(/\[([^\]]+)\]/g)) colUsed.add(key(t.name, m[1]));
-        for (const o of tables) if (o !== t && mentions(expr, o.name)) tableUsed.add(lc(o.name));
-      }
+      for (const item of [...t.measures, ...t.columns]) if (item.expr) useDax(item.expr, t.name);
     }
+    // RLS filters, calculated tables, calculation items, hierarchies and report-level measures use columns too.
+    for (const u of uses) {
+      if (u.column) colUsed.add(key(u.table, u.column));
+      else useDax(u.text, u.table);
+    }
+    for (const d of fromReport.dax) useDax(d, '');
     for (const t of tables) {
       if (skipped.has(t)) continue;
       if (!tableUsed.has(lc(t.name))) {
@@ -163,6 +230,5 @@ export function auditProject(root, { strict = false, files = null, reports = [],
     }
   }
 
-  findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   return { findings, tmdlFiles: names.length, unusedChecked };
 }

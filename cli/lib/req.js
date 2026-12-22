@@ -1,9 +1,10 @@
 // Requirements registry. One REQ-###.md per requirement is the source of truth; INDEX.md and
 // DASHBOARD.md are generated from those files; audit.jsonl is an append-only, hash-chained log.
-import { readdirSync, existsSync, openSync, closeSync, appendFileSync, statSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, existsSync, openSync, closeSync, appendFileSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
-import { readText, writeText } from './fsutil.js';
+import { readText, writeText, withFileLock } from './fsutil.js';
+import { projectsDirName } from './workspace.js';
 import { writeXlsx, toCsv } from './table.js';
 
 export const STATUSES = ['New', 'Under Analysis', 'Approved', 'In Progress', 'Implemented', 'Tested', 'Completed', 'Deprecated'];
@@ -12,6 +13,8 @@ export const EVIDENCE_REQUIRED = new Set(['Approved']);
 // Work far enough along that proof (evidence or a link) is worth showing when it is missing.
 export const PROOF_DUE = new Set(['Implemented', 'Tested', 'Completed']);
 export const CLOSED = new Set(['Completed', 'Deprecated']);
+// Waiting for a go-ahead.
+export const NOT_STARTED = new Set(['New', 'Under Analysis']);
 export const RELATIONS = ['depends_on', 'enhances', 'modifies', 'conflicts_with', 'supersedes', 'blocks', 'related_to'];
 export const IMPACT_RELATIONS = ['modifies', 'supersedes', 'conflicts_with'];
 export const TRACE = ['branch', 'pr', 'commit', 'test', 'release'];
@@ -44,15 +47,17 @@ export const today = () => {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 export const splitList = (v) => String(v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
 // ---------- projects ----------
 
+// projects/<P>, in the case the folder has on disk (Projects/ on Linux is a different folder from projects/).
+export const projectDir = (root, project) => join(root, projectsDirName(root), project);
+
 export function listProjects(root) {
-  const d = join(root, 'projects');
+  const d = join(root, projectsDirName(root));
   if (!existsSync(d)) return [];
   return readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('_')).map((e) => e.name).sort();
 }
@@ -61,7 +66,7 @@ export function listProjects(root) {
 export function savedStates(root) {
   const out = [];
   for (const p of listProjects(root)) {
-    const f = join(root, 'projects', p, 'NOTES.md');
+    const f = join(projectDir(root, p), 'NOTES.md');
     try {
       const text = readText(f).replace(/\r\n/g, '\n');
       const body = (h) => (text.split(new RegExp(`^## ${h}[ \\t]*$`, 'm'))[1] ?? '').split(/^## /m)[0].trim();
@@ -82,7 +87,7 @@ export function resolveProject(root, name) {
   throw new Error(`several projects: pass --project <name> (${all.join(', ')})`);
 }
 
-export const reqDir = (root, project) => join(root, 'projects', project, 'requirements');
+export const reqDir = (root, project) => join(projectDir(root, project), 'requirements');
 
 // ---------- file format ----------
 
@@ -172,23 +177,7 @@ export function readAudit(dir) {
 
 // One lock per requirements folder, reentrant within this process: every read-modify-write and
 // every audit append runs under it, so parallel sessions never lose an update or fork the chain.
-const held = new Map();
-function withLock(dir, fn) {
-  if (held.get(dir)) { held.set(dir, held.get(dir) + 1); try { return fn(); } finally { held.set(dir, held.get(dir) - 1); } }
-  mkdirSync(dir, { recursive: true });
-  const lock = join(dir, '.audit.lock');
-  const deadline = Date.now() + 15000;
-  for (;;) {
-    try { closeSync(openSync(lock, 'wx')); break; } catch (e) {
-      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
-      try { if (Date.now() - statSync(lock).mtimeMs > 10000) rmSync(lock, { force: true }); } catch { /* gone already */ }
-      if (Date.now() > deadline) throw new Error('audit log is locked: if no other pbi is running, delete requirements/.audit.lock');
-      sleep(5 + Math.floor(Math.random() * 20));
-    }
-  }
-  held.set(dir, 1);
-  try { return fn(); } finally { held.delete(dir); rmSync(lock, { force: true }); }
-}
+const withLock = (dir, fn) => withFileLock(join(dir, '.audit.lock'), fn);
 const locked = (fn) => (root, o) => withLock(reqDir(root, resolveProject(root, o.project)), () => fn(root, o));
 export const withProjectLock = (root, project, fn) => withLock(reqDir(root, resolveProject(root, project)), fn);
 
@@ -282,7 +271,7 @@ export const addReq = locked(function addReq(root, o) {
   const impactFor = IMPACT_RELATIONS.filter((k) => set[k]);
   const impact = impactFor.length ? createImpact(root, { ...o, project, id, noRefresh: true }).id : '';
   refreshViews(root, project);
-  return { id, project, file: join('projects', project, 'requirements', `${id}.md`), impact };
+  return { id, project, file: join(projectsDirName(root), project, 'requirements', `${id}.md`), impact };
 });
 
 export const changeReq = locked(function changeReq(root, o) {
@@ -345,15 +334,20 @@ export const setStatus = locked(function setStatus(root, o) {
     throw new Error(`refused: status ${status} needs --evidence (commit, PR, test result or the user's explicit approval); never invent status`);
   if (o.reason) assertNoSecret(o.reason, 'reason');
   const why = [o.reason, evidence && `evidence: ${evidence}`].filter(Boolean).join('; ');
-  return updateMeta(root, { ...o, extraMeta: evidence ? { evidence } : {} }, 'status', 'status', status,
+  // An Approved status is a yes to the current version.
+  return updateMeta(root, { ...o, extraMeta: { ...(evidence ? { evidence } : {}), ...(status === 'Approved' ? { change_state: 'approved' } : {}) } }, 'status', 'status', status,
     `status → ${status}${evidence ? ` (evidence: ${evidence})` : ''}${o.reason ? `: ${o.reason}` : ''}`, why);
 });
 
 export const approveReq = locked(function approveReq(root, o) {
   if (!o.evidence) throw new Error('refused: approve needs --evidence (the user\'s explicit approval)');
   const evidence = checkField('evidence', o.evidence);
-  return updateMeta(root, { ...o, extraMeta: { evidence } }, 'approve', 'change_state', 'approved',
+  const r = updateMeta(root, { ...o, extraMeta: { evidence } }, 'approve', 'change_state', 'approved',
     `current version approved (evidence: ${evidence})`, `evidence: ${evidence}`);
+  // Work that was only waiting for this yes moves on; work already further along keeps its status.
+  const { status } = loadReq(reqDir(root, r.project), r.id).meta;
+  if (NOT_STARTED.has(status)) updateMeta(root, o, 'status', 'status', 'Approved', 'status → Approved', `evidence: ${evidence}`);
+  return r;
 });
 
 export const setHold = locked(function setHold(root, o) {
@@ -377,6 +371,14 @@ export const linkReq = locked(function linkReq(root, o) {
   if (!res) throw new Error('no change: already linked');
   refreshViews(root, res.project);
   return res;
+});
+
+// Proof in words ("numbers checked against finance, 12 Dec"), next to the links. Adds to what is there.
+export const addEvidence = locked(function addEvidence(root, o) {
+  const evidence = checkField('evidence', o.evidence);
+  if (!evidence) throw new Error('evidence is empty');
+  const cur = loadReq(reqDir(root, resolveProject(root, o.project)), o.id).meta.evidence;
+  return updateMeta(root, o, 'link', 'evidence', cur && cur !== evidence ? `${cur}; ${evidence}` : evidence, `evidence added: ${evidence}`, '');
 });
 
 // ---------- impact analysis ----------
@@ -445,14 +447,14 @@ export const updateImpact = locked(function updateImpact(root, o) {
   const m = { ...meta };
   if (o.objects) {
     m.objects = splitList(`${meta.objects},${checkField('objects', o.objects)}`).filter((x, i, a) => a.indexOf(x) === i).join(', ');
-    body = body.replace(/(## Affected model and report objects\n\n)[\s\S]*?(\n\n## Decision)/, `$1${splitList(m.objects).map((x) => `- ${x}`).join('\n')}$2`);
+    body = body.replace(/(## Affected model and report objects\n\n)[\s\S]*?(\n\n## Decision)/, (_, head, tail) => `${head}${splitList(m.objects).map((x) => `- ${x}`).join('\n')}${tail}`);
     appendEvent(dir, { req_id: meta.req, type: 'impact', field: 'objects', old: meta.objects, new: m.objects, reason: o.impact, source: o.source ?? 'chat', ...who(o) });
   }
   if (o.decision) {
     const d = checkField('decision', o.decision);
     m.decision_state = 'decided';
     m.decided = today();
-    body = body.replace(/(## Decision\n\n)[\s\S]*$/, `$1${today()}: ${d}\n\nThis records the decision only. The change stays ${'`proposed`'} until pbi req approve.`);
+    body = body.replace(/(## Decision\n\n)[\s\S]*$/, (_, head) => `${head}${today()}: ${d}\n\nThis records the decision only. The change stays ${'`proposed`'} until pbi req approve.`);
     appendEvent(dir, { req_id: meta.req, type: 'impact', field: 'decision', old: meta.decision_state, new: d, reason: o.impact, source: o.source ?? 'chat', ...who(o) });
   }
   writeText(p, renderImpact(m, body));
@@ -499,13 +501,15 @@ export function dashboardData(root, project) {
   const open = reqs.filter((r) => !CLOSED.has(r.meta.status));
   const impacts = listImpacts(root, project);
   const decided = new Set(impacts.filter((i) => i.meta.decision_state === 'decided').map((i) => i.meta.req));
-  const unmet = (r) => splitList(r.meta.depends_on).filter((id) => byId.get(id)?.meta.status !== 'Completed');
+  // A dependency that was dropped (Deprecated) no longer holds anything up.
+  const unmet = (r) => splitList(r.meta.depends_on).filter((id) => !CLOSED.has(byId.get(id)?.meta.status));
   const inboxDir = join(dir, 'inbox');
   const lastImport = readAudit(dir).filter((e) => e.type === 'import').at(-1);
   return {
     reqs,
     counts: STATUSES.map((s) => [s, reqs.filter((r) => r.meta.status === s).length]),
-    awaiting: open.filter((r) => r.meta.change_state !== 'approved' || ['New', 'Under Analysis'].includes(r.meta.status)),
+    // Needs a yes: not started yet, or changed after it was agreed. Work under way without one is not held up.
+    awaiting: open.filter((r) => NOT_STARTED.has(r.meta.status) || (r.meta.change_state !== 'approved' && Number(r.meta.version) > 1)),
     inProgress: reqs.filter((r) => r.meta.status === 'In Progress'),
     completed: reqs.filter((r) => r.meta.status === 'Completed'),
     blocked: open.filter((r) => r.meta.hold === 'blocked' || unmet(r).length).map((r) => ({ r, why: [r.meta.hold === 'blocked' && 'hold: blocked', unmet(r).length && `waits on ${unmet(r).join(', ')}`].filter(Boolean).join('; ') })),
@@ -554,7 +558,7 @@ export function exportReqs(root, project, format = 'xlsx') {
   project = resolveProject(root, project);
   const rows = [[...EXPORT_COLUMNS, 'original_request', 'acceptance_criteria'],
     ...listReqs(reqDir(root, project)).map((r) => [...EXPORT_COLUMNS.map((k) => r.meta[k] ?? ''), r.sections['Original request'], r.sections['Acceptance criteria']])];
-  const rel = join('projects', project, 'requirements', 'export', `requirements.${format}`);
+  const rel = join(projectsDirName(root), project, 'requirements', 'export', `requirements.${format}`);
   const out = join(root, rel);
   if (format === 'xlsx') { mkdirSync(join(out, '..'), { recursive: true }); writeFileSync(out, writeXlsx(rows)); }
   else if (format === 'csv') writeText(out, toCsv(rows));

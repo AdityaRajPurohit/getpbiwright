@@ -111,8 +111,9 @@ export function zipStored(entries) {
   return Buffer.concat([...locals, cd, end]);
 }
 
-const xml = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').slice(0, 32000);
+// Excel holds at most 32,767 characters in a cell. Cut before escaping, so an entity is never cut in half.
+const xml = (s) => String(s ?? '').slice(0, 32000).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const colName = (i) => { let s = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
 
 export function writeXlsx(rows, sheetName = 'Requirements') {

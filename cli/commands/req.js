@@ -3,9 +3,10 @@ import { findWorkspace } from '../lib/workspace.js';
 import {
   addReq, logReq, boardSummary, changeReq, setStatus, approveReq, setHold, linkReq, refreshViews, createImpact, updateImpact, exportReqs, validate, resolveProject, listProjects, TRACE,
 } from '../lib/req.js';
+import { bandSummary } from '../lib/board.js';
 import { planImport, formatPlan, applyImport } from '../lib/req-import.js';
 
-const USAGE = `usage: pbi req <command> [--project P]
+export const USAGE = `usage: pbi req <command> [--project P]
   add     --title T [--kind K] [--set priority=Must|Should|Could|Won't] [--source S] [--external-ref ID] [--external-url URL] [--set rel=REQ-x] [--draft F] [--interpretation T] [--acceptance T] -- <user's words>
   change  <REQ-id> --reason R [--draft F] [--set k=v]... [--approved --evidence E]
   log     "<what you changed>" [--kind fix|improve|refactor|perf|cleanup|feature] [--objects "Sales[Margin], ..."] [--client-visible yes|no]
@@ -109,7 +110,7 @@ export default function run(args, ctx) {
       const r = logReq(root, { ...base, title, kind: f.kind, objects: f.objects, reason: f.reason, ...(cv ? { set: { client_visible: cv } } : {}) });
       ctx.out(`logged ${r.id} (${r.kind}, Completed) in ${r.file}\n`);
     } else if (sub === 'summary') {
-      const s = boardSummary(root);
+      const s = f.json ? bandSummary(root) : boardSummary(root);
       ctx.out(f.json ? `${JSON.stringify(s)}\n`
         : `${s.open} open · ${s.awaiting} awaiting approval · ${s.blocked} blocked · ${s.missingEvidence} missing evidence · ${s.doneWeek} done this week (${s.clientVisibleWeek} client-visible) · audit chain ${s.chainOk ? 'ok' : 'BROKEN'}\n`);
     } else if (sub === 'status') {

@@ -100,3 +100,24 @@ test('next line names the project when visible changes span more than one projec
   logReq(one, { project: 'Sales', title: 'Margin fix', objects: 'Sales[Margin]' });
   assert.match(boardData(one).next.text, /\(REQ-001\)/);
 });
+
+test('the page script parses, and the client copy holds no wording, history or inbox', async () => {
+  const { Script } = await import('node:vm');
+  const d = ws();
+  addReq(d, { title: 'Margin', original: 'SECRET-WORDS', interpretation: 'AGENT-NOTE', acceptance: 'RULE-TEXT' });
+  const html = renderBoard(boardData(d, { client: true }));
+  new Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
+  for (const w of ['SECRET-WORDS', 'AGENT-NOTE', 'RULE-TEXT', '"inbox"', '"history"', '"nextStep"']) assert.ok(!html.match(/<script id="data"[^>]*>([\s\S]*?)<\/script>/)[1].includes(w), w);
+});
+
+test('proof added from the board joins what is there; a hold keeps its reason', async () => {
+  const { addEvidence, approveReq, setHold } = await import('../cli/lib/req.js');
+  const d = ws();
+  addReq(d, { title: 'Margin', original: 'x' });
+  approveReq(d, { id: 'REQ-001', evidence: 'yes by mail' });
+  addEvidence(d, { id: 'REQ-001', evidence: 'totals checked' });
+  setHold(d, { id: 'REQ-001', hold: 'blocked', reason: 'gateway access' });
+  const r = boardData(d).projects[0].reqs[0];
+  assert.equal(r.evidence, 'yes by mail; totals checked');
+  assert.equal(r.holdReason, 'gateway access');
+});

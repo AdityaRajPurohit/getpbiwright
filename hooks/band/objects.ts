@@ -1,4 +1,5 @@
-// Which model object a tool call changed. Pure functions, tested by tests/band-objects.test.js.
+// Which model object a tool call changed, and what the band says. Pure functions, tested by tests/band-objects.test.js.
+import type { Summary } from './types'
 
 // A semantic-model file (PBIP TMDL) names the object it holds: tables/Sales.tmdl -> Sales.
 // shortcut: file name only, not the measure or column inside it; read the edit's TMDL if that detail matters.
@@ -27,6 +28,28 @@ export const projectOf = (file: string) => {
   const m = /(?:^|\/)projects\/([^/]+)\//i.exec(file.replace(/\\/g, '/'))
   return m && m[1] !== '_template' ? m[1] : undefined
 }
+
+// The one thing the band says, most urgent first. `log` means pressing it leads to the edited objects.
+export type Headline = { text: string; tone: 'error' | 'warning' | 'plain' | 'quiet' }
+export function headline(s: Summary, unlogged: number): Headline {
+  if (!s.chainOk) return { text: 'Audit log broken: open the board', tone: 'error' }
+  const name = s.next?.title ? `${s.next.id} ${s.next.title}` : ''
+  if (s.blocked > 0) return { text: name && s.next?.tone === 'blocked' ? `Blocked: ${name}` : `${s.blocked} blocked`, tone: 'error' }
+  if (unlogged > 0) return { text: toLog(unlogged), tone: 'warning' }
+  if (s.awaiting > 0) return { text: s.awaiting === 1 && name && s.next?.tone === 'waiting' ? `Needs a yes: ${name}` : `${s.awaiting} waiting for a yes`, tone: 'plain' }
+  if (s.next?.tone === 'evidence' && name) return { text: `Needs proof: ${name}`, tone: 'plain' }
+  if (s.next?.tone === 'visible') return { text: `${s.clientVisibleWeek} done this week to tell the client about`, tone: 'plain' }
+  return { text: s.open > 0 ? `Nothing needs you, ${s.open} open` : 'Nothing needs you', tone: 'quiet' }
+}
+export const toLog = (n: number) => `${n} model ${n === 1 ? 'change' : 'changes'} to log`
+
+// What each level does, in one line.
+export const LEVELS = [
+  ['lite', 'Lite: gives advice only'],
+  ['full', 'Full: applies the lean rules (default)'],
+  ['strict', 'Strict: search the KB and model before anything new'],
+  ['off', 'Off: no rules'],
+] as const
 
 // How full the context window is, as a band colour: nothing below 70%, warning from 70%, error from 85%.
 export const CONTEXT_WARN = 70

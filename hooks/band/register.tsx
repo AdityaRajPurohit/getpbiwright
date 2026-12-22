@@ -1,13 +1,15 @@
-// getPbiWright band: one quiet row above the prompt, a session ledger row after every turn, and
-// a toast when model objects are edited with nothing logged. It never blocks a tool call.
+// getPbiWright band: one quiet row above the prompt that names the one thing that needs the person, a
+// Details pane with the rest, a session ledger row after every turn, and a toast when model objects are
+// edited with nothing logged. It never blocks a tool call.
 // All logic lives in the pbi CLI (tested with node --test); this module only calls it.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { compactPercent, contextTone, contextWarning, CONTEXT_WARN, mcpObject, projectOf, saveStatePrompt, tmdlObject } from './objects'
+import { compactPercent, contextTone, contextWarning, CONTEXT_WARN, headline, LEVELS, mcpObject, projectOf, saveStatePrompt, tmdlObject, toLog } from './objects'
 import type { Band, Summary } from './types'
 
-const LEVELS = ['lite', 'full', 'strict', 'off']
+const PANE = 'getpbiwright'
+const KINDS = [['feature', 'Something new'], ['improve', 'Improve something'], ['fix', 'Fix something wrong'], ['cleanup', 'Remove something']] as const
 const EMPTY: Band = {
   summary: null,
   level: 'full',
@@ -25,6 +27,7 @@ const EMPTY: Band = {
   projects: [],
   ctxPct: null,
   pendingSave: [],
+  form: 0,
 }
 const band = atom({ plugin: 'getpbiwright', key: 'band' } as const, EMPTY)
 // State kept by an older version of the band lacks newer fields.
@@ -49,7 +52,7 @@ async function summary($: EngineInterface): Promise<Summary | null> {
 async function level($: EngineInterface): Promise<string> {
   const r = await pbi($, ['mode']).catch(() => undefined)
   const l = r?.exitCode === 0 ? r.stdout.trim() : ''
-  return LEVELS.includes(l) ? l : 'full'
+  return LEVELS.some(([id]) => id === l) ? l : 'full'
 }
 
 // Local wall-clock time, as the person reads it on the board (toISOString would give UTC).
@@ -90,8 +93,43 @@ async function openBoard($: EngineInterface) {
   if (r.exitCode !== 0) throw new Error(r.stderr)
 }
 
+const showBoard = ($: EngineInterface) => openBoard($).catch(() => $.ui.toast('getPbiWright: could not open the board'))
+
+async function saveState($: EngineInterface, objects: string[]) {
+  try {
+    await update($, band, x => ({ ...EMPTY, ...x, pendingSave: objects }))
+    await $.prompt.submit({ text: saveStatePrompt(objects), consent: 'Pressed Save state in the getPbiWright band' })
+  } catch {
+    $.ui.toast('getPbiWright: could not start Save state; say "save state" instead')
+  }
+}
+
+async function setLevel($: EngineInterface, l: string) {
+  const r = await pbi($, ['mode', l]).catch(() => undefined)
+  if (r?.exitCode === 0) await update($, band, x => ({ ...EMPTY, ...x, level: l }))
+  else $.ui.toast('getPbiWright: could not change the level')
+}
+
+// What is typed in the Details pane. Kept out of the state, so typing never redraws the fields.
+type Draft = { title: string; ask: string; project: string; kind: string; change: string; changeKind: string }
+const blank = (): Draft => ({ title: '', ask: '', project: '', kind: 'feature', change: '', changeKind: 'improve' })
+
+// Runs a write, then empties the form and refreshes the counts. The CLI's own message says what went wrong.
+async function submitForm($: EngineInterface, args: string[], ok: string, also: Partial<Band> = {}) {
+  const r = await pbi($, args).catch(() => undefined)
+  if (r?.exitCode !== 0) {
+    $.ui.toast(`Not saved: ${r?.stderr.trim().split('\n')[0] || 'the pbi command did not answer'}`)
+    return false
+  }
+  const s = await summary($)
+  await update($, band, x => ({ ...EMPTY, ...x, ...also, summary: s ?? x.summary, form: (x.form ?? 0) + 1 }))
+  $.ui.toast(ok)
+  return true
+}
+
 export const register: Register = on => {
   let boardCommand = 'pbi-board'
+  let draft = blank()
 
   on('session.start', async ($, e, next) => {
     await start($)
@@ -134,7 +172,7 @@ export const register: Register = on => {
       }))
       if (!after.toasted) {
         await update($, band, x => ({ ...x, toasted: true }))
-        $.ui.toast(`Model changed (${object}). Log it: pbi req log "<what and why>" --objects "${object}"`)
+        $.ui.toast(`Model changed (${object}). When it is done, log it under Details in the band.`)
       }
     } catch {
       // bookkeeping only; the tool already ran
@@ -214,68 +252,32 @@ export const register: Register = on => {
     if (e.props.hasSurvey || s === null) return next(e)
     // Other mods share this slot: draw theirs below ours. It rejects only when nothing answers beneath (tests).
     const below = await next(e).catch(() => undefined)
-    const usage = await $.session.usage().catch(() => undefined)
-    const cost = usage?.cost?.usd
-    const now = await $.clock.now()
-
-    const setLevel = async () => {
-      const l = LEVELS[(LEVELS.indexOf(b.level) + 1) % LEVELS.length] ?? 'full'
-      const r = await pbi($, ['mode', l]).catch(() => undefined)
-      if (r?.exitCode === 0) await update($, band, x => ({ ...x, level: l }))
-      else $.ui.toast('getPbiWright: could not change the level')
-    }
-    const board = () => openBoard($).catch(() => $.ui.toast('getPbiWright: could not open the board'))
-    const log = async () => {
-      const objects = b.objects.join(', ')
-      const text = `pbi req log "<what and why>" --kind fix${objects ? ` --objects "${objects}"` : ''}`
-      const done = await $.ui.copy({ text, surface: e.surface })
-      $.ui.toast(done.isCopied ? 'Command copied: paste it, then fill in the title' : `Copy failed: ${done.reason}`)
-    }
-
-    const save = async () => {
-      const objects = b.objects
-      try {
-        await update($, band, x => ({ ...x, pendingSave: objects }))
-        await $.prompt.submit({ text: saveStatePrompt(objects), consent: 'Pressed Save state in the getPbiWright band' })
-      } catch {
-        $.ui.toast('getPbiWright: could not start Save state; say "save state" instead')
-      }
-    }
-    const percent = b.ctxPct ?? undefined
-    const tone = contextTone(percent)
-
     const { Box, Text, Button } = $.ui.resolve(e)
+    // Only the terminal counts in cells; the least important parts go first when it is narrow.
     const width = e.surface === 'terminal' ? e.props.bodyColumns : undefined
-    const unlogged = b.objects.length
+    const room = width ?? 200
+    const head = headline(s, b.objects.length)
+    const tone = contextTone(b.ctxPct ?? undefined)
+    const colour = head.tone === 'error' || head.tone === 'warning' ? head.tone : undefined
+    const details = (focus?: true) => $.ui.open({ id: PANE, title: 'getPbiWright', ...(focus ? { focus } : {}) })
     const mine = (
       <Box flexDirection="row" alignItems="center" gap={2} width={width}>
-        <Button key="level" plain onPress={setLevel}>
-          <Text color={b.level === 'off' ? 'inactive' : 'suggestion'}>●</Text> pbi {b.level}
-        </Button>
-        <Text dimColor={s.open === 0}>{s.open} open</Text>
-        {s.awaiting > 0 && <Text>{s.awaiting} awaiting</Text>}
-        {s.blocked > 0 && <Text color="error">{s.blocked} blocked</Text>}
-        {s.doneWeek > 0 && (
-          <Text dimColor>
-            {s.doneWeek} done
-            {s.clientVisibleWeek > 0 ? ` (${s.clientVisibleWeek} visible)` : ''}
-          </Text>
-        )}
-        {unlogged > 0 && <Text color="warning">{unlogged} edited</Text>}
-        <Text color={s.chainOk ? undefined : 'error'} dimColor={s.chainOk}>
-          {s.chainOk ? 'chain ok' : 'chain broken'}
+        <Text color={b.level === 'off' ? 'inactive' : 'suggestion'} bold>
+          {room < 60 ? 'pbi' : b.level === 'full' ? 'getPbiWright' : `getPbiWright ${b.level}`}
         </Text>
-        {usage && <Text dimColor>{elapsed(now - usage.startedAt)}</Text>}
-        {cost !== undefined && <Text dimColor>${cost.toFixed(2)}</Text>}
-        {tone && <Text color={tone}>ctx {percent}%</Text>}
-        <Box flexGrow={1} />
-        <Button key="log" plain onPress={log}>
-          <Text color={tone}>Log change</Text>
-        </Button>
-        <Button key="save" plain onPress={save}>
+        <Box flexGrow={1} flexShrink={1} gap={2}>
+          <Text color={colour} dimColor={head.tone === 'quiet'} wrap="truncate-end">
+            {head.text}
+          </Text>
+          {room >= 110 && b.objects.length > 0 && head.tone !== 'warning' && <Text color="warning">{toLog(b.objects.length)}</Text>}
+        </Box>
+        {tone && <Text color={tone}>{room < 90 ? `${b.ctxPct}% full` : `Context ${b.ctxPct}% full`}</Text>}
+        {room >= 80 && <Button key="req" plain label="+ Requirement" onPress={() => details(true)} />}
+        <Button key="save" plain onPress={() => saveState($, b.objects)}>
           <Text color={tone} bold={tone !== undefined}>Save state</Text>
         </Button>
-        <Button key="board" plain label="Board" onPress={board} />
+        <Button key="board" plain label="Board" onPress={() => showBoard($)} />
+        <Button key="details" plain label="Details" onPress={() => details()} />
       </Box>
     )
     return below ? (
@@ -285,6 +287,90 @@ export const register: Register = on => {
       </Box>
     ) : (
       mine
+    )
+  }).catch(($, e, next) => next(e))
+
+  // Everything the row leaves out, and two small forms that write through the pbi CLI.
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    const b = await load($)
+    const s = b.summary
+    if (s === null) return next(e)
+    const { Box, Text, Button, Input, Select, Progress } = $.ui.resolve(e)
+    const usage = await $.session.usage().catch(() => undefined)
+    const now = await $.clock.now()
+    const projects = s.projects ?? []
+    const fallback = b.projects.find(p => projects.includes(p)) ?? projects[0] ?? ''
+    const project = () => draft.project || fallback
+    const n = b.form
+    const head = headline(s, b.objects.length)
+    const cost = usage?.cost?.usd
+    const facts = [
+      `${s.open} open`,
+      s.awaiting > 0 && `${s.awaiting} waiting for a yes`,
+      s.blocked > 0 && `${s.blocked} blocked`,
+      s.missingEvidence > 0 && `${s.missingEvidence} without proof`,
+      s.doneWeek > 0 && `${s.doneWeek} done this week`,
+    ].filter(Boolean)
+    const session = [usage && elapsed(now - usage.startedAt), cost !== undefined && `${cost.toFixed(2)}`, `${b.turns} ${b.turns === 1 ? 'turn' : 'turns'}`].filter(Boolean)
+
+    const addReq = async () => {
+      const title = draft.title.trim()
+      if (!title) return void $.ui.toast('Give the requirement a title first')
+      const args = ['req', 'add', '--project', project(), '--title', title, '--kind', draft.kind, '--source', 'band', '--', draft.ask.trim() || title]
+      if (await submitForm($, args, `Requirement saved in ${project()}`)) draft = { ...blank(), project: draft.project }
+    }
+    const logChange = async () => {
+      const what = draft.change.trim()
+      if (!what) return void $.ui.toast('Say what you changed first')
+      const args = ['req', 'log', '--project', project(), '--kind', draft.changeKind, '--objects', b.objects.join(', '), '--', what]
+      if (await submitForm($, args, 'Change logged', { objects: [], toasted: false })) draft = { ...blank(), project: draft.project }
+    }
+    const pickProject = projects.length > 1 && (
+      <Select key={`project-${n}`} label="Project" value={project()} options={projects.map(value => ({ value }))} onSelect={v => { draft.project = v }} />
+    )
+
+    return (
+      <Box flexDirection="column" gap={1}>
+        <Box flexDirection="column">
+          <Text bold color={head.tone === 'error' || head.tone === 'warning' ? head.tone : undefined}>{head.text}</Text>
+          {s.next && s.next.tone !== 'clear' && <Text dimColor>{s.next.text}</Text>}
+          <Text dimColor>{facts.join(' · ')}</Text>
+        </Box>
+
+        {b.objects.length > 0 && (
+          <Box flexDirection="column">
+            <Text bold>Log what changed in the model</Text>
+            <Text dimColor>{b.objects.slice(0, 8).join(', ')}{b.objects.length > 8 ? ` and ${b.objects.length - 8} more` : ''}</Text>
+            <Input key={`change-${n}`} label="What and why" placeholder="Margin now leaves out returns" submitLabel="log it" onInput={v => { draft.change = v }} onSubmit={v => { draft.change = v; return logChange() }} />
+            <Select key={`changeKind-${n}`} label="Type" value={draft.changeKind} options={KINDS.map(([value, label]) => ({ value, label }))} onSelect={v => { draft.changeKind = v }} />
+            <Button key="log" label="Log change" variant="primary" onPress={logChange} />
+          </Box>
+        )}
+
+        {projects.length > 0 ? (
+          <Box flexDirection="column">
+            <Text bold>New requirement</Text>
+            <Input key={`title-${n}`} autoFocus label="Title" placeholder="Show margin by region" submitLabel="save" onInput={v => { draft.title = v }} onSubmit={v => { draft.title = v; return addReq() }} />
+            <Input key={`ask-${n}`} label="In their words" placeholder="Finance wants margin next to revenue" rows={3} submitLabel="save" onInput={v => { draft.ask = v }} onSubmit={v => { draft.ask = v; return addReq() }} />
+            {pickProject}
+            <Select key={`kind-${n}`} label="Type" value={draft.kind} options={KINDS.map(([value, label]) => ({ value, label }))} onSelect={v => { draft.kind = v }} />
+            <Button key="add" label="Save requirement" variant="primary" onPress={addReq} />
+          </Box>
+        ) : (
+          <Text dimColor>No project yet. Run pbi new "Sales report" to make one.</Text>
+        )}
+
+        <Box flexDirection="column">
+          <Text bold>This session</Text>
+          <Text dimColor>{session.join(' · ')}</Text>
+          {b.ctxPct !== null && <Progress label="Context used" value={b.ctxPct} max={100} color={contextTone(b.ctxPct)} />}
+          <Select key="level" label="Rules" value={b.level} options={LEVELS.map(([value, label]) => ({ value, label }))} onSelect={v => setLevel($, v)} />
+        </Box>
+        <Box gap={2}>
+          <Button key="pane-board" label="Open board" onPress={() => showBoard($)} />
+          <Button key="pane-save" label="Save state" onPress={() => saveState($, b.objects)} />
+        </Box>
+      </Box>
     )
   }).catch(($, e, next) => next(e))
 }

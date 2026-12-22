@@ -3,11 +3,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
-import { readText, writeText } from './fsutil.js';
+import { readText, writeAtomic, withFileLock } from './fsutil.js';
 import { parseCsv, toCsv } from './table.js';
 import { getLevel } from './state.js';
+import { listFacts } from './kb.js';
 import {
-  listProjects, reqDir, dashboardData, boardSummary, listImpacts, readAudit, verifyAudit, splitList, CLOSED, TRACE,
+  listProjects, reqDir, projectDir, relationText, dashboardData, boardSummary, listImpacts, readAudit, verifyAudit, splitList, CLOSED, TRACE,
 } from './req.js';
 
 export const LEDGER_COLS = ['key', 'started', 'workspace', 'project', 'name', 'wall_min', 'agent_min', 'turns', 'cost_usd',
@@ -25,9 +26,12 @@ function readLedger(file) {
 }
 
 function upsert(file, row) {
-  const rows = readLedger(file).filter((r) => r.key !== row.key);
-  rows.push(row);
-  writeText(file, `${toCsv([LEDGER_COLS, ...rows.map((r) => LEDGER_COLS.map((k) => r[k] ?? ''))])}\n`);
+  // Read and write under one lock: two sessions ending a turn together must both keep their row.
+  withFileLock(`${file}.lock`, () => {
+    const rows = readLedger(file).filter((r) => r.key !== row.key);
+    rows.push(row);
+    writeAtomic(file, toCsv([LEDGER_COLS, ...rows.map((r) => LEDGER_COLS.map((k) => r[k] ?? ''))]));
+  });
 }
 
 // One row per session (same key = same session, updated each turn). The global copy keeps counts only:
@@ -43,7 +47,18 @@ export function recordSession(root, row, o = {}) {
 
 const day = (ts) => String(ts ?? '').slice(0, 10);
 
-function projectData(root, p) {
+// The text under one `## heading` of a project's NOTES.md, at most `max` characters.
+function note(root, p, heading, max = 600) {
+  const text = readText(join(projectDir(root, p), 'NOTES.md')).replace(/\r\n/g, '\n');
+  const at = text.split('\n').findIndex((l) => l.trimEnd() === `## ${heading}`);
+  if (at < 0) return '';
+  const rest = text.split('\n').slice(at + 1);
+  const end = rest.findIndex((l) => l.startsWith('## '));
+  const body = rest.slice(0, end < 0 ? undefined : end).join('\n').trim();
+  return body.length > max ? `${body.slice(0, max)}…` : body;
+}
+
+function projectData(root, p, client = false) {
   const d = dashboardData(root, p);
   const impacts = listImpacts(root, p).map((i) => ({ id: i.meta.id, req: i.meta.req, objects: splitList(i.meta.objects), decision: i.meta.decision_state }));
   const activity = {};
@@ -52,35 +67,48 @@ function projectData(root, p) {
     activity[k] = (activity[k] ?? 0) + 1;
   }
   const blocked = new Map(d.blocked.map((b) => [b.r.meta.id, b.why]));
-  const reqs = d.reqs.map(({ meta: m, sections }) => ({
+  const reqs = d.reqs.map(({ meta: m, sections, history }) => ({
     id: m.id, title: m.title, status: m.status, priority: m.priority ?? '', kind: m.kind ?? '',
     hold: m.hold ?? '', blockedWhy: blocked.get(m.id) ?? '', approved: m.change_state === 'approved', evidence: m.evidence ?? '',
     trace: Object.fromEntries(TRACE.map((k) => [k, m[k] ?? ''])), created: m.created, updated: m.updated,
     objects: [...new Set([...splitList(m.objects), ...impacts.filter((i) => i.req === m.id).flatMap((i) => i.objects)])],
     client_visible: m.client_visible === 'yes', open: !CLOSED.has(m.status), hasAcceptance: Boolean(sections['Acceptance criteria']),
+    // The words, history and relations stay out of the client copy.
+    ...(client ? {} : {
+      version: m.version, source: m.source ?? '', external_ref: m.external_ref ?? '', external_url: /^https?:\/\//i.test(m.external_url ?? '') ? m.external_url : '',
+      original: sections['Original request'], interpretation: sections['Interpretation (AI)'], acceptance: sections['Acceptance criteria'],
+      history, relations: relationText(m), holdReason: holdReason(m.hold, history),
+    }),
   }));
   return {
     name: p, reqs, impacts, activity, chainOk: verifyAudit(reqDir(root, p)).length === 0,
     awaiting: d.awaiting.map((r) => r.meta.id), noEvidence: d.noEvidence.map((r) => r.meta.id),
     pendingImpact: d.pendingImpact, conflicts: d.conflicts.map((r) => r.meta.id),
+    ...(client ? {} : { inbox: d.inbox, nextStep: note(root, p, 'Next step') }),
   };
 }
+
+const quoted = (s) => (/[^\w.-]/.test(s) ? `"${s}"` : s);
+
+// The reason given when the current hold was set; it lives in the history line.
+const holdReason = (hold, history) => (hold ? [...String(history).matchAll(/hold → (\w+)(?:: (.+))?$/gm)].at(-1)?.[2] ?? '' : '');
 
 // The single most urgent thing, in this order: broken audit chain, blocked, awaiting approval, missing evidence,
 // client-visible work finished this week. The client view says it to the client.
 function nextAction(projects, client = false) {
   const all = projects.flatMap((p) => p.reqs.map((r) => ({ ...r, project: p.name })));
   const bad = projects.find((p) => !p.chainOk);
-  if (bad) return { tone: 'broken', text: client ? `${bad.name}: the change log failed its integrity check.` : `${bad.name}: audit chain broken. Run pbi req validate and restore audit.jsonl from git.` };
+  if (bad) return { tone: 'broken', project: bad.name, text: client ? `${bad.name}: the change log failed its integrity check.` : `${bad.name}: the audit log was edited by hand. Restore audit.jsonl from git.`, cmd: 'pbi req validate' };
   const b = all.find((r) => r.open && r.blockedWhy);
   // "hold: blocked" says nothing new next to "blocked"; a depends_on reason does.
   const why = b && b.blockedWhy.replace(/^hold:\s*/, '');
-  if (b) return { tone: 'blocked', text: client ? `${b.id} ${b.title} is on hold${why === 'blocked' ? '' : ` (${why})`}.` : `${b.id} ${b.title} is blocked${why === 'blocked' ? '' : ` (${why})`}. Unblock it or tell the client.` };
+  const at = (r) => ({ id: r.id, project: r.project, title: r.title });
+  if (b) return { ...at(b), tone: 'blocked', text: client ? `${b.id} ${b.title} is on hold${why === 'blocked' ? '' : ` (${why})`}.` : `${b.id} ${b.title} is blocked${why === 'blocked' ? '' : ` (${why})`}. Unblock it or tell the client.` };
   const a = projects.flatMap((p) => p.awaiting.map((id) => all.find((r) => r.id === id && r.project === p.name)))[0];
-  if (a) return { tone: 'waiting', text: client ? `${a.id} ${a.title} waits for your approval.` : `${a.id} ${a.title} waits for client approval. Ask, then pbi req approve ${a.id} --evidence "...".` };
+  if (a) return { ...at(a), tone: 'waiting', text: client ? `${a.id} ${a.title} waits for your approval.` : `${a.id} ${a.title} is waiting for a yes. Ask the client, then record who agreed and when.`, cmd: `pbi req approve ${a.id} --project ${quoted(a.project)} --evidence "..."` };
   // Only approved work: a quick fix logged after the fact has no proof by design and must not crowd this line.
   const e = client ? undefined : projects.flatMap((p) => p.noEvidence.map((id) => all.find((r) => r.id === id && r.project === p.name))).find((r) => r?.approved);
-  if (e) return { tone: 'evidence', text: `${e.id} ${e.title} is ${e.status} without evidence or a link. Add it with pbi req link ${e.id}.` };
+  if (e) return { ...at(e), tone: 'evidence', text: `${e.id} ${e.title} is ${e.status.toLowerCase()} but has no proof yet. Add a commit, test or release link.`, cmd: `pbi req link ${e.id} --project ${quoted(e.project)} --commit ...` };
   const v = all.filter((r) => r.status === 'Completed' && r.client_visible && Date.now() - Date.parse(`${r.updated}T00:00:00`) < 7 * 864e5);
   // REQ ids restart in each project: name the project when the changes span more than one.
   const many = new Set(v.map((r) => r.project)).size > 1;
@@ -89,13 +117,26 @@ function nextAction(projects, client = false) {
   return { tone: 'clear', text: client ? 'Nothing is waiting on you.' : 'Nothing needs you right now.' };
 }
 
+// The newest knowledge base facts, one line each.
+function recentFacts(root, n = 6) {
+  return listFacts(root).map((f) => ({ file: f.file, type: f.meta.type ?? '', subject: f.meta.subject ?? '', verified: f.meta.verified ?? '', body: f.body.trim().split('\n')[0].slice(0, 200) }))
+    .sort((a, b) => b.verified.localeCompare(a.verified)).slice(0, n);
+}
+
+// What the band shows: the counts, the one next thing and the projects a new requirement can go to.
+export function bandSummary(root) {
+  const projects = listProjects(root);
+  return { ...boardSummary(root), next: nextAction(projects.map((p) => projectData(root, p))), projects };
+}
+
 export function boardData(root, o = {}) {
-  const projects = listProjects(root).map((p) => projectData(root, p));
+  const projects = listProjects(root).map((p) => projectData(root, p, Boolean(o.client)));
   const sessions = o.client ? [] : readLedger(localLedger(root));
   return {
     kind: 'workspace', client: Boolean(o.client), generated: new Date().toISOString(), workspace: basename(root),
     level: o.client ? '' : getLevel(root), summary: boardSummary(root), chainOk: projects.every((p) => p.chainOk),
-    next: nextAction(projects, Boolean(o.client)), projects, sessions,
+    next: nextAction(projects, Boolean(o.client)), projects: projects.map((p) => ({ ...p, next: nextAction([p], Boolean(o.client)) })), sessions,
+    facts: o.client ? [] : recentFacts(root),
   };
 }
 
@@ -109,9 +150,10 @@ export function globalData(o = {}) {
 
 const TEMPLATE = new URL('../../templates/board.html', import.meta.url);
 // JSON inside <script>: escape < so no value can close the tag.
-export function renderBoard(data) {
+export function renderBoard(data, nonce = '') {
   const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-  return readFileSync(TEMPLATE, 'utf8').replace('/*__BOARD_DATA__*/null', () => json);
+  const html = readFileSync(TEMPLATE, 'utf8').replace('/*__BOARD_DATA__*/null', () => json);
+  return nonce ? html.replace('<script>', `<script nonce="${nonce}">`) : html;
 }
 
 export function writeBoards(root, o = {}) {
@@ -120,9 +162,9 @@ export function writeBoards(root, o = {}) {
     const data = boardData(root, o);
     // The client copy is its own file, so the rebuild after every turn never overwrites it.
     out.workspace = join(root, '.getpbiwright', o.client ? 'board-client.html' : 'board.html');
-    writeText(out.workspace, renderBoard(data));
+    writeAtomic(out.workspace, renderBoard(data));
   }
   out.global = join(homeDir(o), 'board.html');
-  writeText(out.global, renderBoard(globalData(o)));
+  writeAtomic(out.global, renderBoard(globalData(o)));
   return out;
 }

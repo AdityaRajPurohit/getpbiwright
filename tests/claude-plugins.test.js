@@ -52,7 +52,7 @@ test('--help on any command prints help and does not run it', async () => {
   let out = '';
   const code = await main(['init', '--help'], { cwd: '/nonexistent', out: (s) => (out += s), err: () => {} });
   assert.equal(code, 0);
-  assert.match(out, /Usage: pbi/);
+  assert.match(out, /usage: pbi init/);
 });
 
 test('claude-md: with the skills plugin, .mcp.json gets fabric only and our old modeling entry is removed', async () => {

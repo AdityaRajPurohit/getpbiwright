@@ -42,5 +42,5 @@ test('doctor reports stale rules with the fix command', () => {
   writeFileSync(join(d, 'GEMINI.md'), readFileSync(join(d, 'GEMINI.md'), 'utf8').replace('getpbiwright:end', 'getpbiwright:end').replace(/\n/, '\nOLD\n'));
   const r = doctor({ exec: () => null, root: d, home: ws() }).find((c) => c.check === 'rules');
   assert.equal(r.status, 'warn');
-  assert.match(r.detail, /GEMINI\.md.*pbi install --agent gemini/);
+  assert.match(r.detail, /GEMINI\.md.*run: pbi update/);
 });

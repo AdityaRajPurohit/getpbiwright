@@ -1,6 +1,6 @@
 ---
 name: getPbiWright board
-description: Offline delivery board for a Power BI consultant; every piece of work rides one line from New to Completed.
+description: Local board for a Power BI consultant; it names the one next thing, lists the work by what it needs, and saves new requirements.
 colors:
   shell-navy: "#13202b"
   shell-ink: "#ffffff"
@@ -13,7 +13,7 @@ colors:
   rule: "#dde2e7"
   rule-2: "#eef1f4"
   line-teal: "#0f7b8a"
-  visible-amber: "#b8740f"
+  visible-amber: "#9c5f08"
   disruption-red: "#c8372d"
   clear-green: "#1f7a4d"
   shell-navy-dark: "#0a1117"
@@ -51,16 +51,15 @@ typography:
     fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, -apple-system, Helvetica Neue, sans-serif"
     fontSize: "12px"
     fontWeight: 600
-  kpi-figure:
-    fontFamily: "JetBrains Mono, ui-monospace, Cascadia Mono, Consolas, monospace"
-    fontSize: "28px"
+  next-line:
+    fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, -apple-system, Helvetica Neue, sans-serif"
+    fontSize: "22px"
     fontWeight: 600
-    lineHeight: 1.1
-    letterSpacing: "-0.02em"
-    fontFeature: "tnum"
+    lineHeight: 1.3
+    letterSpacing: "-0.01em"
   station-count:
     fontFamily: "JetBrains Mono, ui-monospace, Cascadia Mono, Consolas, monospace"
-    fontSize: "16px"
+    fontSize: "14px"
     fontWeight: 600
     fontFeature: "tnum"
   numeral:
@@ -102,33 +101,26 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
     rounded: "{rounded.panel}"
-  kpi-tile:
+  button-primary:
+    backgroundColor: "{colors.line-teal}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.control}"
+    height: "34px"
+    padding: "0 14px"
+  work-row:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    typography: "{typography.kpi-figure}"
-    padding: "14px 16px 16px"
-  kpi-tile-hover:
+    padding: "11px 16px"
+  work-row-hover:
     backgroundColor: "{colors.rule-2}"
   roundel:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.roundel}"
-    size: "28px"
+    size: "23px"
   roundel-solid:
     backgroundColor: "{colors.line-teal}"
     rounded: "{rounded.roundel}"
-    size: "28px"
-  req-chip:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.line-teal}"
-    typography: "{typography.numeral}"
-    rounded: "{rounded.chip}"
-    padding: "1px 6px"
-  req-chip-disrupted:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.disruption-red}"
-    typography: "{typography.numeral}"
-    rounded: "{rounded.chip}"
-    padding: "1px 6px"
+    size: "23px"
   client-visible-tag:
     textColor: "{colors.visible-amber}"
     rounded: "{rounded.chip}"
@@ -137,7 +129,7 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
     rounded: "{rounded.control}"
-    height: "32px"
+    height: "34px"
     padding: "0 10px"
 ---
 
@@ -147,39 +139,38 @@ components:
 
 **Creative North Star: "The Delivery Line"**
 
-The board reads like a metro line diagram crossed with a service-status board. Every piece of work rides one teal line, "All work", from New to Completed over eight stations, and trouble reads as a service disruption in red. Work is work: there is no separate client or developer line, list or count. A navy shell header carries identity and integrity (audit chain), the cool ground below carries the work. Built from seed c255f96b73ae5714.
+The board answers "what now?" first. One sentence names the next thing and carries its button. Under it, one teal line of eight stations shows where all work stands and filters it. Then the work itself, grouped by what it needs from the reader: Needs you, Blocked, In progress, Ready to start, Done this week, Later, Earlier. Work is work: there is no client or developer line, list or count.
 
-It is a working instrument, dense and quiet: flat white panels on a cool ground, hairline rules, one sans for words and one tabular monospace for every count, id, date and cost. Teal is the line and the focus; amber flags only work the client will see (a changed number, filter, page or access rule); fill names state. Nothing is decorative: every station, KPI tile and matrix cell is a filter that lists the work behind it.
+It is a working instrument, dense and quiet: flat white panels on a cool ground, hairline rules, one sans for words and one tabular monospace for every count, id, date and cost. Everything else (matrices, proof, activity, sessions, model health) sits on a second tab, Insights.
 
-The same template serves three readers: the consultant (workspace board), a client (`--client` copy) and the cross-workspace global board, which shows counts only.
+One template serves four readers: the live board (saves), the snapshot from disk (read-only), the `--client` copy and the global board (counts only).
 
 **Key Characteristics:**
+- One next thing in plain words, with the action that settles it.
+- A list beside a panel: selecting work opens it in the right-hand panel, never in a modal.
 - One teal line over eight stations, with roundels whose fill encodes state.
-- Tabular monospace numerals for every figure and identifier.
-- Flat panels, 1px rules, no shadows; depth comes from the navy shell against the ground.
-- Status is never colour alone: ring, solid, hatch and check carry it.
-- Light and dark are both first-class; the OS setting rules until the Light/Dark switch stores a choice.
+- Flat panels, 1px rules, no shadows. Light and dark are both first-class.
 
 ## Colors
 
 A cool, low-chroma navy and grey world with three signal hues: teal for the line, amber for client-visible work, red for disruption. (CSS custom properties keep their build names: `--client` is the line teal, `--dev` the client-visible amber.)
 
 ### Primary
-- **Line Teal** (line-teal, `--client`): the "All work" line, roundels and chips, the matrix intensity tint (12% to 72%), pressed filter wash (`client-soft`, 12% alpha), focus ring, selection, link buttons, evidence and traceability squares, activity and session-time heat cells, the next-action marker for ordinary next steps.
+- **Line Teal** (line-teal, `--client`): the line, roundels, primary buttons, links, focus ring, selection, the selected row wash (12% alpha), matrix tint (8% to 35%), proof squares and activity cells.
 
 ### Secondary
-- **Client-Visible Amber** (visible-amber, `--dev`): only the "client-visible" outline tag in the Work table and the "n visible" tag in the sessions and global workspace tables. Light mode uses the darker #b8740f for text contrast.
+- **Client-Visible Amber** (visible-amber, `--dev`): only the "client-visible" outline tag.
 
 ### Tertiary
-- **Disruption Red** (disruption-red): blocked or deferred chips and roundels, the Blocked KPI figure, the hatched corner mark on matrix cells, hold labels, the "Fix first" next-action strip (with `bad-soft` wash), broken audit chain. Never used for anything that is not trouble.
-- **All-Clear Green** (clear-green): only the border and marker of the next-action strip when nothing needs doing.
+- **Disruption Red** (disruption-red): stuck roundels, the reason a row is blocked, model errors, form errors, a lost connection and a broken audit log. Never used for anything that is not trouble.
+- **All-Clear Green** (clear-green): only the marker of the next line when nothing needs doing.
 
 ### Neutral
 - **Shell Navy** (shell-navy): header background; also the light-mode ink colour, so the page text and the shell are one hue. It is the text colour of the pressed Light/Dark segment.
 - **Shell Ink / Shell Dim**: shell text and the pressed Light/Dark segment fill; secondary shell text (generated time, unpressed theme segment).
 - **Cool Ground** (ground): page background below the shell.
-- **Panel White** (surface): every panel, KPI strip, chip and input fill.
-- **Ink / Ink-2 / Mute**: primary text, secondary text (panel captions, column heads, KPI labels, kind tags), zero counts and axis labels.
+- **Panel White** (surface): every panel, row and input fill.
+- **Ink / Ink-2 / Mute**: primary text, secondary text (panel captions, column heads, kind tags), zero counts and axis labels.
 - **Rule / Rule-2**: panel borders and header rules; table row rules, hover wash and empty heat cells.
 
 Dark mode swaps every neutral and lifts the three signal hues (see the `-dark` tokens); it is set by `data-theme="dark"` or by `prefers-color-scheme: dark` when no explicit choice is stored.
@@ -193,31 +184,25 @@ Dark mode swaps every neutral and lifts the three signal hues (see the `-dark` t
 **Body Font:** Segoe UI Variable Text (with Segoe UI, system-ui, -apple-system, Helvetica Neue, sans-serif)
 **Numeral Font:** JetBrains Mono (embedded, with ui-monospace, Cascadia Mono, Consolas as fallback), always with tabular figures
 
-**Character:** a plain system sans for words and a system mono for figures, so columns of counts, ids and dates line up like a departure board. No display face; the largest type is the 28px KPI figure. The mono is JetBrains Mono (SIL OFL 1.1), a Basic Latin subset in 400 and 600 embedded as base64 in templates/board.html; see THIRD_PARTY_NOTICES.md.
+**Character:** a plain system sans for words and a system mono for figures, so columns of counts, ids and dates line up like a departure board. No display face. The mono is JetBrains Mono (SIL OFL 1.1), a Basic Latin subset in 400 and 600 embedded as base64 in templates/board.html; see THIRD_PARTY_NOTICES.md.
 
 ### Hierarchy
-- **Brand** (700, 16px, 0.01em): "get*Pbi*Wright" in the shell; the middle word is a light teal.
-- **Title** (600, 15px): panel headings.
-- **KPI figure** (mono 600, 28px, 1.1, -0.02em): the six tile values.
-- **Station count** (mono 600, 16px): count under each roundel; zero counts drop to 400 in Mute.
-- **Body** (400, 14px, 1.45): page default, next-action text.
-- **Table** (400, 13px): table cells and the glossary.
-- **Label** (600, 12px): column heads, station names, buttons, theme switch; captions and KPI sub-lines are 12px 400 in Ink-2, KPI labels 11.5px, kind tags 11px 400 in Ink-2, the client-visible tag 11px 600.
-- **Numeral** (mono, 11-12px): REQ chips, ids (`rowh`, mono 600), dates, model object names, costs.
+- **Next line** (600, 22px, 1.3): the one next thing. The largest type on the page.
+- **Week sentence** (400, 20px, figures in mono 600): Insights and the global board open with a sentence, not with figure tiles.
+- **Panel item title** (600, 18px), **Brand** (700, 16px), **Row title** (400, 15px), **Heading** (600, 15px).
+- **Body** (400, 14px, 1.45), **Table** and **Button** (13px), **Label** and row facts (12px in Ink-2).
+- **Numeral** (mono, 12px): ids, dates, model object names, costs.
 
 ### Named Rules
 **The Tabular Rule.** Every number, requirement id, date, duration, cost and model object is set in the mono with `tabular-nums`. Words stay in the sans.
 
 ## Layout
 
-A single centred column (max 1600px, 16px gap, 28px side padding) in a fixed story order: next-action strip, KPI strip, delivery line, then paired panels (status x priority beside traceability; evidence coverage beside activity), the Work table, sessions (consultant only), plain-words glossary, footer.
+A single centred column (max 1600px, 28px side padding). Work tab: next line, delivery line, then the work list beside a 400px sticky panel. The panel shows "Where you left off" and the inbox until something is selected or a new requirement is started.
 
-- **Delivery line grid:** a 220px sticky label column ("All work", item count) plus eight stations at `minmax(96px, 1fr)`, minimum 1000px wide; the panel scrolls sideways rather than squeezing stations.
-- **Panels:** header row 12px 16px with a hairline under it; body 14px 16px.
-- **KPI strip:** one bordered strip of six equal tiles divided by 1px rules, not six cards.
-- **≤1100px:** KPIs go to 3 columns; paired panels stack to one column.
-- **≤640px:** page and shell padding drop to 12px; KPIs go to 2 columns; the line's label sits above the line as a full-width row, stations fixed at 84px (672px minimum, scrolls); search input goes full width; the heatmap stacks; the next-action strip wraps.
-- **Print:** the theme switch and table tools hide; ground turns white.
+- **1099px and below:** one column. An open panel covers the page (the rest is inert, Esc or Close returns to the row).
+- **640px and below:** 12px page padding, tabs on their own row, 44px targets, 16px inputs. Only the delivery line and wide tables scroll sideways, inside their own box.
+- **Print:** the tabs, theme switch, filters, buttons and panel hide; the ground turns white.
 
 ## Elevation & Depth
 
@@ -228,51 +213,39 @@ Flat. There are no shadows anywhere. Depth comes from three tonal layers: navy s
 
 ## Shapes
 
-Small, firm corners: 2px for matrix squares and heat cells, 3px for chips, tags and state markers, 4px for buttons, inputs, the theme switch and the audit-chain badge, 6px for panels and the KPI strip. The only round shapes are the station roundels and the shell pills; roundness is reserved for those. Lines are thick straight bars (7px on the delivery line, 6px in the line key) with no curves.
+Small, firm corners: 2px for matrix squares and heat cells, 3px for chips, tags and state markers, 4px for buttons, inputs and forms, 6px for panels. The only round shapes are the station roundels and the shell pills; roundness is reserved for those. Lines are thick straight bars (5px on the delivery line) with no curves.
 
 ## Components
 
 ### Shell header
-Navy band, wrapping flex row: brand, workspace name, optional pills (agent level, "Client view"), project select, then generated time, audit-chain badge (green outline with check, or red fill with warning triangle when broken) and the Light/Dark switch. Selects are 32px tall, 4px corners, white 33% outline.
+Navy band: brand, workspace, project select, the Work and Insights tabs (pressed tab has a light teal underline), then the connection state and the Light/Dark switch. The state is "Live" with a filled dot, "Not connected" with a ring, or "Snapshot of <time>". The audit log appears here only when it is broken.
 
-### Light/Dark switch
-A two-segment group (`role="group"`, `aria-label="Theme"`) in the shell, on both the workspace and global boards: white 33% outline, 4px corners, 30px segments in 12px 600. Unpressed segments are Shell Dim and brighten to Shell Ink on hover; the pressed segment (`aria-pressed="true"`) is Shell Ink fill with navy text. The choice is stored in `localStorage` under `pbi-board-theme`; with nothing stored the OS setting rules and the switch reflects it.
+### Next line
+A 14px state marker (hatched when stuck or waiting), the sentence, a line saying why, and up to three buttons: Details, the action that settles it, and New requirement (the only primary button in the row).
 
-### Next-action strip
-One bordered row: a 16px state marker (hatched for broken/blocked/waiting), a bold lead word ("Fix first", "Next", "Tell the client", "All clear") and the action text. Broken or blocked turns the border and lead red over a faint red wash; clear turns the border green.
+### Delivery line (signature)
+23px roundels with a 3.5px teal ring on a 5px bar: **ring** (nothing here), **solid** (work here), **hatch** (red, something is blocked or put off), **check** (Completed). Each station is a filter button with `aria-pressed` and a full `aria-label`. The same roundel at 15px marks the state of each row.
 
-### KPI tiles
-Six buttons in one strip: Open work, Awaiting approval, Blocked, Missing proof, Done this week (sub-line: n client-visible) and Time & cost this week (client view: Completed). Each has a label, 28px mono figure and sub-line. Hover is the Rule-2 wash; pressed (`aria-pressed`) is the teal wash; the Blocked tile turns its figure red and carries a small hatched marker. Clicking filters the Work table and scrolls to it. Global-board tiles are static (no hover, default cursor).
+### Work row
+One button per row: roundel, id, title, date; under the title the reason it needs attention (bold; red only when stuck), then status, priority, type, project and the amber client-visible tag. Later and Earlier are closed `details`.
 
-### Station roundels (signature)
-28px circles with a 4px teal ring, sitting on the line bar:
-- **Ring** (white fill): nothing at this station yet.
-- **Solid** (teal fill): work at this station.
-- **Hatch** (red ring, 45-degree red and surface stripes): something here is blocked or deferred.
-- **Done** (teal fill with a white check): Completed.
-Each station is a button; hover washes Rule-2, pressed washes teal. The same roundel at 14px (2.5px ring) is the status badge in tables, and at 18px in Ink-2 in the legend, which always appears under the line.
+### Panel
+Item: title, state, the reason it needs you, one primary action, then Change, Move, Put on hold and Add proof as outline buttons that open one small form in place. Below: what was asked, done when, what the agent understood, model objects, proof, relations, history. A form with typed text is never redrawn by a refresh.
 
-### REQ chips
-Mono 11px id in a 1px teal outline on white, 3px corners, up to three per station (stuck ones first) plus a dashed "+n" chip. A disrupted chip is red, bold, with a small hatched square and the word "blocked" or "deferred".
+### New requirement
+Title, "What do you need?", "How will we know it is done?", type and priority. Live: Save requirement. Snapshot or lost connection: Copy for your agent, with a line saying how to get a board that saves.
 
-### Matrices
-- **Status x priority:** count cells 36px tall, tinted teal by intensity (12% to 72%), white text above ~45%; a hatched red corner mark flags stuck items; each cell is a filter button.
-- **Traceability and evidence:** 13px teal squares when present, dashed Mute outline when missing; screen-reader text says yes or missing.
-
-### Activity
-One strip, "All work": registry events per day over 12 weeks, 11px cells in 7 rows, teal at opacity 0.25 to 1 by volume, Rule-2 when empty.
-
-### Work table and panels
-White panel, 6px corners, 1px rule; heads 12px 600 Ink-2 with a rule under them; rows 7px 10px with Rule-2 separators. The title cell carries an Ink-2 kind tag and, when it applies, the amber "client-visible" outline tag. Filter inputs and selects are 32px, 4px corners, rule outline.
+### Insights
+Week sentence, model health, step and priority, activity (84 days), proof, what touches what, facts, sessions, plain words. Counts and ids are links back to the work.
 
 ### Client view
-The `--client` copy keeps the same structure but drops the Sessions panel, the time/cost KPI (replaced by "Completed: delivered in total") and the agent-level pill, adds a "Client view" pill, and speaks to the client: "waiting for your yes", "on hold", "Note" instead of "Tell the client".
+Same structure without actions, sessions, cost, level, history, inbox and requirement wording. It speaks to the client: "Waiting for your yes".
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** encode every state twice: roundel fill (ring, solid, hatch, check) plus words or a hatch, never colour alone.
-- **Do** make every station, KPI tile and matrix cell a real filter with `aria-pressed` and a full `aria-label`.
+- **Do** make every station and matrix cell a real filter with a full `aria-label`.
 - **Do** set every figure, id, date and cost in the tabular mono.
 - **Do** keep the global board to counts only; no titles, task names or model objects leave a workspace.
 - **Do** honour `prefers-reduced-motion` (all transitions off, scrolls become instant) and print (tools hidden, white ground).

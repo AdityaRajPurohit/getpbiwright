@@ -25,7 +25,7 @@ export default function run(args, ctx) {
     ctx.out(JSON.stringify({ findings, errors, warnings, unusedChecked }, null, 2) + '\n');
   } else {
     for (const f of findings) ctx.out(`${f.file}:${f.line}: ${f.severity} ${f.rule} ${f.subject}: ${f.message}\n`);
-    if (!unusedChecked) ctx.out('note: no report folder found, so unused table/column checks were skipped\n');
+    if (!unusedChecked) ctx.out('note: a model without a report was found, so its unused table/column checks were skipped\n');
     ctx.out(`${errors} errors, ${warnings} warnings\n`);
   }
   return errors ? 1 : 0;

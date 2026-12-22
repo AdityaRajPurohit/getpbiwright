@@ -1,7 +1,6 @@
 import { join } from 'node:path';
-import { readFileSync, renameSync, rmSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
-import { writeJson } from './fsutil.js';
+import { readFileSync, renameSync } from 'node:fs';
+import { sleep, writeAtomic } from './fsutil.js';
 import { readSettings } from './workspace.js';
 
 export const LEVELS = ['lite', 'full', 'strict', 'off'];
@@ -40,26 +39,8 @@ export function getLevel(root) {
   try { const d = readSettings(root).level; return LEVELS.includes(d) ? d : 'full'; } catch { return 'full'; }
 }
 
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
-
-// Atomic write (tmp + rename) so a concurrent reader never sees a truncated file.
-function save(root, state) {
-  const tmp = `${file(root)}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-  try {
-    writeJson(tmp, state);
-    for (let i = 0; ; i++) {
-      try { renameSync(tmp, file(root)); return; } catch (e) {
-        // Windows: another process holds the target briefly; retry before giving up.
-        if (!BUSY.has(e.code) || i >= 4) throw e;
-        sleep(5 + Math.floor(Math.random() * 15));
-      }
-    }
-  } catch {
-    try { rmSync(tmp, { force: true }); } catch { /* ignore */ }
-    writeJson(file(root), state);
-  }
-}
+// Atomic, so a concurrent reader never sees a truncated file.
+const save = (root, state) => writeAtomic(file(root), JSON.stringify(state, null, 2) + '\n');
 
 const cap = (sessions) =>
   Object.fromEntries(Object.entries(sessions).sort((a, b) => (b[1]?.startedMs ?? 0) - (a[1]?.startedMs ?? 0)).slice(0, MAX_SESSIONS));

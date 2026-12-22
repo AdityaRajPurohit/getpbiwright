@@ -13,6 +13,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+      - run: node scripts/smoke.js
   version:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

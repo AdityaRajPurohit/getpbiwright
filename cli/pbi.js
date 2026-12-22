@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { commandHelp } from './lib/help.js';
+import { VERSION } from './lib/version.js';
 
 const HELP = `getPbiWright, by getDataWright: lean agent mode for Power BI
 
@@ -11,7 +14,7 @@ Commands:
   new       add a report folder
   kb        manage the knowledge base
   req       capture and track requirements
-  board     write the delivery board (.getpbiwright/board.html)
+  board     open the delivery board (--open), where you can also add requirements
   organize  move an existing folder into the workspace layout
   mode      show or set the level (lite|full|strict|off)
   install   install agent rules and hooks
@@ -21,7 +24,8 @@ Commands:
   help      show this help
 
 Options:
-  --version  print the version
+  --version        print the version
+  <command> --help  help for one command
 `;
 
 const defaultCtx = () => ({
@@ -33,15 +37,10 @@ const defaultCtx = () => ({
 export async function main(argv, ctx = defaultCtx()) {
   const [name, ...args] = argv;
   if (name === '--version' || name === '-v') {
-    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    ctx.out(pkg.version + '\n');
+    ctx.out(`${VERSION}\n`);
     return 0;
   }
   if (!name || name === 'help' || name === '--help' || name === '-h') {
-    ctx.out(HELP);
-    return 0;
-  }
-  if (args.includes('--help') || args.includes('-h')) {
     ctx.out(HELP);
     return 0;
   }
@@ -49,6 +48,12 @@ export async function main(argv, ctx = defaultCtx()) {
   if (!file || !existsSync(file)) {
     ctx.err(`unknown command: ${name}\n`);
     return 2;
+  }
+  // Words after `--` are the user's text, not flags.
+  const flags = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
+  if (flags.includes('--help') || flags.includes('-h')) {
+    ctx.out(await commandHelp(name) ?? HELP);
+    return 0;
   }
   try {
     return await (await import(file.href)).default(args, ctx);
@@ -59,4 +64,19 @@ export async function main(argv, ctx = defaultCtx()) {
 }
 
 const entry = process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href;
-if (import.meta.url === entry) process.exitCode = await main(process.argv.slice(2));
+if (import.meta.url === entry) {
+  process.exitCode = await main(process.argv.slice(2));
+  await warnSwitchedOff(process.argv[2]);
+}
+
+// A plugin that is installed but switched off cannot say so itself. On stderr, so output meant for a program stays
+// clean; install, update and doctor deal with it themselves. Never fails a command.
+async function warnSwitchedOff(name) {
+  if (!name || ['install', 'update', 'doctor'].includes(name)) return;
+  try {
+    const { pluginSwitchedOff } = await import('./lib/claude-plugins.js');
+    const { findWorkspace } = await import('./lib/workspace.js');
+    const root = findWorkspace(process.cwd());
+    if (root && pluginSwitchedOff(homedir(), root).length) process.stderr.write('getPbiWright plugin is switched off in Claude Code: run pbi update\n');
+  } catch { /* a warning only */ }
+}
