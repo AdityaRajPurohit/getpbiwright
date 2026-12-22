@@ -102,7 +102,7 @@ function nextAction(projects, client = false) {
   const b = all.find((r) => r.open && r.blockedWhy);
   // "hold: blocked" says nothing new next to "blocked"; a depends_on reason does.
   const why = b && b.blockedWhy.replace(/^hold:\s*/, '');
-  const at = (r) => ({ id: r.id, project: r.project });
+  const at = (r) => ({ id: r.id, project: r.project, title: r.title });
   if (b) return { ...at(b), tone: 'blocked', text: client ? `${b.id} ${b.title} is on hold${why === 'blocked' ? '' : ` (${why})`}.` : `${b.id} ${b.title} is blocked${why === 'blocked' ? '' : ` (${why})`}. Unblock it or tell the client.` };
   const a = projects.flatMap((p) => p.awaiting.map((id) => all.find((r) => r.id === id && r.project === p.name)))[0];
   if (a) return { ...at(a), tone: 'waiting', text: client ? `${a.id} ${a.title} waits for your approval.` : `${a.id} ${a.title} is waiting for a yes. Ask the client, then record who agreed and when.`, cmd: `pbi req approve ${a.id} --project ${quoted(a.project)} --evidence "..."` };
@@ -121,6 +121,12 @@ function nextAction(projects, client = false) {
 function recentFacts(root, n = 6) {
   return listFacts(root).map((f) => ({ file: f.file, type: f.meta.type ?? '', subject: f.meta.subject ?? '', verified: f.meta.verified ?? '', body: f.body.trim().split('\n')[0].slice(0, 200) }))
     .sort((a, b) => b.verified.localeCompare(a.verified)).slice(0, n);
+}
+
+// What the band shows: the counts, the one next thing and the projects a new requirement can go to.
+export function bandSummary(root) {
+  const projects = listProjects(root);
+  return { ...boardSummary(root), next: nextAction(projects.map((p) => projectData(root, p))), projects };
 }
 
 export function boardData(root, o = {}) {

@@ -7,6 +7,9 @@ export type Summary = {
   doneWeek: number
   clientVisibleWeek: number
   chainOk: boolean
+  // The one next thing, and the project folders. Absent from a CLI older than 0.4.0.
+  next?: { tone: string; text: string; id?: string; project?: string; title?: string }
+  projects?: string[]
 }
 
 export type Band = {
@@ -32,6 +35,8 @@ export type Band = {
   ctxPct: number | null
   // Objects a Save state press asked Claude to log; cleared from `objects` when that turn ends.
   pendingSave: string[]
+  // Goes up when a form in the Details pane was saved, so its fields start empty again.
+  form: number
 }
 
 declare module 'claude-code' {

@@ -60,3 +60,14 @@ test('TMDL paths give the file name; other files give nothing', () => {
   assert.equal(tmdlObject('D:\\p\\Sales.SemanticModel\\definition\\tables\\financials.tmdl'), 'financials')
   assert.equal(tmdlObject('D:/p/Sales.Report/definition/pages/x/visual.json'), undefined)
 })
+
+test('headline: one thing, most urgent first, in plain words', async () => {
+  const { headline } = await import('../hooks/band/objects.ts')
+  const s = { open: 2, awaiting: 0, blocked: 0, clientVisibleWeek: 0, chainOk: true }
+  assert.deepEqual(headline(s, 0), { text: 'Nothing needs you, 2 open', tone: 'quiet' })
+  assert.equal(headline({ ...s, awaiting: 2 }, 0).text, '2 waiting for a yes')
+  assert.equal(headline({ ...s, awaiting: 1, next: { tone: 'waiting', id: 'REQ-001', title: 'Margin' } }, 0).text, 'Needs a yes: REQ-001 Margin')
+  assert.deepEqual(headline({ ...s, awaiting: 2 }, 1), { text: '1 model change to log', tone: 'warning' })
+  assert.equal(headline({ ...s, blocked: 1 }, 3).tone, 'error', 'a CLI without `next` still works')
+  assert.match(headline({ ...s, blocked: 1, chainOk: false }, 3).text, /Audit log broken/)
+})
