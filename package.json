@@ -1,6 +1,16 @@
 {
   "name": "getpbiwright",
-  "version": "0.3.3",
+  "version": "0.4.0",
+  "description": "Makes your AI agent work like a senior Power BI developer: lean rules, a private knowledge base, a model audit, requirements and a live board. For Claude Code, Codex, Cursor, Copilot, Gemini CLI and more.",
+  "keywords": ["power-bi", "powerbi", "dax", "tmdl", "pbip", "semantic-model", "microsoft-fabric", "ai-agent", "claude-code", "codex", "cursor", "github-copilot", "gemini-cli", "mcp", "agent-skills", "cli"],
+  "homepage": "https://github.com/AdityaRajPurohit/getpbiwright#readme",
+  "bugs": "https://github.com/AdityaRajPurohit/getpbiwright/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AdityaRajPurohit/getpbiwright.git"
+  },
+  "license": "MIT",
+  "author": "getDataWright (https://getdatawright.com)",
   "type": "module",
   "bin": { "pbi": "cli/pbi.js" },
   "engines": { "node": ">=22" },
@@ -8,5 +18,5 @@
     "test": "node --test \"tests/**/*.test.js\"",
     "build:rules": "node scripts/build-rules.js"
   },
-  "files": ["bin/", "cli/", "hooks/", "rules/", "skills/", "templates/", "adapters/", "patterns/", "examples/", "commands/", ".claude-plugin/", "gemini-extension.json", "GEMINI.md", ".opencode/", "LICENSE", "README.md", "INSTALL.md"]
+  "files": ["bin/", "cli/", "hooks/", "rules/", "skills/", "templates/", "adapters/", "patterns/", "examples/", "commands/", ".claude-plugin/", "gemini-extension.json", "GEMINI.md", ".opencode/", "LICENSE", "README.md", "INSTALL.md", "THIRD_PARTY_NOTICES.md"]
 }
