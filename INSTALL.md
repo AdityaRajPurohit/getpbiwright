@@ -2,6 +2,8 @@
 
 Requires Node 22+. Client data never leaves your workspace. `pbi doctor` asks npm for the latest versions, and the MCP servers are downloaded through `npx`; neither sends client data.
 
+**Windows and Linux:** everything works. **macOS:** the CLI, knowledge base, audit, requirements and board work. Live model editing does not, because Microsoft ships its Power BI modeling MCP server for Windows and Linux only.
+
 Agents marked **verified** have an adapter checked against that agent's documented format. **Generated, community-tested** adapters follow the documented format but are not yet confirmed by users; please report problems.
 
 ## Claude Code (verified)
@@ -26,6 +28,8 @@ If there is no `claude` CLI at all, run in your workspace: `npm i -g getpbiwrigh
 
 The marketplace also lists Microsoft's `powerbi-authoring` plugin. Install it with `/plugin install powerbi-authoring@getpbiwright`.
 
+The plugin also starts Microsoft's `fabric` MCP server. Because the plugin is installed for your user, that server starts in every project. To switch it off for one project, use `/mcp` there.
+
 **Status line (optional).** Add to `~/.claude/settings.json`:
 
 ```json
@@ -44,21 +48,23 @@ No-install alternative: replace `pbi` with `npx getpbiwright` (the agent must do
 
 `install` writes into the workspace folder. Files marked "block" are shared: only the text between `<!-- getpbiwright:start -->` and `<!-- getpbiwright:end -->` is managed, everything else is kept. Where an MCP config is written, your existing entries are kept. Where the agent has no known MCP config path, `pbi install` prints a snippet to paste into that agent's settings.
 
-| Agent | `<id>` | Status | Rules file | MCP config |
-|---|---|---|---|---|
-| OpenAI Codex | `codex` | verified | `AGENTS.md` (block) | snippet for `~/.codex/config.toml` |
-| Cursor | `cursor` | verified | `.cursor/rules/getpbiwright.mdc` | `.cursor/mcp.json` |
-| GitHub Copilot (VS Code) | `copilot` | verified | `.github/copilot-instructions.md` (block) | `.vscode/mcp.json` |
-| Gemini CLI | `gemini` | verified | `GEMINI.md` (block) | `.gemini/settings.json` |
-| Windsurf | `windsurf` | generated, community-tested | `.windsurf/rules/getpbiwright.md` | snippet |
-| Kiro | `kiro` | generated, community-tested | `.kiro/steering/getpbiwright.md` | `.kiro/settings/mcp.json` |
-| Cline | `cline` | generated, community-tested | `.clinerules/getpbiwright.md` | snippet |
-| OpenCode | `opencode` | generated, community-tested | `AGENTS.md` (block) | snippet |
-| Qoder | `qoder` | generated, community-tested | `.qoder/rules/getpbiwright.md` | snippet |
+| Agent | `<id>` | Status | Rules file | Skills folder | MCP config |
+|---|---|---|---|---|---|
+| OpenAI Codex | `codex` | verified | `AGENTS.md` (block) | `.agents/skills/` | `.codex/config.toml` |
+| Cursor | `cursor` | verified | `.cursor/rules/getpbiwright.mdc` | `.agents/skills/` | `.cursor/mcp.json` |
+| GitHub Copilot (VS Code) | `copilot` | verified | `.github/copilot-instructions.md` (block) | `.github/skills/` | `.vscode/mcp.json` |
+| Gemini CLI | `gemini` | verified | `GEMINI.md` (block) | `.agents/skills/` | `.gemini/settings.json` |
+| Antigravity | `antigravity` | generated, community-tested | `AGENTS.md` (block) | `.agents/skills/` | `.agents/mcp_config.json` |
+| Windsurf | `windsurf` | generated, community-tested | `.windsurf/rules/getpbiwright.md` | `.agents/skills/` | snippet |
+| Kiro | `kiro` | generated, community-tested | `.kiro/steering/getpbiwright.md` | `.kiro/skills/` | `.kiro/settings/mcp.json` |
+| Cline | `cline` | generated, community-tested | `.clinerules/getpbiwright.md` | `.cline/skills/` | snippet |
+| OpenCode | `opencode` | generated, community-tested | `AGENTS.md` (block) | `.agents/skills/` | snippet |
+| Qoder | `qoder` | generated, community-tested | `.qoder/rules/getpbiwright.md` | `.qoder/skills/` | snippet |
 
-The two MCP servers written or printed: `powerbi-modeling` (`@microsoft/powerbi-modeling-mcp@latest`) and `fabric` (`@microsoft/fabric-mcp@latest`). `@latest` means they update on every launch.
-
-**Antigravity** needs no `pbi install` step. It reads the `AGENTS.md` that `pbi init` writes into the workspace, which tells it to read `kb/INDEX.md` and run `pbi kb find` first (checked 2026-12-19 in a read-only run: it read both files and planned the KB search before touching the model). Add the two MCP servers in Antigravity's own MCP settings, using the snippet that `pbi install --agent codex` prints as a guide.
+- **Codex** reads `.codex/config.toml` only in a project you have marked as trusted. It asks the first time you open the folder.
+- **Skills** are the ten `pbi-*` skills (`pbi-req`, `pbi-save`, `pbi-audit` and so on). Add `--no-skills` to leave them out. If you edit one, `pbi update` leaves your version alone.
+- **MCP servers** written or printed: `powerbi-modeling` (`@microsoft/powerbi-modeling-mcp@latest`) and `fabric` (`@microsoft/fabric-mcp@latest`). `@latest` means they update on every launch.
+- **Upgrade:** `npm i -g getpbiwright`, then `pbi update` in the workspace. It refreshes the rules and skills that are already there.
 
 ## GitHub Copilot (VS Code) in 5 steps
 
@@ -74,6 +80,10 @@ If Desktop shows "Fix this" errors after a file-level edit, close Desktop withou
 
 Installing into a folder that already has your own layout (for example `Projects/X/MasterDataset`, `kb/db/schema`)? Run `pbi organize` after install: it shows a plan, asks `y/N`, moves the folders into the getpbiwright layout with `git mv`, rewrites path mentions in your docs, and can be undone with `pbi organize --undo <journal>`. Close Power BI Desktop first. Then run `pbi kb catalog` to index your models.
 
+## Live board
+
+`pbi board --open` starts a small server on your own machine (127.0.0.1 only) and opens the board. Requirements you type there are saved in `projects/<P>/requirements/`. It stops by itself when idle. If no server can start, the board opens as a read-only page.
+
 ## Check
 
 ```
@@ -85,4 +95,4 @@ Reports versions, whether Microsoft's `powerbi-authoring` plugin is installed, a
 ## Uninstall
 
 - **Claude Code:** `/plugin uninstall getpbiwright@getpbiwright`. Remove the `statusLine` entry from `~/.claude/settings.json` if you added it. Your workspace and `kb/` stay.
-- **Other agents:** delete the rules files from the table above that `pbi install` wrote. For shared files (`AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md`) remove only the lines between the getpbiwright markers, markers included. Remove the `powerbi-modeling` and `fabric` entries from the MCP config (or the snippet you pasted). Your workspace and `kb/` stay.
+- **Other agents:** delete the rules files from the table above that `pbi install` wrote, and the `pbi` and `pbi-*` folders inside the skills folder. For shared files (`AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md`) remove only the lines between the getpbiwright markers, markers included. Remove the `powerbi-modeling` and `fabric` entries from the MCP config (or the snippet you pasted). Your workspace and `kb/` stay.

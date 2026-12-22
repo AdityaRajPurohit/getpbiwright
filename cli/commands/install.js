@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { findWorkspace } from '../lib/workspace.js';
 import { installAgent, agentIds, removeClaudeFiles } from '../lib/install.js';
 import { installSkills, installMainPlugin, removeOtherCopies } from '../lib/claude-plugins.js';
-import { pluginInstalled } from '../lib/doctor.js';
+import { pluginInstalled, NO_MODELING_ON_MAC } from '../lib/doctor.js';
 import { organizeHint } from '../lib/organize.js';
 
 export default function run(args, ctx) {
@@ -11,6 +11,7 @@ export default function run(args, ctx) {
   if (!id) { ctx.err(`usage: pbi install --agent <${[...agentIds(), 'all'].join('|')}>\n`); return 2; }
   const root = findWorkspace(ctx.cwd);
   if (!root) { ctx.err('not in a getPbiWright workspace (run pbi init)\n'); return 1; }
+  if ((ctx.platform ?? process.platform) === 'darwin') ctx.err(`note: powerbi-modeling MCP: ${NO_MODELING_ON_MAC}\n`);
   if (id === 'claude') {
     const code = setupClaude(ctx, root, { skills: !args.includes('--no-skills') });
     const hint = organizeHint(root);
@@ -29,7 +30,7 @@ export default function run(args, ctx) {
   let code = 0;
   for (const a of id === 'all' ? agentIds().filter((x) => x !== 'claude' && x !== 'claude-md') : [id]) {
     try {
-      const r = installAgent(root, a, { skipServers });
+      const r = installAgent(root, a, { skipServers, skills: !args.includes('--no-skills') });
       for (const p of r.written) ctx.out(`wrote ${p}\n`);
       if (r.printed) ctx.out(`${a}:\n${r.printed}\n`);
     } catch (e) {

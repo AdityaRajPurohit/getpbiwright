@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { AGENTS, MCP_SERVERS, REPO_SLUG, MARKETPLACE, renderAdapter, tomlString } from './agents.js';
 import { readText } from './fsutil.js';
+import { writeSkills } from './agent-skills.js';
 
 const START = '<!-- getpbiwright:start -->';
 const END = '<!-- getpbiwright:end -->';
@@ -78,23 +79,36 @@ function planMcp(path, text, key, withType, skip = []) {
   return { next: changed ? JSON.stringify(cfg, null, indent) + '\n' : null, notes };
 }
 
+const tomlServer = (n, d) => `[mcp_servers.${n}]\ncommand = ${tomlString(d.command)}\nargs = [${d.args.map(tomlString).join(', ')}]\n`;
+
+// Codex's project config. Our tables go at the end, where they cannot land inside another table; servers that are
+// already there stay as they are, and a file that defines mcp_servers in another way is left alone.
+function planToml(path, text) {
+  const heads = text.split('\n').map((l) => /^\s*\[\s*mcp_servers\s*\.\s*["']?([\w-]+)["']?/.exec(l)?.[1]).filter(Boolean);
+  const other = text.split('\n').some((l) => /mcp_servers/.test(l.replace(/#.*$/, '')) && !/^\s*\[\s*mcp_servers\s*\./.test(l));
+  const missing = Object.entries(MCP_SERVERS).filter(([n]) => !heads.includes(n));
+  const add = missing.map(([n, d]) => tomlServer(n, d)).join('\n');
+  // A multi-line string left open would swallow what is appended.
+  const open = [/"""/g, /'''/g].some((q) => (text.match(q) ?? []).length % 2);
+  if (other || open) return { next: null, notes: [`${path} has an unexpected shape; not modified. Add these servers by hand:\n${add}`] };
+  const trusted = 'Codex reads this project config only in folders you trust: say yes when it asks.';
+  if (!missing.length) return { next: null, notes: [] };
+  return { next: `${text.trim() ? `${text.replace(/\s+$/, '')}\n\n` : ''}${add}`, notes: [trusted] };
+}
+
 function snippet(id) {
-  if (id === 'codex') {
-    const toml = Object.entries(MCP_SERVERS).map(([n, d]) =>
-      `[mcp_servers.${n}]\ncommand = ${tomlString(d.command)}\nargs = [${d.args.map(tomlString).join(', ')}]`).join('\n\n');
-    return `${toml}\n(paste into ~/.codex/config.toml)`;
-  }
   const json = JSON.stringify({ mcpServers: MCP_SERVERS }, null, 2);
   const where = {
-    windsurf: "Windsurf's MCP config (~/.codeium/windsurf/mcp_config.json)",
+    windsurf: "Windsurf's MCP settings (in Devin Desktop, its successor: .devin/mcp_config.json)",
     cline: "Cline's MCP settings (MCP Servers > Configure)",
-    opencode: 'the "mcp" section of opencode.json (OpenCode uses its own schema: type "local", command as an array; adapt this)',
+    opencode: 'the "mcp" section of opencode.json, in the form your OpenCode version uses: type "local", command as one array, see opencode.ai/docs/mcp-servers',
     qoder: "Qoder's MCP settings",
   }[id];
   return `${json}\n(paste into ${where})`;
 }
 
 // opts.skipServers: MCP server names to leave out because another installed plugin already provides them.
+// opts.skills: false leaves the skills out. opts.rulesOnly: refresh the rules, touch nothing else (pbi update).
 export function installAgent(root, agentId, opts = {}) {
   const id = String(agentId).toLowerCase();
   const a = Object.hasOwn(AGENTS, id) ? AGENTS[id] : null;
@@ -114,9 +128,12 @@ export function installAgent(root, agentId, opts = {}) {
     const fresh = renderAdapter(id, readText(RULES));
     stage(a.rulesPath, raw, a.rulesMode === 'block' ? mergeBlock(a.rulesPath, raw.replace(/\r\n/g, '\n'), fresh) : fresh);
   }
-  if (a.mcp) {
+  if (opts.rulesOnly) {
+    // nothing else
+  } else if (a.mcp) {
     const raw = readText(join(root, a.mcp.path));
-    const { next, notes: n } = planMcp(a.mcp.path, raw.replace(/\r\n/g, '\n'), a.mcp.key, a.mcp.key === 'servers', opts.skipServers);
+    const text = raw.replace(/\r\n/g, '\n');
+    const { next, notes: n } = a.mcp.key === 'toml' ? planToml(a.mcp.path, text) : planMcp(a.mcp.path, text, a.mcp.key, a.mcp.key === 'servers', opts.skipServers);
     stage(a.mcp.path, raw, next);
     notes.push(...n);
   } else {
@@ -126,7 +143,13 @@ export function installAgent(root, agentId, opts = {}) {
     mkdirSync(dirname(join(root, p.rel)), { recursive: true });
     writeFileSync(join(root, p.rel), p.text, 'utf8');
   }
-  return { written: plan.map((p) => p.rel), printed: notes.join('\n') };
+  const written = plan.map((p) => p.rel);
+  if (a.skills && opts.skills !== false && !opts.rulesOnly) {
+    const s = writeSkills(root, a.skills);
+    if (s.written.length) written.push(`${a.skills}/ (${s.written.length} skills)`);
+    if (s.kept.length) notes.push(`kept your own version of ${s.kept.join(', ')}`);
+  }
+  return { written, printed: notes.join('\n') };
 }
 
 // Once the getpbiwright plugin is in, it loads the rules and brings the MCP servers: the CLAUDE.md block and our

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { findWorkspace } from '../lib/workspace.js';
 import { installAgent, staleRules, hasClaudeBlock } from '../lib/install.js';
+import { staleSkills, writeSkills } from '../lib/agent-skills.js';
 import { mainPluginCopies } from '../lib/claude-plugins.js';
 import { pluginInstalled } from '../lib/doctor.js';
 import { MCP_SERVERS } from '../lib/agents.js';
@@ -49,11 +50,17 @@ export default function run(args, ctx) {
   for (const s of staleRules(root)) {
     if (s.agent === 'claude' || s.agent === 'claude-md') continue;
     try {
-      for (const p of installAgent(root, s.agent).written) ctx.out(`wrote ${p}\n`);
+      // Rules only: AGENTS.md is shared, so the agent named here may not be the one in use.
+      for (const p of installAgent(root, s.agent, { rulesOnly: true }).written) ctx.out(`wrote ${p}\n`);
     } catch (e) {
       ctx.err(`error ${s.agent}: ${e.message}\n`);
       code = 1;
     }
+  }
+  for (const dir of staleSkills(root)) {
+    const { written, kept } = writeSkills(root, dir);
+    if (written.length) ctx.out(`wrote ${dir}/ (${written.length} skills)\n`);
+    if (kept.length) ctx.out(`kept your own version of ${kept.join(', ')}\n`);
   }
   if (code === 0) ctx.out('pbi update: done\n');
   return code;

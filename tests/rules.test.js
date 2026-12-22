@@ -27,7 +27,7 @@ test('file adapters end with exactly one newline', () => {
 });
 
 test('agents table matches the contract', () => {
-  assert.deepEqual(Object.keys(AGENTS), ['claude', 'claude-md', 'codex', 'cursor', 'copilot', 'gemini', 'windsurf', 'kiro', 'cline', 'opencode', 'qoder']);
+  assert.deepEqual(Object.keys(AGENTS), ['claude', 'claude-md', 'codex', 'cursor', 'copilot', 'gemini', 'windsurf', 'kiro', 'cline', 'opencode', 'qoder', 'antigravity']);
   assert.equal(AGENTS.claude.rulesPath, null);
   assert.equal(AGENTS.copilot.mcp.key, 'servers');
   assert.equal(AGENTS.windsurf.verified, false);

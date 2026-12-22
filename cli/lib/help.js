@@ -20,7 +20,7 @@ const TEXT = {
   full    apply the rules (default)
   strict  nothing new in the model until the searches that found nothing are shown
   off     rules inactive`,
-  install: `usage: pbi install --agent <claude|codex|cursor|copilot|gemini|windsurf|kiro|cline|opencode|qoder|claude-md|all>
+  install: `usage: pbi install --agent <claude|codex|cursor|copilot|gemini|windsurf|kiro|cline|opencode|qoder|antigravity|claude-md|all>
   Writes the rules, skills and MCP settings that agent reads. --no-skills leaves the skills out.`,
   update: `usage: pbi update
   Brings the agent setup in this workspace to the installed version. Run after npm i -g getpbiwright.`,

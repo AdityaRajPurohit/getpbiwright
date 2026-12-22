@@ -27,7 +27,7 @@ test('cursor merges BOM-prefixed mcp.json and is idempotent', () => {
   assert.equal(rd(d, '.cursor/rules/getpbiwright.mdc'), b);
 });
 
-test('codex keeps user text, one block, prints toml', () => {
+test('codex keeps user text, one block, writes the project config', () => {
   const d = ws();
   writeFileSync(join(d, 'AGENTS.md'), '# Mine\nkeep me\n');
   const r = installAgent(d, 'codex');
@@ -35,7 +35,8 @@ test('codex keeps user text, one block, prints toml', () => {
   const t = rd(d, 'AGENTS.md');
   assert.ok(t.startsWith('# Mine\nkeep me\n\n<!-- getpbiwright:start -->'));
   assert.equal(t.split('<!-- getpbiwright:start -->').length, 2);
-  assert.ok(r.printed.includes('[mcp_servers.powerbi-modeling]'));
+  assert.ok(rd(d, '.codex/config.toml').includes('[mcp_servers.powerbi-modeling]'));
+  assert.match(r.printed, /trust/);
 });
 
 test('block replace preserves text around it; corrupt markers throw', () => {
@@ -103,7 +104,7 @@ test('JSONC mcp config: untouched, rules still written, no throw', async () => {
   writeFileSync(join(d, '.vscode/mcp.json'), jsonc);
   const r = installAgent(d, 'copilot');
   assert.equal(rd(d, '.vscode/mcp.json'), jsonc);
-  assert.deepEqual(r.written, ['.github/copilot-instructions.md']);
+  assert.deepEqual(r.written, ['.github/copilot-instructions.md', '.github/skills/ (10 skills)']);
   assert.match(r.printed, /not modified\. Add these servers by hand:/);
   // all: continues past a failing agent
   writeFileSync(join(d, 'GEMINI.md'), '<!-- getpbiwright:start -->\n');

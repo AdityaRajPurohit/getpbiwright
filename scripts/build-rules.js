@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { readText, readJson, writeText } from '../cli/lib/fsutil.js';
 import { AGENTS, MCP_SERVERS, renderAdapter, tomlString, tomlMultiline } from '../cli/lib/agents.js';
 
+import { withFeatures } from './features.js';
+
 const yamlString = (s) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
 function skills(root) {
@@ -29,6 +31,7 @@ function outputs(root) {
   out.push(['gemini-extension.json', JSON.stringify({ name: 'getpbiwright', version, contextFileName: 'GEMINI.md', mcpServers: MCP_SERVERS }, null, 2) + '\n']);
   // Gemini resolves contextFileName from the extension root, so GEMINI.md is also written there.
   out.push(['GEMINI.md', renderAdapter('gemini', rules)]);
+  out.push(['README.md', withFeatures(readText(join(root, 'README.md')).replace(/\r\n/g, '\n'))]);
   return out;
 }
 
