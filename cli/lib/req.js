@@ -373,6 +373,14 @@ export const linkReq = locked(function linkReq(root, o) {
   return res;
 });
 
+// Proof in words ("numbers checked against finance, 12 Dec"), next to the links. Adds to what is there.
+export const addEvidence = locked(function addEvidence(root, o) {
+  const evidence = checkField('evidence', o.evidence);
+  if (!evidence) throw new Error('evidence is empty');
+  const cur = loadReq(reqDir(root, resolveProject(root, o.project)), o.id).meta.evidence;
+  return updateMeta(root, o, 'link', 'evidence', cur && cur !== evidence ? `${cur}; ${evidence}` : evidence, `evidence added: ${evidence}`, '');
+});
+
 // ---------- impact analysis ----------
 
 export const impactDir = (root, project) => join(reqDir(root, project), 'impact');

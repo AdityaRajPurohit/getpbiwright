@@ -12,7 +12,7 @@ import { auditProject } from './audit.js';
 import { readJson, writeAtomic, sleep } from './fsutil.js';
 import { applyImport, IMPORT_EXT } from './req-import.js';
 import {
-  addReq, approveReq, assertNoSecret, changeReq, hasSecret, linkReq, listProjects, projectDir, reqDir, setHold, setStatus, updateImpact, TRACE,
+  addEvidence, addReq, approveReq, assertNoSecret, changeReq, hasSecret, linkReq, listProjects, projectDir, reqDir, setHold, setStatus, updateImpact, TRACE,
 } from './req.js';
 import { VERSION } from './version.js';
 
@@ -83,7 +83,11 @@ const ACTIONS = {
   },
   link(root, project, b) {
     const type = line(b, 'type');
-    if (!TRACE.includes(type)) throw new BadRequest(`link type must be one of ${TRACE.join(', ')}`);
+    if (type === 'evidence') {
+      const r = addEvidence(root, { project, id: b.id, evidence: need(line(b, 'value'), 'what proves it'), source: 'board', actor: 'user' });
+      return { message: `${r.id}: proof added`, id: r.id };
+    }
+    if (!TRACE.includes(type)) throw new BadRequest(`link type must be one of evidence, ${TRACE.join(', ')}`);
     const r = linkReq(root, { project, id: b.id, links: { [type]: need(line(b, 'value'), 'a link or reference') }, source: 'board', actor: 'user' });
     return { message: `${r.id}: ${type} added`, id: r.id };
   },

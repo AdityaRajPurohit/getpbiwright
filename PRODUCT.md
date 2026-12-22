@@ -18,14 +18,15 @@ getPbiWright is a lean agent mode for Power BI work: rules, hooks, a `pbi` CLI a
 Requirements, fixes and model objects are traced in one hash-chained audit log that the agent keeps up as a side effect of the work. Work is work: one list, one rule. Approval and evidence are optional; the board shows what is missing and never blocks. Work that changes something the client sees is flagged.
 
 ## Operating Context
-- Generated locally by `pbi board` or by the Claude Code band after every turn. Opened from disk in a browser. Works offline: no server, CDN or external fonts.
+- Generated locally by `pbi board` or by the Claude Code band after every turn. `pbi board --open` (and the band's Board button) opens the live board: a small server on 127.0.0.1 only, so the page can save. Without it the same page opens from disk as a read-only snapshot. Both work offline: no CDN, no external fonts, nothing leaves the computer.
 - Workspace boards hold client data and live in the gitignored `.getpbiwright/` folder. The global board must never show requirement titles, task names or object names.
 
 ## Capabilities and Constraints
 - Requirement statuses: New, Under Analysis, Approved, In Progress, Implemented, Tested, Completed, Deprecated.
 - Holds: blocked, deferred. Priority: Must, Should, Could, Won't. Kind: feature, fix, improve, refactor, perf, cleanup.
 - Trace links: branch, PR, commit, test, release. Evidence is a free-text note.
-- Model health (`pbi audit`) is not on the board yet.
+- The live board writes through the same functions as `pbi req` (IDs, lock, credential check, audit log): new requirement, change, move, approve, hold, proof, impact decision, inbox files. The snapshot, the client copy and the global board are read-only.
+- Model health (`pbi audit`) shows on the Insights tab of the live board.
 
 ## Brand Commitments
 Name: "getPbiWright, by getDataWright". The board has its own neutral, tool-grade look; the brand appears only as the name. It does not reuse the getDataWright site styling.

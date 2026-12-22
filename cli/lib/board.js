@@ -77,7 +77,7 @@ function projectData(root, p, client = false) {
     ...(client ? {} : {
       version: m.version, source: m.source ?? '', external_ref: m.external_ref ?? '', external_url: /^https?:\/\//i.test(m.external_url ?? '') ? m.external_url : '',
       original: sections['Original request'], interpretation: sections['Interpretation (AI)'], acceptance: sections['Acceptance criteria'],
-      history, relations: relationText(m),
+      history, relations: relationText(m), holdReason: holdReason(m.hold, history),
     }),
   }));
   return {
@@ -88,22 +88,27 @@ function projectData(root, p, client = false) {
   };
 }
 
+const quoted = (s) => (/[^\w.-]/.test(s) ? `"${s}"` : s);
+
+// The reason given when the current hold was set; it lives in the history line.
+const holdReason = (hold, history) => (hold ? [...String(history).matchAll(/hold → (\w+)(?:: (.+))?$/gm)].at(-1)?.[2] ?? '' : '');
+
 // The single most urgent thing, in this order: broken audit chain, blocked, awaiting approval, missing evidence,
 // client-visible work finished this week. The client view says it to the client.
 function nextAction(projects, client = false) {
   const all = projects.flatMap((p) => p.reqs.map((r) => ({ ...r, project: p.name })));
   const bad = projects.find((p) => !p.chainOk);
-  if (bad) return { tone: 'broken', text: client ? `${bad.name}: the change log failed its integrity check.` : `${bad.name}: audit chain broken. Run pbi req validate and restore audit.jsonl from git.` };
+  if (bad) return { tone: 'broken', project: bad.name, text: client ? `${bad.name}: the change log failed its integrity check.` : `${bad.name}: the audit log was edited by hand. Restore audit.jsonl from git.`, cmd: 'pbi req validate' };
   const b = all.find((r) => r.open && r.blockedWhy);
   // "hold: blocked" says nothing new next to "blocked"; a depends_on reason does.
   const why = b && b.blockedWhy.replace(/^hold:\s*/, '');
   const at = (r) => ({ id: r.id, project: r.project });
   if (b) return { ...at(b), tone: 'blocked', text: client ? `${b.id} ${b.title} is on hold${why === 'blocked' ? '' : ` (${why})`}.` : `${b.id} ${b.title} is blocked${why === 'blocked' ? '' : ` (${why})`}. Unblock it or tell the client.` };
   const a = projects.flatMap((p) => p.awaiting.map((id) => all.find((r) => r.id === id && r.project === p.name)))[0];
-  if (a) return { ...at(a), tone: 'waiting', text: client ? `${a.id} ${a.title} waits for your approval.` : `${a.id} ${a.title} waits for client approval. Ask, then pbi req approve ${a.id} --evidence "...".` };
+  if (a) return { ...at(a), tone: 'waiting', text: client ? `${a.id} ${a.title} waits for your approval.` : `${a.id} ${a.title} is waiting for a yes. Ask the client, then record who agreed and when.`, cmd: `pbi req approve ${a.id} --project ${quoted(a.project)} --evidence "..."` };
   // Only approved work: a quick fix logged after the fact has no proof by design and must not crowd this line.
   const e = client ? undefined : projects.flatMap((p) => p.noEvidence.map((id) => all.find((r) => r.id === id && r.project === p.name))).find((r) => r?.approved);
-  if (e) return { ...at(e), tone: 'evidence', text: `${e.id} ${e.title} is ${e.status} without evidence or a link. Add it with pbi req link ${e.id}.` };
+  if (e) return { ...at(e), tone: 'evidence', text: `${e.id} ${e.title} is ${e.status.toLowerCase()} but has no proof yet. Add a commit, test or release link.`, cmd: `pbi req link ${e.id} --project ${quoted(e.project)} --commit ...` };
   const v = all.filter((r) => r.status === 'Completed' && r.client_visible && Date.now() - Date.parse(`${r.updated}T00:00:00`) < 7 * 864e5);
   // REQ ids restart in each project: name the project when the changes span more than one.
   const many = new Set(v.map((r) => r.project)).size > 1;
@@ -124,7 +129,7 @@ export function boardData(root, o = {}) {
   return {
     kind: 'workspace', client: Boolean(o.client), generated: new Date().toISOString(), workspace: basename(root),
     level: o.client ? '' : getLevel(root), summary: boardSummary(root), chainOk: projects.every((p) => p.chainOk),
-    next: nextAction(projects, Boolean(o.client)), projects, sessions,
+    next: nextAction(projects, Boolean(o.client)), projects: projects.map((p) => ({ ...p, next: nextAction([p], Boolean(o.client)) })), sessions,
     facts: o.client ? [] : recentFacts(root),
   };
 }
