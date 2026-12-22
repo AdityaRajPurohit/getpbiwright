@@ -13,6 +13,8 @@ export const EVIDENCE_REQUIRED = new Set(['Approved']);
 // Work far enough along that proof (evidence or a link) is worth showing when it is missing.
 export const PROOF_DUE = new Set(['Implemented', 'Tested', 'Completed']);
 export const CLOSED = new Set(['Completed', 'Deprecated']);
+// Waiting for a go-ahead.
+export const NOT_STARTED = new Set(['New', 'Under Analysis']);
 export const RELATIONS = ['depends_on', 'enhances', 'modifies', 'conflicts_with', 'supersedes', 'blocks', 'related_to'];
 export const IMPACT_RELATIONS = ['modifies', 'supersedes', 'conflicts_with'];
 export const TRACE = ['branch', 'pr', 'commit', 'test', 'release'];
@@ -332,15 +334,20 @@ export const setStatus = locked(function setStatus(root, o) {
     throw new Error(`refused: status ${status} needs --evidence (commit, PR, test result or the user's explicit approval); never invent status`);
   if (o.reason) assertNoSecret(o.reason, 'reason');
   const why = [o.reason, evidence && `evidence: ${evidence}`].filter(Boolean).join('; ');
-  return updateMeta(root, { ...o, extraMeta: evidence ? { evidence } : {} }, 'status', 'status', status,
+  // An Approved status is a yes to the current version.
+  return updateMeta(root, { ...o, extraMeta: { ...(evidence ? { evidence } : {}), ...(status === 'Approved' ? { change_state: 'approved' } : {}) } }, 'status', 'status', status,
     `status → ${status}${evidence ? ` (evidence: ${evidence})` : ''}${o.reason ? `: ${o.reason}` : ''}`, why);
 });
 
 export const approveReq = locked(function approveReq(root, o) {
   if (!o.evidence) throw new Error('refused: approve needs --evidence (the user\'s explicit approval)');
   const evidence = checkField('evidence', o.evidence);
-  return updateMeta(root, { ...o, extraMeta: { evidence } }, 'approve', 'change_state', 'approved',
+  const r = updateMeta(root, { ...o, extraMeta: { evidence } }, 'approve', 'change_state', 'approved',
     `current version approved (evidence: ${evidence})`, `evidence: ${evidence}`);
+  // Work that was only waiting for this yes moves on; work already further along keeps its status.
+  const { status } = loadReq(reqDir(root, r.project), r.id).meta;
+  if (NOT_STARTED.has(status)) updateMeta(root, o, 'status', 'status', 'Approved', 'status → Approved', `evidence: ${evidence}`);
+  return r;
 });
 
 export const setHold = locked(function setHold(root, o) {
@@ -493,7 +500,8 @@ export function dashboardData(root, project) {
   return {
     reqs,
     counts: STATUSES.map((s) => [s, reqs.filter((r) => r.meta.status === s).length]),
-    awaiting: open.filter((r) => r.meta.change_state !== 'approved' || ['New', 'Under Analysis'].includes(r.meta.status)),
+    // Needs a yes: not started yet, or changed after it was agreed. Work under way without one is not held up.
+    awaiting: open.filter((r) => NOT_STARTED.has(r.meta.status) || (r.meta.change_state !== 'approved' && Number(r.meta.version) > 1)),
     inProgress: reqs.filter((r) => r.meta.status === 'In Progress'),
     completed: reqs.filter((r) => r.meta.status === 'Completed'),
     blocked: open.filter((r) => r.meta.hold === 'blocked' || unmet(r).length).map((r) => ({ r, why: [r.meta.hold === 'blocked' && 'hold: blocked', unmet(r).length && `waits on ${unmet(r).join(', ')}`].filter(Boolean).join('; ') })),
