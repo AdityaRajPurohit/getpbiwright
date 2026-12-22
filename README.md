@@ -68,6 +68,7 @@ To upgrade later: `npm i -g getpbiwright`, then `pbi update`. If something looks
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/AdityaRajPurohit/getpbiwright/main/assets/band-dark.png">
     <img src="https://raw.githubusercontent.com/AdityaRajPurohit/getpbiwright/main/assets/band-light.png" width="880" alt="Drawing of the row above the Claude Code prompt: 2 model changes to log, then the buttons + Requirement, Save state, Board and Details.">
   </picture>
+  <br><sub>Drawing, not a screenshot.</sub>
 </p>
 
 ## What works in your AI tool

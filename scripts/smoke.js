@@ -4,23 +4,32 @@ import assert from 'node:assert/strict';
 import { execSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'pbi-smoke-'));
 const work = join(dir, 'my work'); // a space in the path, as on many PCs
 mkdirSync(work);
-const env = { ...process.env, GETPBIWRIGHT_HOME: join(dir, 'home') };
-const sh = (cmd, cwd) => execSync(cmd, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+// pbi runs with an empty home and without the claude CLI: a test must never reach this computer's real setup.
+const home = join(dir, 'home');
+mkdirSync(home);
+const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === 'path');
+const bare = [dirname(process.execPath), ...(process.platform === 'win32' ? [join(process.env.SystemRoot, 'System32')] : ['/usr/bin', '/bin'])].filter((d) => !['claude', 'claude.cmd', 'claude.exe'].some((n) => existsSync(join(d, n))));
+const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: join(home, '.claude'), GETPBIWRIGHT_HOME: join(home, 'pbi'), [pathKey]: bare.join(delimiter) };
+const sh = (cmd, cwd, e = process.env) => execSync(cmd, { cwd, env: e, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const prefix = join(dir, 'global');
 const step = (name, fn) => { const r = fn(); console.log(`ok  ${name}`); return r; };
 let server;
 try {
-  const tgz = JSON.parse(sh(`npm pack --json --pack-destination "${dir}"`, repo))[0].filename;
+  const [{ filename: tgz, files }] = JSON.parse(sh(`npm pack --json --pack-destination "${dir}"`, repo));
+  step('only files from git are packed', () => {
+    const tracked = new Set(sh('git ls-files', repo).split('\n'));
+    assert.deepEqual(files.map((f) => f.path).filter((p) => !tracked.has(p)), []);
+  });
   step('npm install', () => sh(`npm install -g --prefix "${prefix}" "${join(dir, tgz)}"`, dir));
   const bin = process.platform === 'win32' ? join(prefix, 'pbi.cmd') : join(prefix, 'bin', 'pbi');
-  const pbi = (args) => sh(`"${bin}" ${args}`, work);
+  const pbi = (args) => sh(`"${bin}" ${args}`, work, env);
   const { version } = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
   step('version', () => assert.ok(pbi('--version').includes(version)));
   step('init, new', () => { pbi('init'); pbi('new Sales'); });

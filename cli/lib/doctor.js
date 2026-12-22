@@ -110,11 +110,9 @@ export function doctor(opts = {}) {
       : { status: 'ok', detail: 'readable' };
   });
   if (root) add('rules', () => {
-    const stale = staleRules(root);
-    const skills = staleSkills(root);
-    if (skills.length) return { status: 'warn', detail: `out of date: ${[...stale.map((x) => x.path), ...skills].join(', ')}; run: pbi update` };
+    const stale = [...staleRules(root).map((x) => x.path), ...staleSkills(root)];
     return stale.length
-      ? { status: 'warn', detail: `out of date: ${stale.map((x) => x.path).join(', ')}; run: ${stale.map((x) => `pbi install --agent ${x.agent}`).join(' ; ')}` }
+      ? { status: 'warn', detail: `out of date: ${stale.join(', ')}; run: pbi update` }
       : { status: 'ok', detail: 'installed rules match this version' };
   });
   if (root) add('kb catalog', () => {

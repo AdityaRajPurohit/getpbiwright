@@ -98,3 +98,13 @@ test('pbi update from 0.3.3: agents set up before skills existed get them, and o
   assert.equal(existsSync(join(d, '.kiro')), false);
   assert.deepEqual(staleSkills(d), []);
 });
+
+test('doctor sends stale rules to pbi update, never to another agent that shares AGENTS.md', async () => {
+  const d = ws();
+  installAgent(d, 'opencode');
+  writeFileSync(join(d, 'AGENTS.md'), rd(d, 'AGENTS.md').replace(/(<!-- getpbiwright:start -->\n)/, '$1old line\n'));
+  const r = await cli(['doctor'], d);
+  const line = (r.out + r.err).split('\n').find((l) => /out of date: AGENTS\.md/.test(l));
+  assert.match(line ?? r.out, /out of date: AGENTS\.md; run: pbi update/);
+  assert.doesNotMatch(r.out, /install --agent codex/);
+});
