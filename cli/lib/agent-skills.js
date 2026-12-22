@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { AGENTS } from './agents.js';
-import { readText, writeText } from './fsutil.js';
+import { readJson, readText, writeJson, writeText } from './fsutil.js';
+import { MARKER } from './workspace.js';
 
 const SOURCE = new URL('../../skills/', import.meta.url);
 const MARK = /\n<!-- installed by getpbiwright ([0-9a-f]{12}): edit this file and pbi update leaves it alone -->\n?$/;
@@ -39,12 +40,30 @@ export function writeSkills(root, dir) {
   return { written: todo.map((f) => f.rel), kept: files.filter((f) => f.state === 'theirs').map((f) => f.rel) };
 }
 
-// Folders an earlier install filled that differ from this version. A folder without any of our files is not ours.
+// `--no-skills` is remembered in pbi-workspace.json, so pbi update does not bring the skills back.
+export function wantSkills(root, want) {
+  const file = join(root, MARKER), cur = readJson(file) ?? {};
+  if ((cur.skills !== false) === want) return;
+  const { skills, ...rest } = cur;
+  writeJson(file, want ? rest : { ...rest, skills: false });
+}
+// An agent we set up before we shipped skills (0.3.x): our rules are there.
+const hasRules = (root, a) => {
+  const file = join(root, a.rulesPath);
+  return existsSync(file) && (a.rulesMode !== 'block' || readText(file).includes('<!-- getpbiwright:start -->'));
+};
+
+// Folders pbi update should fill or refresh: an agent with our rules has none of our skills, or an earlier install filled
+// differ from this version. Any other folder without our files is not ours.
 export function staleSkills(root) {
-  const dirs = [...new Set(Object.values(AGENTS).map((a) => a.skills).filter(Boolean))];
+  if (readJson(join(root, MARKER))?.skills === false) return [];
+  const agents = Object.values(AGENTS).filter((a) => a.skills);
+  const dirs = [...new Set(agents.map((a) => a.skills))];
+  const wanted = new Set(agents.filter((a) => hasRules(root, a)).map((a) => a.skills));
   return dirs.filter((dir) => {
-    if (!existsSync(join(root, dir))) return false;
+    if (!wanted.has(dir) && !existsSync(join(root, dir))) return false;
     const files = inspect(root, dir);
+    if (wanted.has(dir) && files.some((f) => f.state === 'missing')) return true;
     return files.some((f) => f.state === 'stale') || (files.some((f) => f.state === 'current') && files.some((f) => f.state === 'missing'));
   });
 }

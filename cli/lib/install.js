@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { AGENTS, MCP_SERVERS, REPO_SLUG, MARKETPLACE, renderAdapter, tomlString } from './agents.js';
 import { readText } from './fsutil.js';
-import { writeSkills } from './agent-skills.js';
+import { wantSkills, writeSkills } from './agent-skills.js';
 
 const START = '<!-- getpbiwright:start -->';
 const END = '<!-- getpbiwright:end -->';
@@ -144,6 +144,7 @@ export function installAgent(root, agentId, opts = {}) {
     writeFileSync(join(root, p.rel), p.text, 'utf8');
   }
   const written = plan.map((p) => p.rel);
+  if (a.skills && !opts.rulesOnly) wantSkills(root, opts.skills !== false);
   if (a.skills && opts.skills !== false && !opts.rulesOnly) {
     const s = writeSkills(root, a.skills);
     if (s.written.length) written.push(`${a.skills}/ (${s.written.length} skills)`);

@@ -60,6 +60,7 @@ test('pbi install --no-skills leaves skills out; pbi update refreshes only what 
   const d = ws();
   assert.equal((await cli(['install', '--agent', 'opencode', '--no-skills'], d)).code, 0);
   assert.equal(existsSync(join(d, '.agents')), false);
+  assert.deepEqual(staleSkills(d), [], 'the choice is remembered');
   writeFileSync(join(d, 'AGENTS.md'), rd(d, 'AGENTS.md').replace(/(<!-- getpbiwright:start -->\n)/, '$1old line\n'));
   const { staleRules } = await import('../cli/lib/install.js');
   assert.equal(staleRules(d)[0].path, 'AGENTS.md');
@@ -82,4 +83,18 @@ test('codex: project config gets our servers once; other settings and odd files 
     assert.match(installAgent(d, 'codex').printed, /not modified/);
     assert.equal(rd(d, '.codex/config.toml'), odd);
   }
+});
+
+test('pbi update from 0.3.3: agents set up before skills existed get them, and only theirs', async () => {
+  const d = ws();
+  for (const a of ['copilot', 'gemini']) installAgent(d, a);
+  for (const p of ['.github/skills', '.agents']) rmSync(join(d, p), { recursive: true });
+  assert.deepEqual(staleSkills(d).sort(), ['.agents/skills', '.github/skills']);
+  const { default: update } = await import('../cli/commands/update.js');
+  const out = [];
+  const code = update([], { cwd: d, home: join(d, 'no-home'), exec: () => null, run: () => { throw new Error('no claude'); }, out: (s) => out.push(s), err: (s) => out.push(s) });
+  assert.equal(code, 0, out.join(''));
+  assert.ok(existsSync(join(d, '.github/skills/pbi-req/SKILL.md')) && existsSync(join(d, '.agents/skills/pbi-req/SKILL.md')));
+  assert.equal(existsSync(join(d, '.kiro')), false);
+  assert.deepEqual(staleSkills(d), []);
 });
