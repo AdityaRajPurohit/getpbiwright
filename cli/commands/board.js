@@ -1,7 +1,8 @@
 import { findWorkspace } from '../lib/workspace.js';
+import { openInBrowser } from '../lib/open.js';
 import { recordSession, writeBoards } from '../lib/board.js';
 
-const USAGE = `usage: pbi board [--client] [--open]   write .getpbiwright/board.html and the global board
+export const USAGE = `usage: pbi board [--client] [--open]   write .getpbiwright/board.html and the global board
        pbi board record '<json row>'     add or update this session's ledger row, then rewrite the boards
   --client  write .getpbiwright/board-client.html without sessions, cost or tokens (a page you can show this client)
 `;
@@ -22,10 +23,8 @@ export default async function run(args, ctx) {
   if (r.workspace) ctx.out(`wrote ${r.workspace}\n`);
   ctx.out(`wrote ${r.global}\n`);
   if (args.includes('--open')) {
-    const { spawn } = await import('node:child_process');
     const file = r.workspace ?? r.global;
-    const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', file]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [file]];
-    spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore' }).unref();
+    if (!await (ctx.open ?? openInBrowser)(file)) ctx.out(`no browser found: open ${file} yourself\n`);
   }
   return 0;
 }

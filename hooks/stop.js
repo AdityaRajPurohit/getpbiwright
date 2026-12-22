@@ -3,6 +3,9 @@ import { hook } from './lib.js';
 import { getLevel, getSession, markNudged, updateSession } from '../cli/lib/state.js';
 import { captureReport, listProjects } from '../cli/lib/req.js';
 
+// Writes through Microsoft's modeling MCP, in whatever way the agent names the server.
+const MODEL_TOOL = /powerbi-modeling.*__\w+_operations$/;
+const MODEL_WRITE = /^(create|update|delete|rename|add|move|set)/i;
 const norm = (p) => String(p ?? '').replace(/\\/g, '/');
 const short = (s) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > 120 ? `${t.slice(0, 119)}…` : t; };
 
@@ -33,8 +36,10 @@ hook(({ input, root }) => {
       if (c.name === 'Bash' || c.name === 'PowerShell') {
         const cmd = String(c.input?.command ?? '');
         if (/\bpbi\s+db\b/.test(cmd)) sawWork = true;
-        if (/\bpbi\s+kb\s+add\b/.test(cmd)) sawFact = true;
-        if (/\bpbi\s+req\s+(add|change)\b|\bpbi\s+req\s+import\b.*--apply/.test(cmd)) reqCmds++;
+        if (/\b(pbi|pbi\.js"?|getpbiwright)\s+kb\s+add\b/.test(cmd)) sawFact = true;
+        if (/\b(pbi|pbi\.js"?|getpbiwright)\s+req\s+((add|change|log)\b|import\b.*--apply)/.test(cmd)) reqCmds++;
+      } else if (MODEL_TOOL.test(c.name)) {
+        if (MODEL_WRITE.test(String((c.input?.request ?? c.input)?.operation ?? ''))) sawWork = true;
       } else if (['Edit', 'Write', 'MultiEdit'].includes(c.name)) {
         const p = norm(c.input?.file_path);
         if (p.toLowerCase().endsWith('.tmdl')) sawWork = true;

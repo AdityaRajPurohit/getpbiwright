@@ -204,3 +204,51 @@ test('audit skips symlinks and matches extensions case-insensitively', async () 
   const { tmdlFiles } = auditProject(d);
   assert.equal(tmdlFiles, 1);
 });
+
+// ---------- what counts as "used" ----------
+const REPORT = [JSON.stringify({ a: { Expression: { SourceRef: { Entity: 'Sales' } }, Property: 'Amt' } })];
+const SALES = 'table Sales\n\tcolumn Amt\n\tcolumn Region\n';
+const unused = (files, reports = REPORT) => auditProject('.', { files, reports }).findings.filter((f) => f.rule.startsWith('unused')).map((f) => f.subject);
+
+test('a column used only by row-level security is not reported as unused', () => {
+  const role = (body) => ({ 'm/Sales.tmdl': SALES, 'm/roles/R.tmdl': `role R\n\tmodelPermission: read\n${body}` });
+  assert.deepEqual(unused(role('\ttablePermission Sales = Sales[Region] = "x"\n')), []);
+  assert.deepEqual(unused(role('\ttablePermission Sales = [Region] = USERPRINCIPALNAME()\n')), []);
+  assert.deepEqual(unused(role('\ttablePermission Sales =\n\t\t\tVAR u = USERNAME()\n\t\t\tRETURN [Region] = u\n')), []);
+});
+
+test('calculated tables, hierarchies, calculation items and functions count as uses; M partitions do not', () => {
+  assert.deepEqual(unused({ 'm/Sales.tmdl': SALES, 'm/C.tmdl': 'table C\n\tcolumn Region\n\tpartition C = calculated\n\t\tmode: import\n\t\tsource = DISTINCT(Sales[Region])\n' }), ['C']);
+  assert.deepEqual(unused({ 'm/Sales.tmdl': `${SALES}\thierarchy H\n\t\tlevel Region\n\t\t\tcolumn: Region\n` }), []);
+  assert.deepEqual(unused({ 'm/Sales.tmdl': SALES, 'm/G.tmdl': 'table G\n\tcalculationGroup\n\t\tcalculationItem X = CALCULATE(SELECTEDMEASURE(), Sales[Region] = "a")\n' }), ['G']);
+  assert.deepEqual(unused({ 'm/Sales.tmdl': SALES, 'm/functions.tmdl': 'function F = () => MAX(Sales[Region])\n' }), []);
+  assert.deepEqual(unused({ 'm/Sales.tmdl': `${SALES}\tpartition p = m\n\t\tmode: import\n\t\tsource = Table.SelectRows(x, each [Region] <> null)\n` }), ['Sales[Region]']);
+});
+
+test('report filters by alias, report-level measures, stringified config and a BOM are all read', () => {
+  const f = { 'm/Sales.tmdl': SALES };
+  const alias = JSON.stringify({ filter: { From: [{ Name: 's', Entity: 'Sales' }], Where: [{ Column: { Expression: { SourceRef: { Source: 's' } }, Property: 'Region' } }] } });
+  assert.deepEqual(unused(f, [...REPORT, alias]), []);
+  assert.deepEqual(unused(f, [...REPORT, JSON.stringify({ entities: [{ measures: [{ name: 'M', expression: 'MAX(Sales[Region])' }] }] })]), []);
+  assert.deepEqual(unused(f, [JSON.stringify({ config: JSON.stringify([JSON.parse(REPORT[0]), JSON.parse(alias)]) })]), []);
+  assert.deepEqual(unused({ 'm/Sales.tmdl': 'table Sales\n\tcolumn Amt\n' }, [`\uFEFF${REPORT[0]}`]), []);
+});
+
+test('two models that share a table name are audited apart, each with its own report', () => {
+  const files = {
+    'A.SemanticModel/definition/Sales.tmdl': SALES,
+    'B.SemanticModel/definition/Sales.tmdl': 'table Sales\n\tcolumn Id\n',
+    'B.SemanticModel/definition/Geo.tmdl': 'table Geo\n\tcolumn Region\n',
+    'B.SemanticModel/definition/rel.tmdl': 'relationship r\n\tfromColumn: Sales.Id\n\ttoColumn: Geo.Region\n',
+  };
+  assert.deepEqual(auditProject('.', { files }).findings, []);
+  const pbir = (report, model) => ({ report, path: `${report}/definition.pbir`, text: JSON.stringify({ datasetReference: { byPath: { path: `../${model}` } } }) });
+  const reports = [pbir('A.Report', 'A.SemanticModel'), { report: 'A.Report', path: 'A.Report/v.json', text: REPORT[0] }];
+  const r = auditProject('.', { files, reports });
+  assert.deepEqual(r.findings.map((f) => f.subject), ['Sales[Region]']);
+  assert.equal(r.unusedChecked, false, 'model B has no report, so its unused checks did not run');
+});
+
+test('a slash inside a -- comment is not a division', () => {
+  assert.deepEqual(auditProject('.', { files: { 'm/S.tmdl': 'table S\n\tmeasure M =\n\t\t\tSUM(S[A]) -- net a / b\n' } }).findings, []);
+});

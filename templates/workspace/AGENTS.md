@@ -9,3 +9,4 @@ Rules for AI agents working in this workspace:
 5. Move superseded material to `_archive/`; never delete it.
 6. Never put credentials in this folder; use environment variables.
 7. Capture every requirement or change with `pbi req` in `projects/<Project>/requirements/`: propose the draft, write only after the user confirms. REQ-*.md files are the truth; INDEX.md and DASHBOARD.md are generated.
+8. If something from getPbiWright is missing or out of date (rules, skills, commands), run `pbi doctor` and do what it says.

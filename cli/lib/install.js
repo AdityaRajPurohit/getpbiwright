@@ -1,5 +1,5 @@
 import { join, dirname } from 'node:path';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { AGENTS, MCP_SERVERS, REPO_SLUG, MARKETPLACE, renderAdapter, tomlString } from './agents.js';
 import { readText } from './fsutil.js';
@@ -159,7 +159,10 @@ export function removeClaudeFiles(root, { keep = [] } = {}) {
         for (const [n, def] of Object.entries(MCP_SERVERS)) {
           if (!keep.includes(n) && cur[n] !== undefined && (isDeepStrictEqual(cur[n], def) || isDeepStrictEqual(cur[n], { type: 'stdio', ...def }))) { delete cur[n]; changed = true; }
         }
-        if (changed) {
+        if (changed && !Object.keys(cur).length && Object.keys(cfg).length === 1) {
+          rmSync(mcp); // it held only our servers
+          written.push('.mcp.json');
+        } else if (changed) {
           const indent = mraw.match(/\n([ \t]+)\S/)?.[1] ?? 2;
           writeFileSync(mcp, JSON.stringify(cfg, null, indent) + '\n', 'utf8');
           written.push('.mcp.json');

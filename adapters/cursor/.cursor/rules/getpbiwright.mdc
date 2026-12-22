@@ -52,7 +52,7 @@ Client facts live only in the workspace `kb/` folder, never in this repo or any 
 Every requirement or change the user states, pastes (ADO, Jira, email) or drops in `projects/<P>/requirements/inbox/` goes into `projects/<P>/requirements/` through `pbi req` (/pbi-req has the full flow). Capture is your job: hooks only remind.
 - Propose first: show the draft as new / enhances / modifies / conflicts with / supersedes REQ-x, and write only after the user confirms. Ask if it is ambiguous.
 - The user's words go verbatim under "Original request"; yours under "Interpretation (AI)". IDs come from `pbi req add`; never edit INDEX.md, DASHBOARD.md or audit.jsonl.
-- No Approved, Implemented, Tested or Completed without `--evidence` (commit, PR, test result or the user's explicit approval). Never invent status. Never store credentials.
+- `Approved` needs `--evidence` with the user's explicit yes. For finished work add evidence or a link (commit, PR, test result) when you have it; the board shows what is missing. Never invent status. Never store credentials.
 
 ## Phrases
 
@@ -61,6 +61,7 @@ Every requirement or change the user states, pastes (ADO, Jira, email) or drops 
 - "wrap up": save state, then list findings not in the KB and `pbi kb add` each, then append `YYYY-MM-DD: <3 lines>` to `projects/<P>/LOG.md`. Reply with one summary line and the next action.
 - "pbi prompt <rough ask>": rewrite the ask as Goal, Targets, Data fields, Steps (numbered), Done, Ask me first. Ground names in the KB and model. Turn probable typos into questions. Never ask which platform (it is Power BI). Show it and wait for "go".
 - "pbi init", "pbi new <name>", "pbi doctor": run the matching `pbi` command and explain the output.
+- To upgrade getPbiWright: `npm i -g getpbiwright`, then `pbi update` in the workspace. Never reinstall by hand.
 
 ## Style
 

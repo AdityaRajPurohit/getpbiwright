@@ -5,7 +5,7 @@ import {
 } from '../lib/req.js';
 import { planImport, formatPlan, applyImport } from '../lib/req-import.js';
 
-const USAGE = `usage: pbi req <command> [--project P]
+export const USAGE = `usage: pbi req <command> [--project P]
   add     --title T [--kind K] [--set priority=Must|Should|Could|Won't] [--source S] [--external-ref ID] [--external-url URL] [--set rel=REQ-x] [--draft F] [--interpretation T] [--acceptance T] -- <user's words>
   change  <REQ-id> --reason R [--draft F] [--set k=v]... [--approved --evidence E]
   log     "<what you changed>" [--kind fix|improve|refactor|perf|cleanup|feature] [--objects "Sales[Margin], ..."] [--client-visible yes|no]

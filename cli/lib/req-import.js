@@ -1,7 +1,7 @@
 // Import requirements from pasted text saved as a file, or from files in requirements/inbox/.
 // Default is a dry run that prints proposals; apply writes through addReq/changeReq and moves the original.
 import { readdirSync, readFileSync, existsSync, copyFileSync, rmSync, mkdirSync, constants } from 'node:fs';
-import { join, basename, extname, resolve, relative } from 'node:path';
+import { join, basename, dirname, extname, resolve, relative } from 'node:path';
 import { parseCsv, readXlsx } from './table.js';
 import {
   resolveProject, reqDir, listReqs, addReq, changeReq, appendEvent, findByExternalRef, hasSecret, sha256, refreshViews, withProjectLock,
@@ -192,7 +192,8 @@ function applyLocked(root, o) {
       dest = join(dir, 'processed', `${stamp()}-${stem}${n > 1 ? `-${n}` : ''}${ext}`);
       try { copyFileSync(f.file, dest, constants.COPYFILE_EXCL); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
     }
-    const inInbox = resolve(f.file).toLowerCase().startsWith(resolve(inbox).toLowerCase());
+    // Only a file directly in inbox/ is ours to move; a sibling such as inbox-backup/ is not.
+    const inInbox = relative(resolve(inbox), dirname(resolve(f.file))) === '';
     if (inInbox) rmSync(f.file);
     appendEvent(dir, { req_id: done.map((d) => d.match(/REQ-\d+/)?.[0]).filter(Boolean).join(', '), type: 'import', field: 'file',
       old: relative(dir, f.file).replace(/\\/g, '/'), new: relative(dir, dest).replace(/\\/g, '/'),

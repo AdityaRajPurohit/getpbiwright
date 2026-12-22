@@ -3,19 +3,13 @@ import { join, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { LEVELS } from './state.js';
 import { staleRules, hasClaudeBlock } from './install.js';
-import { mainPluginCopies } from './claude-plugins.js';
+import { mainPluginCopies, pluginSwitchedOff } from './claude-plugins.js';
+import { VERSION, newer } from './version.js';
 import { isSkippedDir, JOURNAL_DIR } from './layout.js';
 import { organizeHint } from './organize.js';
 
-const PKG = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+export const NO_MODELING_ON_MAC = 'Microsoft ships it for Windows and Linux only: on macOS the rules, knowledge base, audit, requirements and board work, live model editing does not';
 const HINT = '/plugin install powerbi-authoring@getpbiwright';
-
-// a newer than b, comparing major.minor.patch.
-const newer = (a, b) => {
-  const [x, y] = [a, b].map((v) => String(v).split(/[.-]/).slice(0, 3).map((n) => Number(n) || 0));
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
-  return false;
-};
 
 const norm = (p) => String(p ?? '').replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
 
@@ -55,7 +49,8 @@ export function pluginInstalled(home, root) {
   const dir = join(home, '.claude', 'plugins');
   const f = join(dir, 'installed_plugins.json');
   if (existsSync(f)) {
-    const j = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
+    let j;
+    try { j = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return false; }
     const all = j.plugins ?? j;
     return Object.entries(all).some(([k, v]) => k.startsWith('powerbi-authoring@')
       && (Array.isArray(v) ? v : [v]).some((e) => !e?.scope || e.scope === 'user' || (root && norm(e.projectPath) === norm(root))));
@@ -85,11 +80,12 @@ export function doctor(opts = {}) {
   add('getpbiwright', () => {
     const latest = exec('npm view getpbiwright version');
     if (latest && !VER.test(latest)) return { status: 'warn', detail: 'unexpected output from npm view' };
-    if (!latest) return { status: 'warn', detail: `${PKG.version} installed; latest unknown (offline or not published)` };
-    return latest === PKG.version ? { status: 'ok', detail: PKG.version }
-      : { status: 'warn', detail: `${PKG.version} installed; ${latest} available (npm i -g getpbiwright)` };
+    if (!latest) return { status: 'warn', detail: `${VERSION} installed; latest unknown (offline or not published)` };
+    return latest === VERSION ? { status: 'ok', detail: VERSION }
+      : { status: 'warn', detail: `${VERSION} installed; ${latest} available (npm i -g getpbiwright)` };
   });
-  mcp('powerbi-modeling MCP', '@microsoft/powerbi-modeling-mcp');
+  if ((opts.platform ?? process.platform) === 'darwin') add('powerbi-modeling MCP', () => ({ status: 'warn', detail: NO_MODELING_ON_MAC }));
+  else mcp('powerbi-modeling MCP', '@microsoft/powerbi-modeling-mcp');
   mcp('fabric MCP', '@microsoft/fabric-mcp');
   add('workspace', () => root ? { status: 'ok', detail: root } : { status: 'warn', detail: 'not in a workspace (run pbi init)' });
   if (root) add('local data', () => {
@@ -136,7 +132,9 @@ export function doctor(opts = {}) {
       : { status: 'ok', detail: 'not used in this workspace' };
     if (c.user && c.here.length) return { status: 'warn', detail: 'installed twice (user and project scope), the older copy may win; run pbi update' };
     if (!c.user) return { status: 'warn', detail: `installed at ${c.here[0].scope} scope only; run pbi update` };
-    if (newer(PKG.version, c.user)) return { status: 'warn', detail: `${c.user} is older than the CLI (${PKG.version}); run pbi update` };
+    if (pluginSwitchedOff(home, root).length) return { status: 'warn', detail: 'switched off; run pbi update' };
+    if (c.user === 'unknown') return { status: 'warn', detail: 'installed, but its version is unknown; run pbi update' };
+    if (newer(VERSION, c.user)) return { status: 'warn', detail: `${c.user} is older than the CLI (${VERSION}); run pbi update` };
     if (block) return { status: 'warn', detail: 'rules loaded twice (CLAUDE.md block and the plugin); run pbi update' };
     return { status: 'ok', detail: `${c.user} (user scope)` };
   });

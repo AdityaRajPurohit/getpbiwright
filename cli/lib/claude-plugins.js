@@ -81,6 +81,20 @@ export function mainPluginCopies(home, root) {
   return out;
 }
 
+// Scopes whose settings switch our installed plugin off, for this workspace. Empty when it is on, or not installed.
+// A switched-off plugin cannot warn anyone, so the CLI does. Never throws.
+export function pluginSwitchedOff(home, root) {
+  const copies = mainPluginCopies(home, root);
+  if (!copies.user && !copies.here.length) return [];
+  const places = [['user', join(home, '.claude', 'settings.json')],
+    ...(root ? [['project', join(root, '.claude', 'settings.json')], ['local', join(root, '.claude', 'settings.local.json')]] : [])];
+  const said = places.map(([scope, f]) => {
+    try { return [scope, JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, '')).enabledPlugins?.[MAIN_PLUGIN]]; } catch { return [scope, undefined]; }
+  }).filter(([, v]) => typeof v === 'boolean');
+  // The most specific scope wins; it is off only when that one says false.
+  return said.length && said.at(-1)[1] === false ? said.filter(([, v]) => v === false).map(([scope]) => scope) : [];
+}
+
 // Best effort: one copy of the getpbiwright plugin (rules hook, slash commands, band), at user scope, on the
 // marketplace's latest version. Updates a user copy or installs one, then removes this workspace's project or
 // local copies so the old one cannot win. Never throws. Returns {ok, message}.
@@ -102,6 +116,11 @@ export function installMainPlugin(run = defaultRun, root, home) {
   for (const c of copies.here) {
     const u = run(['plugin', 'uninstall', MAIN_PLUGIN, '--scope', c.scope], { cwd: root });
     if (u.error || u.status !== 0) notes.push(` Could not remove the ${c.scope} copy; run: claude plugin uninstall ${MAIN_PLUGIN} --scope ${c.scope}`);
+  }
+  for (const scope of pluginSwitchedOff(home, root)) {
+    const e = run(['plugin', 'enable', MAIN_PLUGIN, '--scope', scope], scope === 'user' ? {} : { cwd: root });
+    notes.push(e.error || e.status !== 0
+      ? ` It is switched off (${scope}); run: claude plugin enable ${MAIN_PLUGIN} --scope ${scope}` : ` It was switched off (${scope}): switched on.`);
   }
   return { ok: true, message: `${copies.user ? 'updated' : 'installed'} ${MAIN_PLUGIN} (user scope)${notes.join('')}` };
 }

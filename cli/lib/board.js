@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
-import { readText, writeText } from './fsutil.js';
+import { readText, writeAtomic, withFileLock } from './fsutil.js';
 import { parseCsv, toCsv } from './table.js';
 import { getLevel } from './state.js';
 import {
@@ -25,9 +25,12 @@ function readLedger(file) {
 }
 
 function upsert(file, row) {
-  const rows = readLedger(file).filter((r) => r.key !== row.key);
-  rows.push(row);
-  writeText(file, `${toCsv([LEDGER_COLS, ...rows.map((r) => LEDGER_COLS.map((k) => r[k] ?? ''))])}\n`);
+  // Read and write under one lock: two sessions ending a turn together must both keep their row.
+  withFileLock(`${file}.lock`, () => {
+    const rows = readLedger(file).filter((r) => r.key !== row.key);
+    rows.push(row);
+    writeAtomic(file, toCsv([LEDGER_COLS, ...rows.map((r) => LEDGER_COLS.map((k) => r[k] ?? ''))]));
+  });
 }
 
 // One row per session (same key = same session, updated each turn). The global copy keeps counts only:
@@ -120,9 +123,9 @@ export function writeBoards(root, o = {}) {
     const data = boardData(root, o);
     // The client copy is its own file, so the rebuild after every turn never overwrites it.
     out.workspace = join(root, '.getpbiwright', o.client ? 'board-client.html' : 'board.html');
-    writeText(out.workspace, renderBoard(data));
+    writeAtomic(out.workspace, renderBoard(data));
   }
   out.global = join(homeDir(o), 'board.html');
-  writeText(out.global, renderBoard(globalData(o)));
+  writeAtomic(out.global, renderBoard(globalData(o)));
   return out;
 }

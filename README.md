@@ -199,7 +199,7 @@ Every requirement or change you state in chat, paste from ADO, Jira or an email,
 
 - The agent shows a draft first (new, enhances, modifies, conflicts with or supersedes REQ-x) and writes only after you confirm.
 - Your words are kept verbatim. A change bumps the version, keeps the old text under History and appends to a hash-chained `audit.jsonl` that `pbi req validate` checks.
-- Approved, Implemented, Tested and Completed need evidence (a commit, PR, test result or your explicit approval).
+- `Approved` needs evidence of the yes. For finished work, evidence is optional: the board shows what is missing and never blocks.
 - `INDEX.md`, `DASHBOARD.md` and the xlsx export are generated from the REQ files. Nobody edits them by hand.
 - A change that modifies, supersedes or conflicts with another requirement creates an `IMPACT-###.md`. The decision stays yours.
 

@@ -1,5 +1,6 @@
-// Small indent-based TMDL reader: tables, columns, measures, relationships and `///` doc comments.
-// Not a full TMDL parser. It reads only what `pbi audit` needs.
+// Small indent-based TMDL reader: tables, columns, measures, relationships and `///` doc comments, plus `uses`:
+// the other DAX in the file (RLS filters, calculated tables, calculation items, functions, format strings) and the
+// columns hierarchies are built on. Not a full TMDL parser. It reads only what `pbi audit` needs.
 
 const level = (line) => {
   const ws = line.match(/^[\t ]*/)[0];
@@ -77,10 +78,16 @@ function applyRelProp(rel, key, value) {
   rel.manyToMany = rel.fromCard === 'many' && rel.toCard === 'many';
 }
 
+// Metadata lines never reference a model object in DAX.
+const META = /^(annotation|extendedProperty|changedProperty|lineageTag|sourceLineageTag|sourceColumn|description|displayFolder|formatString|dataType|summarizeBy)\b/;
+
+// uses: { table, text } is DAX in which a bare [Name] means `table`; { table, column } is a direct reference.
 export function parseTmdl(text, file = '') {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   const tables = [];
   const relationships = [];
+  const uses = [];
+  let inM = false; // inside a partition whose source is M, not DAX
   let cur = null;
   let doc = [];
   let hasChild = false;
@@ -95,7 +102,12 @@ export function parseTmdl(text, file = '') {
     if (lv === 0) {
       hasChild = false;
       const m = t.match(/^(table|relationship)\s+(.*)$/);
-      if (!m) { cur = null; continue; }
+      inM = false;
+      if (!m) {
+        cur = /^(role|function)\s/.test(t) ? { kind: 'dax', table: '' } : null;
+        if (cur) uses.push({ table: '', text: t });
+        continue;
+      }
       const [name] = takeName(m[2]);
       if (m[1] === 'table') {
         const obj = { name, file, line: i + 1, doc: myDoc, columns: [], measures: [], sortBy: [] };
@@ -109,6 +121,15 @@ export function parseTmdl(text, file = '') {
       continue;
     }
     if (!cur) continue;
+    if (cur.kind === 'dax') {
+      const perm = t.match(/^tablePermission\s+(.*)$/);
+      if (perm) {
+        const [name, rest] = takeName(perm[1]);
+        cur.table = name;
+        uses.push({ table: name, text: rest });
+      } else if (!META.test(t)) uses.push({ table: cur.table, text: t });
+      continue;
+    }
     if (cur.kind === 'relationship') {
       const kv = lv === 1 && t.match(/^(\w+):\s*(.*)$/);
       if (kv) applyRelProp(cur.obj, kv[1], kv[2]);
@@ -117,6 +138,7 @@ export function parseTmdl(text, file = '') {
     if (lv === 1) {
       hasChild = false;
       const m = t.match(/^(column|measure)\s+(.*)$/);
+      inM = /^partition\s/.test(t) && !/=\s*calculated\s*$/.test(t);
       if (!m) continue;
       const [name, rest] = takeName(m[2]);
       const item = { name, file, line: i + 1, doc: myDoc, expr: '' };
@@ -128,10 +150,13 @@ export function parseTmdl(text, file = '') {
       }
       cur.obj[m[1] === 'column' ? 'columns' : 'measures'].push(item);
       hasChild = m[1] === 'column';
-    } else if (lv === 2 && hasChild) {
-      const sb = t.match(/^sortByColumn:\s*(.+)$/);
-      if (sb) cur.obj.sortBy.push(unquote(sb[1]));
+      continue;
     }
+    const sb = lv === 2 && hasChild && t.match(/^sortByColumn:\s*(.+)$/);
+    if (sb) { cur.obj.sortBy.push(unquote(sb[1])); continue; }
+    const col = t.match(/^(?:column|groupByColumn):\s*(.+)$/);
+    if (col) uses.push({ table: cur.obj.name, column: unquote(col[1]) });
+    else if (!inM && !META.test(t)) uses.push({ table: cur.obj.name, text: t });
   }
-  return { tables, relationships };
+  return { tables, relationships, uses };
 }

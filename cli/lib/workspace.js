@@ -53,8 +53,10 @@ export function initWorkspace(dir, { name }) {
 }
 
 export function newProject(root, name) {
-  if (!name || !name.trim() || name === '.' || name === '..' || /[\/\\:*?"<>|]/.test(name))
-    throw new Error(`invalid project name: ${name}`);
+  name = String(name ?? '').trim();
+  // A leading _ or . is for templates and hidden folders; Windows drops a trailing dot and reserves CON, NUL, COM1...
+  if (!name || /^[._]|\.$|[\/\\:*?"<>|\u0000-\u001f]/.test(name) || /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(name))
+    throw new Error(`invalid project name: ${name || '(empty)'}`);
   const dest = join(root, projectsDirName(root), name);
   if (existsSync(dest)) throw new Error(`project exists: ${name}`);
   const src = join(TEMPLATE_ROOT, 'projects', '_template');
