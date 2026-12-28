@@ -8,8 +8,8 @@
 <h1 align="center">getPbiWright</h1>
 
 <p align="center">
-  <b>Make your AI agent work like a senior Power BI developer.</b><br>
-  It checks what your model already has, makes the smallest change that fully works, and remembers what it learned.
+  <b>7+ years of Power BI reporting, so your AI agent knows what not to build.</b><br>
+  A free add-on for Claude Code, Codex, Cursor, Copilot and more. It gives your agent my working rules, a memory for each client, and an audit for your model.
 </p>
 
 <p align="center">
@@ -19,6 +19,14 @@
   <img src="https://img.shields.io/badge/works%20with-11%20AI%20tools-111111?style=flat-square" alt="Works with 11 AI tools">
 </p>
 
+## Why I built this
+
+I have built Power BI reports for more than seven years. The hard part was never writing the DAX. It was knowing **what not to build**: which column already exists, which view to trust, which relationship will quietly change a total.
+
+AI agents write DAX in seconds, but nobody has told them any of that. So I wrote down how I work and turned it into something an agent can follow. It is free, and it runs in the AI tool you already use.
+
+[Aditya Raj Purohit](https://github.com/AdityaRajPurohit), [getDataWright](https://getdatawright.com)
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/AdityaRajPurohit/getpbiwright/main/assets/before-after-dark.png">
@@ -26,11 +34,56 @@
   </picture>
 </p>
 
-AI agents are fast, but ask one for "one new number" and you often get a new table, a new query and three nested `IF`s. Next week it does the same again, because it forgot. getPbiWright gives the agent rules, a memory and a list of the work, so that stops.
+<p align="center"><sub>One example, not a benchmark. A Product table shared by several fact tables is good design, and the agent is told to keep it.</sub></p>
 
-## Start in three commands
+## Why not just ask the AI?
 
-You need [Node 22 or later](https://nodejs.org). Run these in the folder where you keep your Power BI work:
+You still ask the same way, in the same tool. The difference is what the agent knows before it starts.
+
+| | Just asking the AI | With getPbiWright |
+|---|---|---|
+| **You ask for a new number** | It may build a new table or query for it | It is told to search the model and your notes first, and reuse what is there |
+| **It has to pick a source** | It may guess from the names | It reads what you recorded: what a column means, which view to trust |
+| **You come back next week** | You explain the project again | Say "resume" and it continues from its saved notes |
+| **The client changes their mind** | You search old chats and emails | One file per requirement, with the original words and who said yes |
+| **You want the model checked** | The answer depends on how you ask | `pbi audit` runs the same checks every time and gives the file and line |
+
+These are instructions, not a guarantee. An agent can still get things wrong, so you still review its work. It is told to say what it reused and what it skipped, which makes that review easier.
+
+## What 7+ years taught me, and where it lives in the tool
+
+| Lesson | What getPbiWright does about it |
+|---|---|
+| The best new table is often no new table | Tells the agent to use the column or measure you already have |
+| A two-way relationship can change totals without any error | The audit flags every one that has no written reason |
+| Built-in features outlive clever workarounds | Tells the agent to try field parameters and calculation groups before custom tables |
+| What one person knows is lost when they move on | Has the agent save each fact in that client's own notes |
+| A "clean-up" must never touch security | Tells the agent to leave row-level security and correct relationships alone |
+
+**Working alone?** You get a second pair of eyes. **New to Power BI?** You see why a senior developer would skip something. **Several clients?** Each one keeps its own private notes.
+
+## Try it on your own model first
+
+No AI needed, and it changes nothing in your model. You need [Node 22 or later](https://nodejs.org) and a report saved as a Power BI project (`.pbip`).
+
+```
+npm i -g getpbiwright
+pbi audit "C:\path\to\your\project"
+```
+
+Part of the real output from the [sample project](https://github.com/AdityaRajPurohit/getpbiwright/tree/main/examples/sample-pbip) in this repo, with folder paths shortened:
+
+```
+Product.tmdl:1: warning dim-duplicates-fact-column Product: every column already exists on Sales, which is its only fact: use them there (a dim pays off only when 2+ facts share it)
+Sales.tmdl:47: warning unused-column Sales[LegacyFlag]: no relationship, measure or report field uses this column
+relationships.tmdl:7: error relationship-no-reason returns-customer: bidirectional relationship without a "/// reason:" comment above it
+```
+
+It checks a fixed list of common problems. A clean result does not prove that the numbers are right.
+
+## Set up your agent
+
+Run these in the folder where you keep your Power BI work:
 
 ```
 npm i -g getpbiwright
@@ -40,7 +93,9 @@ pbi install --agent claude
 
 Using something else? Replace `claude` with `codex`, `cursor`, `copilot`, `gemini`, `antigravity`, `windsurf`, `kiro`, `cline`, `opencode` or `qoder`. Restart the tool, then ask for a change as you normally would.
 
-To upgrade later: `npm i -g getpbiwright`, then `pbi update`. If something looks wrong, `pbi doctor` tells you what to do. Details for each tool are in [INSTALL.md](https://github.com/AdityaRajPurohit/getpbiwright/blob/main/INSTALL.md).
+**What this changes:** `pbi init` adds folders for notes and projects. `pbi install` adds the rules, skills and Microsoft's Power BI servers to your AI tool, and keeps the settings you already have. Neither touches your model. [How to remove it](https://github.com/AdityaRajPurohit/getpbiwright/blob/main/INSTALL.md#uninstall).
+
+**To upgrade:** `npm i -g getpbiwright`, then `pbi update`. If something looks wrong, run `pbi doctor`. Details for each tool are in [INSTALL.md](https://github.com/AdityaRajPurohit/getpbiwright/blob/main/INSTALL.md).
 
 ## What you get
 
@@ -52,14 +107,6 @@ To upgrade later: `npm i -g getpbiwright`, then `pbi update`. If something looks
     <img src="https://raw.githubusercontent.com/AdityaRajPurohit/getpbiwright/main/assets/board-light.png" width="880" alt="The board. At the top, one thing to do next: unblock Refresh the model twice a day. Below it, work grouped as Needs you, Blocked and In progress. The data is invented.">
   </picture>
 </p>
-
-**Rules that stop waste.** The agent looks in the model and your notes before it builds. It never cuts correct relationships, row-level security or anything you asked for.
-
-**A memory for each client.** What a column really means, which view to trust, the mistake not to repeat: one short file each, on your own disk.
-
-**An audit for models you already have.** `pbi audit` finds unused columns, duplicated dimensions, unguarded division and more, and gives the file and line. It works in CI too.
-
-**Requirements that don't get lost.** Paste an email or a ticket. It becomes a `REQ-001.md` file with the original words, a history and proof of the yes.
 
 **Buttons above the prompt, in Claude Code.** One line shows what needs you, with buttons to add a requirement, save your place or open the board.
 
@@ -91,17 +138,9 @@ To upgrade later: `npm i -g getpbiwright`, then `pbi update`. If something looks
 ✅ works after `pbi install` · ◐ one step by hand: paste the MCP settings we print · ○ the tool allows it, not built yet · – not possible there, or not confirmed
 <!-- features:end -->
 
-We set up Antigravity, Windsurf, Kiro, Cline, OpenCode and Qoder from their official documentation, but have not used every feature in each one yet. If something is off, please [open an issue](https://github.com/AdityaRajPurohit/getpbiwright/issues).
+I set up Antigravity, Windsurf, Kiro, Cline, OpenCode and Qoder from their official documentation, but I have not used every feature in each one yet. If something is off, please [open an issue](https://github.com/AdityaRajPurohit/getpbiwright/issues).
 
-**Windows and Linux:** everything works. **macOS:** everything except live model editing, because Microsoft's modeling server does not run there.
-
-## A day with it
-
-1. You ask: *"Show product category on the sales report."*
-2. The agent searches your notes and the model, and finds that `Sales[Category]` already exists.
-3. It uses that column. No new table, no new query. It tells you what it skipped and why.
-4. It saves one fact: "category lives on Sales".
-5. You say "save state". Next week, a new session reads the notes and carries on from there.
+**On a Mac**, everything in this table works except live model editing, because Microsoft's modeling server does not run there.
 
 ## How it fits with Microsoft's tools
 
@@ -116,24 +155,26 @@ Microsoft's Power BI servers and skills do the editing. getPbiWright tells the a
 
 ## Questions
 
+**Isn't a separate dimension table best practice?**
+Usually, yes. The agent keeps a dimension that two or more fact tables share. What it avoids is a new table that only repeats a column already on your one fact table.
+
 **Does it send my client data anywhere?**
 No. Your notes, requirements and board stay on your computer. `pbi doctor` and `pbi update` ask npm for the latest version, and `npx` downloads Microsoft's servers. Neither sends client data. Your AI tool still sends what it reads to its own provider, as it does today.
 
 **Is the board a website?**
 No. It runs on your own machine, only your machine can reach it, and it stops when idle.
 
+**Why not write my own rules file?**
+You can, and the rules here are plain text you can copy. What you would still have to build is the rest: the audit, searchable notes, requirement history, the board and the setup for each AI tool.
+
 **What if I really need the extra table?**
-Say so, and the agent builds it. It only has to tell you first what already exists.
+Say so, and the agent builds it. It is told to show you first what already exists.
 
 **Can I use only part of it?**
 Yes. The rules and the audit work on their own. The rest is there when you want it. `pbi mode lite` makes the agent advise only, and `pbi mode off` switches the rules off.
 
 **Why does the agent ask me about a licence?**
 Microsoft's modeling server needs you to accept its licence once. The agent shows you the link and waits. It never accepts for you.
-
-## Why I built this
-
-I have built Power BI reports and models for more than seven years. A senior developer looks at what exists before building, keeps DAX simple, never cuts a correct relationship to save time, and writes down what they learned. AI agents are fast, but they do none of that unless told. getPbiWright is where I put those years: it makes the agent look first, build the smallest thing that fully works, and remember what it found.
 
 ## More
 
