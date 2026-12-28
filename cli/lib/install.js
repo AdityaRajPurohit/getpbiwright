@@ -199,3 +199,7 @@ export function removeClaudeFiles(root, { keep = [] } = {}) {
 
 // True when CLAUDE.md holds our managed rules block.
 export const hasClaudeBlock = (root) => readText(join(root, 'CLAUDE.md')).split(/\r?\n/).some((l) => l.trim() === START);
+
+// True when our rules for any tool other than Claude Code are in this workspace.
+export const hasOtherAgent = (root) => Object.entries(AGENTS).some(([id, a]) => a.rulesPath && id !== 'claude-md'
+  && (a.rulesMode === 'file' ? readText(join(root, a.rulesPath)) !== '' : readText(join(root, a.rulesPath)).split(/\r?\n/).some((l) => l.trim() === START)));

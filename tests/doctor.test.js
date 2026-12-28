@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setLevel } from '../cli/lib/state.js';
 import { doctor } from '../cli/lib/doctor.js';
+import { installAgent } from '../cli/lib/install.js';
 
 const home = () => mkdtempSync(join(tmpdir(), 'pbi-home-'));
 
@@ -156,4 +157,23 @@ test('doctor names getpbiwright plugin problems, each with run pbi update', asyn
   rmSync(join(d, 'CLAUDE.md'));
   const ok = pluginCheck(pluginHome([{ scope: 'user', version }]), d);
   assert.equal(ok.status, 'ok');
+});
+
+test('powerbi-authoring: no warning in a workspace set up only for another tool', () => {
+  const row = (d, h = home()) => doctor({ exec: () => null, root: d, home: h }).find((c) => c.check === 'claude powerbi-authoring');
+  for (const agent of ['codex', 'cursor']) { // one block-mode and one file-mode agent
+    const d = plainWs();
+    installAgent(d, agent);
+    assert.equal(row(d).status, 'ok', agent);
+    assert.match(row(d).detail, /only Claude Code uses it/);
+    installAgent(d, 'claude-md');
+    assert.equal(row(d).status, 'warn', `${agent} and Claude`);
+  }
+  // The plugin route can leave no trace in the workspace, so no signal at all still warns.
+  const d = plainWs();
+  assert.equal(row(d).status, 'warn');
+  assert.equal(row(d, pluginHome([{ scope: 'user', version: '0.4.0' }])).status, 'warn');
+  // An AGENTS.md without our block (every new workspace has one) is not a tool setup.
+  writeFileSync(join(d, 'AGENTS.md'), '# my own notes\n');
+  assert.equal(row(d).status, 'warn');
 });
