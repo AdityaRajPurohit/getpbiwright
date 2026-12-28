@@ -1,14 +1,10 @@
 import { execSync } from 'node:child_process';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
 import { findWorkspace } from '../lib/workspace.js';
-import { installAgent, staleRules, hasClaudeBlock } from '../lib/install.js';
+import { installAgent, staleRules } from '../lib/install.js';
 import { staleSkills, writeSkills } from '../lib/agent-skills.js';
 import { mainPluginCopies } from '../lib/claude-plugins.js';
-import { pluginInstalled } from '../lib/doctor.js';
-import { MCP_SERVERS } from '../lib/agents.js';
-import { readText } from '../lib/fsutil.js';
+import { pluginInstalled, setUpForClaude } from '../lib/doctor.js';
 import { VERSION, newer } from '../lib/version.js';
 import { setupClaude } from './install.js';
 
@@ -16,15 +12,6 @@ const defaultExec = (cmd) => {
   try { return execSync(cmd, { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; }
   catch { return null; }
 };
-// This workspace itself was set up for Claude: a project copy of the plugin, our block in CLAUDE.md, or one of our
-// server entries in .mcp.json.
-function setUpForClaude(root, home) {
-  if (mainPluginCopies(home, root).here.length || hasClaudeBlock(root)) return true;
-  try {
-    const cur = JSON.parse(readText(join(root, '.mcp.json')) || '{}').mcpServers ?? {};
-    return Object.entries(MCP_SERVERS).some(([n, d]) => isDeepStrictEqual(cur[n], d) || isDeepStrictEqual(cur[n], { type: 'stdio', ...d }));
-  } catch { return false; }
-}
 
 // Repairs the agent setup after `npm i -g getpbiwright`: the Claude plugin route, and stale rules for other agents.
 export default function run(args, ctx) {

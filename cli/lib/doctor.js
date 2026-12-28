@@ -1,8 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { homedir } from 'node:os';
+import { isDeepStrictEqual } from 'node:util';
+import { MCP_SERVERS } from './agents.js';
+import { readText } from './fsutil.js';
 import { LEVELS } from './state.js';
-import { staleRules, hasClaudeBlock } from './install.js';
+import { staleRules, hasClaudeBlock, hasOtherAgent } from './install.js';
 import { staleSkills } from './agent-skills.js';
 import { mainPluginCopies, pluginSwitchedOff } from './claude-plugins.js';
 import { VERSION, newer } from './version.js';
@@ -58,6 +61,16 @@ export function pluginInstalled(home, root) {
   }
   const cache = join(dir, 'cache');
   return existsSync(cache) && readdirSync(cache).some((m) => existsSync(join(cache, m, 'powerbi-authoring')));
+}
+
+// This workspace itself was set up for Claude: a project copy of the plugin, our block in CLAUDE.md, or one of our
+// server entries in .mcp.json.
+export function setUpForClaude(root, home) {
+  if (mainPluginCopies(home, root).here.length || hasClaudeBlock(root)) return true;
+  try {
+    const cur = JSON.parse(readText(join(root, '.mcp.json')) || '{}').mcpServers ?? {};
+    return Object.entries(MCP_SERVERS).some(([n, d]) => isDeepStrictEqual(cur[n], d) || isDeepStrictEqual(cur[n], { type: 'stdio', ...d }));
+  } catch { return false; }
 }
 
 export function doctor(opts = {}) {
@@ -139,7 +152,12 @@ export function doctor(opts = {}) {
     if (block) return { status: 'warn', detail: 'rules loaded twice (CLAUDE.md block and the plugin); run pbi update' };
     return { status: 'ok', detail: `${c.user} (user scope)` };
   });
-  add('claude powerbi-authoring', () => pluginInstalled(home, root)
-    ? { status: 'ok', detail: 'installed' } : { status: 'warn', detail: `not found; run ${HINT}` });
+  add('claude powerbi-authoring', () => {
+    if (pluginInstalled(home, root)) return { status: 'ok', detail: 'installed' };
+    // The plugin route can leave no trace in the workspace, so stay quiet only when another tool is set up here.
+    return root && hasOtherAgent(root) && !setUpForClaude(root, home)
+      ? { status: 'ok', detail: 'not installed (only Claude Code uses it)' }
+      : { status: 'warn', detail: `not found; run ${HINT}` };
+  });
   return out;
 }
