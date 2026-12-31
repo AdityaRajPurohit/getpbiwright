@@ -3,6 +3,7 @@
   "hooks": {
     "SessionStart": [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.js\"" }] }],
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/prompt-submit.js\"" }] }],
+    "PreToolUse": [{ "matcher": "^(Bash|PowerShell|Monitor|mcp__(.*_)?fabric__.*|mcp__.*powerbi-modeling-mcp__(connection|database)_operations)$", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-tool.js\"" }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.js\"" }] }]
   }
 }

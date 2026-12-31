@@ -67,15 +67,15 @@ const bash = (command) => ({ type: 'tool_use', name: 'Bash', input: { command } 
 
 test('stop nudges once, not when fact recorded', () => {
   const d = ws();
-  const t = transcript(d, 't1.jsonl', [bash('pbi db query "select 1"')]);
+  const t = transcript(d, 't1.jsonl', [bash('sqlcmd -S . -Q "select 1"')]);
   const input = { cwd: d, session_id: 's1', transcript_path: t };
   assert.equal(JSON.parse(run('stop', input).stdout).decision, 'block');
   assert.equal(run('stop', input).stdout, '');
-  const t2 = transcript(d, 't2.jsonl', [bash('pbi db query x'), bash('pbi kb add --type gotcha')]);
+  const t2 = transcript(d, 't2.jsonl', [bash('sqlcmd -Q x'), bash('pbi kb add --type gotcha')]);
   assert.equal(run('stop', { cwd: d, session_id: 's2', transcript_path: t2 }).stdout, '');
   const t3 = transcript(d, 't3.jsonl', [{ type: 'tool_use', name: 'Edit', input: { file_path: 'C:\\x\\a.tmdl' } }]);
   assert.equal(JSON.parse(run('stop', { cwd: d, session_id: 's3', transcript_path: t3 }).stdout).decision, 'block');
-  const t4 = transcript(d, 't4.jsonl', [bash('pbi db q'), { type: 'tool_use', name: 'Write', input: { file_path: 'C:\\w\\kb\\facts\\x.md' } }]);
+  const t4 = transcript(d, 't4.jsonl', [bash('sqlcmd -Q q'), { type: 'tool_use', name: 'Write', input: { file_path: 'C:\\w\\kb\\facts\\x.md' } }]);
   assert.equal(run('stop', { cwd: d, session_id: 's4', transcript_path: t4 }).stdout, '');
   assert.equal(run('stop', { cwd: d, session_id: 's5', transcript_path: t, stop_hook_active: true }).stdout, '');
   assert.equal(run('stop', { cwd: d, session_id: 's6', transcript_path: join(d, 'missing') }).stdout, '');
@@ -84,9 +84,9 @@ test('stop nudges once, not when fact recorded', () => {
 test('stop counts the PowerShell tool', () => {
   const d = ws();
   const ps = (command) => ({ type: 'tool_use', name: 'PowerShell', input: { command } });
-  const t = transcript(d, 'p.jsonl', [ps('pbi db query x')]);
+  const t = transcript(d, 'p.jsonl', [ps('Invoke-Sqlcmd -Query x')]);
   assert.equal(JSON.parse(run('stop', { cwd: d, session_id: 'p1', transcript_path: t }).stdout).decision, 'block');
-  const t2 = transcript(d, 'p2.jsonl', [ps('pbi db query x'), ps('pbi kb add --type gotcha')]);
+  const t2 = transcript(d, 'p2.jsonl', [ps('Invoke-Sqlcmd -Query x'), ps('pbi kb add --type gotcha')]);
   assert.equal(run('stop', { cwd: d, session_id: 'p2', transcript_path: t2 }).stdout, '');
   writeFileSync(join(d, '.getpbiwright', 'state.json'), '{corrupt');
   assert.equal(JSON.parse(run('stop', { cwd: d, session_id: 'p3', transcript_path: t }).stdout).decision, 'block');
@@ -95,7 +95,7 @@ test('stop counts the PowerShell tool', () => {
 
 test('stop does nothing when off', () => {
   const d = ws(); setLevel(d, 'off');
-  const t = transcript(d, 't.jsonl', [bash('pbi db query x')]);
+  const t = transcript(d, 't.jsonl', [bash('sqlcmd -Q x')]);
   assert.equal(run('stop', { cwd: d, session_id: 's', transcript_path: t }).stdout, '');
 });
 
@@ -219,6 +219,7 @@ test('concurrent state writes keep the level and leave no tmp files', async () =
     c.on('close', res); c.stdin.end(JSON.stringify({ cwd: d, session_id: `c${i}` }));
   })));
   assert.equal(getLevel(d), 'strict');
+  for (let i = 0; i < 8; i++) assert.ok(getSession(d, `c${i}`), `session c${i} was lost`);
   assert.deepEqual(readdirSync(join(d, '.getpbiwright')).filter((f) => f.endsWith('.tmp')), []);
 });
 

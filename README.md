@@ -99,7 +99,7 @@ Using something else? Replace `claude` with `codex`, `cursor`, `copilot`, `gemin
 
 ## What you get
 
-**A board that says what needs you.** Run `pbi board --open`. It shows the one thing to do next, then everything else by who it is waiting for. Type a new requirement on the page and it is saved as a file in your project, where your agent picks it up. You can also approve, unblock and attach proof there.
+**A board that says what needs you.** Run `pbi board --open`. It shows the one thing to do next, then everything else by who it is waiting for. Type a new requirement on the page and it is saved as a file in your project, where your agent picks it up. You can also approve, unblock and attach proof there. If you publish through Dev, Test and Prod, or any stages of your own, the Releases tab shows which report was published where and what is still waiting. You publish; it keeps the record.
 
 <p align="center">
   <picture>
@@ -128,6 +128,8 @@ Using something else? Replace `claude` with `codex`, `cursor`, `copilot`, `gemin
 | Model audit (`pbi audit`) | ✅ | ✅ | ✅ | ✅ |
 | Requirements and change log | ✅ | ✅ | ✅ | ✅ |
 | Live board | ✅ | ✅ | ✅ | ✅ |
+| Reports and releases | ✅ | ✅ | ✅ | ✅ |
+| Publish guard | ✅ | – | – | – |
 | Ready-made skills (`pbi-req`, `pbi-save` …) | ✅ | ✅ | ✅ | ✅ |
 | Save state and resume, by asking | ✅ | ✅ | ✅ | ✅ |
 | Power BI and Fabric MCP servers set up | ✅ | ✅ | ◐ | ◐ |

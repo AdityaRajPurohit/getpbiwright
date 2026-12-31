@@ -99,8 +99,8 @@ main{padding:20px 28px 40px;max-width:1600px;margin:0 auto}
 
 /* delivery line: a slim filter */
 .line-wrap{overflow-x:auto;margin-bottom:20px}
-.line{display:grid;grid-template-columns:repeat(8,minmax(92px,1fr));min-width:736px;padding:6px 0;list-style:none;margin:0}
-.stop{width:100%;border:0;background:none;position:relative;display:grid;justify-items:center;gap:3px;padding:8px 2px;cursor:pointer;font-size:12px;color:var(--ink-2)}
+.line{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px 0;list-style:none;margin:0}
+.stop{width:100%;height:100%;align-content:start;border:0;background:none;position:relative;display:grid;justify-items:center;gap:3px;padding:8px 2px;cursor:pointer;font-size:12px;color:var(--ink-2)}
 .stop::before{content:"";position:absolute;top:17px;left:-1px;right:-1px;height:5px;background:var(--client)}
 .line li:first-child .stop::before{left:50%}.line li:last-child .stop::before{right:50%}
 .stop:hover{background:var(--rule-2)}
@@ -128,6 +128,7 @@ main{padding:20px 28px 40px;max-width:1600px;margin:0 auto}
 .grp>summary::-webkit-details-marker{display:none}
 .grp>summary svg{width:12px;height:12px;align-self:center;transition:transform .16s cubic-bezier(.16,1,.3,1)}
 .grp[open]>summary svg{transform:rotate(90deg)}
+.grp .pg{font-size:13px;font-weight:600;color:var(--ink-2);margin:14px 0 6px}.grp h2+.pg{margin-top:2px}
 .grp small{font-size:12px;font-weight:400;color:var(--ink-2)}
 .rows{list-style:none;margin:0;padding:0;overflow:hidden}
 .rows li+li{border-top:1px solid var(--rule-2)}
@@ -184,6 +185,19 @@ main{padding:20px 28px 40px;max-width:1600px;margin:0 auto}
 #say{position:fixed;left:0;right:0;margin:0 auto;width:max-content;bottom:24px;transform:translateY(12px);opacity:0;visibility:hidden;max-width:min(560px,calc(100vw - 32px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:4px;font-weight:600;font-size:13px;white-space:pre-line;z-index:20;transition:transform .22s cubic-bezier(.16,1,.3,1),opacity .22s,visibility .22s}
 #say.on{transform:none;opacity:1;visibility:visible}
 
+/* releases */
+.rel{display:grid;gap:20px}
+.rel>h2{font-size:18px}
+.rel .next{margin-bottom:0}
+.rel .flag{margin:0}
+.rel form.panel{padding:14px 16px 16px;max-width:680px}
+.f .ck{display:flex;align-items:center;gap:8px;font-weight:400;font-size:14px;overflow-wrap:anywhere}
+.f .ck input{width:16px;height:16px;min-height:0;flex:none}
+.f fieldset{border:0;margin:0;padding:0;min-width:0}.f legend{font-size:13px;font-weight:600;padding:0 0 4px}
+.stages th small{display:block;font-weight:400}
+.stages td{vertical-align:top;white-space:nowrap}.stages td:first-child{white-space:normal;min-width:120px;font-weight:600}
+.stages td div+div{margin-top:2px}
+
 /* insights */
 .ins{display:grid;gap:20px}
 .sum{font-size:20px;line-height:1.5;max-width:70ch;text-wrap:pretty}
@@ -230,7 +244,7 @@ footer{color:var(--ink-2);font-size:12px;padding:20px 0 0}
   .next{flex-direction:column;align-items:stretch;margin-bottom:14px}.next h1{font-size:19px}.next .acts .btn{flex:1;min-height:44px}
   .row{grid-template-columns:15px minmax(0,1fr) auto;padding:12px}.row .id{grid-column:2}.row .end{grid-column:3;grid-row:1}.row .t,.row .sub{grid-column:2/-1}
   .bar input{max-width:none;flex-basis:100%}.bar select{flex:1}.bar input,.bar select,.f input,.f select,.sheet .btn{min-height:44px}.icb{width:44px;height:44px}
-  .f input,.f select,.f textarea,.bar input{font-size:16px}
+  .f input,.f select,.f textarea,.bar input{font-size:16px}.f .ck{min-height:44px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{header.shell .tsw,.tabs,.bar,.acts,.rail,#say{display:none}.work{grid-template-columns:1fr}body{background:#fff}}
@@ -246,6 +260,7 @@ footer{color:var(--ink-2);font-size:12px;padding:20px 0 0}
     <div class="line-wrap" id="line"></div>
     <div class="work"><div><div class="bar" id="bar"></div><div id="list"></div></div><aside class="rail" id="rail" aria-label="Details"></aside></div>
   </div>
+  <div class="rel" id="releases" hidden></div>
   <div class="ins" id="insights" hidden></div>
   <footer>getPbiWright, by getDataWright. Everything on this page stays on this computer.</footer>
 </main>
@@ -255,7 +270,10 @@ footer{color:var(--ink-2);font-size:12px;padding:20px 0 0}
 'use strict';
 let D = JSON.parse(document.getElementById('data').textContent || 'null') || { kind: 'workspace', projects: [], sessions: [], summary: {} };
 const LIVE = D.live || null;
-const STATUSES = ['New', 'Under Analysis', 'Approved', 'In Progress', 'Implemented', 'Tested', 'Completed', 'Deprecated'];
+// The files keep eight statuses; the page shows four steps. Deprecated is no step: it was dropped.
+const STEPS = [['To do', ['New', 'Under Analysis', 'Approved']], ['Doing', ['In Progress']], ['Check and publish', ['Implemented', 'Tested']], ['Done', ['Completed']]];
+const stepOf = (s) => STEPS.find(([, x]) => x.includes(s))?.[0] ?? 'Dropped';
+const DETAIL = { 'Under Analysis': 'being clarified', Approved: 'agreed', Implemented: 'built, not checked yet', Tested: 'checked, not published yet' };
 const PRIORITIES = ['Must', 'Should', 'Could', "Won't"];
 const KINDS = [['feature', 'Something new'], ['improve', 'Improve something'], ['fix', 'Fix something wrong'], ['perf', 'Make it faster'], ['refactor', 'Tidy the model'], ['cleanup', 'Remove something']];
 const TRACE = [['evidence', 'Proof'], ['branch', 'Branch'], ['pr', 'PR'], ['commit', 'Commit'], ['test', 'Test'], ['release', 'Release']];
@@ -297,7 +315,9 @@ const isStuck = (r) => r.open && (Boolean(r.blockedWhy) || r.hold === 'deferred'
 const fillOf = (r) => (r.status === 'Completed' ? 'done' : isStuck(r) ? 'stuck' : ['New', 'Under Analysis', 'Deprecated'].includes(r.status) ? 'ring' : 'solid');
 
 const heat = (perDay, label) => {
-  const days = Array.from({ length: 84 }, (_, i) => new Date(Date.now() - (83 - i) * 864e5).toISOString().slice(0, 10));
+  // Days on the viewer's own clock: sessions are stored that way.
+  const now = new Date(), two = (n) => String(n).padStart(2, '0');
+  const days = Array.from({ length: 84 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 83 + i); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; });
   const max = Math.max(1, ...days.map((d) => perDay[d] ?? 0));
   return `<div class="cells" role="img" aria-label="${esc(label(days.reduce((a, d) => a + (perDay[d] ?? 0), 0)))} in the last 12 weeks">${days.map((d) => { const v = perDay[d] ?? 0; return `<i title="${d}: ${esc(label(v))}"${v ? ` style="background:var(--client);opacity:${(0.3 + 0.7 * v / max).toFixed(2)}"` : ''}></i>`; }).join('')}</div><div class="ax"><span>12 weeks ago</span><span>today</span></div>`;
 };
@@ -312,11 +332,14 @@ function themeClick(e) {
 }
 
 // ---------- view state, kept in the address so a view can be bookmarked ----------
-const S = { tab: 'work', project: '', status: '', priority: '', q: '', item: '', form: '' };
-const KEEP = ['tab', 'project', 'status', 'priority', 'q', 'item'];
+const S = { tab: 'work', project: '', status: '', priority: '', report: '', q: '', item: '', form: '', rel: '' };
+const KEEP = ['tab', 'project', 'status', 'priority', 'report', 'q', 'item'];
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   for (const k of KEEP) S[k] = h.get(k) ?? (k === 'tab' ? 'work' : '');
+  if (!['work', 'releases', 'insights'].includes(S.tab)) S.tab = 'work';
+  // A bookmark from before the four steps names a status.
+  if (S.status && !STEPS.some(([n]) => n === S.status)) S.status = STEPS.find(([, x]) => x.includes(S.status))?.[0] ?? '';
 }
 function writeHash() {
   const h = new URLSearchParams(KEEP.filter((k) => S[k] && !(k === 'tab' && S[k] === 'work')).map((k) => [k, S[k]]));
@@ -329,41 +352,52 @@ let dirty = false; // an open form holds typed text: leave the panel alone on re
 const names = () => D.projects.map((p) => p.name);
 const shownProjects = () => D.projects.filter((p) => !S.project || p.name === S.project);
 const key = (r) => `${r.project}/${r.id}`;
-function allReqs() {
-  return shownProjects().flatMap((p) => p.reqs.map((r) => ({
-    ...r, project: p.name, awaiting: p.awaiting.includes(r.id), noProof: p.noEvidence.includes(r.id), conflict: p.conflicts.includes(r.id),
+const allReqs = () => gather('reqs');
+// Everything the page can open: what was asked for, and additional works.
+const allItems = () => [...gather('reqs'), ...gather('additional')];
+function gather(kind) {
+  return shownProjects().flatMap((p) => (p[kind] ?? []).map((r) => ({
+    ...r, project: p.name, notIn: r.goesTo ? p.releases.stages.at(-1).name : '', awaiting: p.awaiting.includes(r.id), noProof: p.noEvidence.includes(r.id), conflict: p.conflicts.includes(r.id),
     decisions: p.impacts.filter((i) => i.req === r.id && i.decision !== 'decided'),
   })));
 }
-const findReq = (k) => { const at = S.project; S.project = ''; const r = allReqs().find((x) => key(x) === k); S.project = at; return r; };
+const findReq = (k) => { const at = S.project; S.project = ''; const r = allItems().find((x) => key(x) === k); S.project = at; return r; };
 
 // Why a piece of work needs the reader, in plain words.
 function needs(r) {
-  if (r.awaiting) return D.client ? 'Waiting for your yes' : num(r.version) > 1 && !['New', 'Under Analysis'].includes(r.status) ? 'Changed: needs a new yes' : 'Waiting for a yes';
+  if (r.additional) return '';
+  if (r.awaiting) return D.client ? 'Changed: waiting for your yes' : 'Changed: needs a new yes';
   if (D.client) return '';
   if (r.decisions.length) return 'Needs a decision';
   if (r.conflict) return 'Conflicts with another item';
+  if (r.open && r.status === 'Tested') return r.goesTo === '' ? 'Published: mark it as done' : `Tested: publish it${r.goesTo ? ` to ${r.goesTo}` : ''}`;
+  if (r.open && r.status === 'Implemented') return 'Built: check it, then publish';
+  if (r.question && r.status === 'In Progress') return 'Has an open question';
   return r.noProof && r.approved ? 'No proof yet' : '';
 }
 const GROUPS = [
-  ['you', D.client ? 'Waiting for you' : 'Needs you', D.client ? 'say yes or ask a question' : 'a yes, a decision or proof is missing'],
+  ['you', D.client ? 'Waiting for you' : 'Needs you', D.client ? 'say yes or ask a question' : 'check, publish, decide or answer'],
   ['blocked', 'Blocked', 'cannot move until something else happens'],
-  ['doing', 'In progress', 'being built or checked'],
-  ['ready', 'Ready to start', 'agreed, not started'],
+  ['doing', D.client ? 'In progress' : 'Doing', 'being built or checked'],
+  ['todo', 'To do', D.client ? 'asked for, not started' : 'asked for, not started; items with an open question come last'],
   ['done', 'Done this week', ''],
+  ['extra', 'Additional Works', 'done to make the report better, not part of a request'],
   ['later', 'Later', 'put off on purpose'],
   ['earlier', 'Earlier', 'finished before this week, or dropped'],
 ];
 function groupOf(r) {
+  if (r.additional) return 'extra';
   if (r.open && r.hold === 'deferred') return 'later';
   if (r.open && r.blockedWhy) return 'blocked';
   if (needs(r)) return 'you';
   if (r.status === 'Completed' && inWeek(`${r.updated} 23:59`)) return 'done';
   if (!r.open) return 'earlier';
-  return r.status === 'Approved' ? 'ready' : 'doing';
+  return stepOf(r.status) === 'To do' ? 'todo' : 'doing';
 }
 const rank = (r) => { const i = PRIORITIES.indexOf(r.priority); return i < 0 ? 2.5 : i; };
 const holdWord = (r) => (r.holdReason ? `${r.hold === 'deferred' ? 'Put off' : 'On hold'}: ${r.holdReason}` : r.hold === 'deferred' ? 'Put off' : r.blockedWhy.replace(/^hold: blocked(; )?/, '').replace(/^waits/, 'Waits') || 'On hold');
+
+const hasReleases = () => D.projects.some((p) => p.releases);
 
 // ---------- regions ----------
 function drawShell() {
@@ -371,7 +405,7 @@ function drawShell() {
   put('shell', `<span class="brand">get<em>Pbi</em>Wright</span><span class="ws">${esc(D.workspace)}</span>
     ${ps.length > 1 ? `<label class="sr" for="proj">Project</label><select id="proj"><option value="">All projects</option>${ps.map((p) => `<option ${p === S.project ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ps.length ? `<span class="pill">${esc(ps[0])}</span>` : ''}
     ${D.client ? '<span class="pill">Client view</span>' : ''}
-    <nav class="tabs" aria-label="View"><button type="button" data-do="tab" data-v="work" aria-pressed="${S.tab === 'work'}">Work</button><button type="button" data-do="tab" data-v="insights" aria-pressed="${S.tab === 'insights'}">Insights</button></nav>
+    <nav class="tabs" aria-label="View"><button type="button" data-do="tab" data-v="work" aria-pressed="${S.tab === 'work'}">Work</button>${hasReleases() ? `<button type="button" data-do="tab" data-v="releases" aria-pressed="${S.tab === 'releases'}">Releases</button>` : ''}<button type="button" data-do="tab" data-v="insights" aria-pressed="${S.tab === 'insights'}">Insights</button></nav>
     <span class="grow"></span>
     ${D.chainOk ? '' : `<span class="chain" title="Every change is written to a log where each line seals the one before. A line was edited or removed.">${ICON.warn}Audit log broken</span>`}
     ${link === 'on' ? '<span class="live on" title="Saves go straight to the requirements folder. The page refreshes when your agent changes something."><i></i>Live</span>'
@@ -386,65 +420,80 @@ function primary(r) {
   if (r.awaiting) return ['approve', 'Record the yes'];
   if (r.decisions.length) return ['decide', 'Record the decision'];
   if (r.noProof && (r.approved || !r.open)) return ['link', 'Add proof'];
-  return { Approved: ['go', 'Start work', 'In Progress'], 'In Progress': ['go', 'Mark as built', 'Implemented'], Implemented: ['go', 'Mark as tested', 'Tested'], Tested: ['go', 'Mark as completed', 'Completed'] }[r.status] ?? null;
+  const start = ['go', 'Start work', 'In Progress'];
+  return { New: start, 'Under Analysis': start, Approved: start, 'In Progress': ['go', 'Mark as built', 'Implemented'], Implemented: ['go', 'Mark as tested', 'Tested'], Tested: ['go', 'Mark as done', 'Completed'] }[r.status] ?? null;
 }
 
 function drawNext() {
   const n = (S.project ? D.projects.find((p) => p.name === S.project)?.next : D.next) || { tone: 'clear', text: '' };
   const r = n.id && findReq(`${n.project}/${n.id}`);
-  const lead = { broken: 'Fix this first', visible: D.client ? 'New for you' : 'Tell the client', clear: 'All clear' }[n.tone];
-  const colour = ['broken', 'blocked'].includes(n.tone) ? 'var(--bad)' : n.tone === 'clear' ? 'var(--good)' : 'var(--client)';
+  const lead = { broken: 'Fix this first', visible: D.client ? 'New for you' : 'Tell the client', clear: 'All clear' }[n.tone] ?? n.short;
+  const colour = ['broken', 'blocked', 'failed'].includes(n.tone) ? 'var(--bad)' : n.tone === 'clear' ? 'var(--good)' : 'var(--client)';
   const act = r && link === 'on' ? primary(r) : null;
   const none = !D.projects.length;
-  const empty = !none && !allReqs().length;
-  put('next', `<div class="say"><h1><span class="mk ${['broken', 'blocked', 'waiting'].includes(n.tone) ? 'hatch' : ''}" style="color:${colour}"></span><span>${none ? 'Start with a project' : empty ? 'Start with the first requirement' : r ? `${n.tone === 'waiting' ? (D.client ? 'Waiting for your yes: ' : 'Get a yes for ') : n.tone === 'blocked' ? (D.client ? 'On hold: ' : 'Unblock ') : 'Add proof for '}“${esc(r.title)}”` : esc(lead ?? 'Next')}</span></h1>
-    <p>${none ? 'A project holds one report or model and its requirements.' : empty ? 'Send it from here, drop in a file, or just tell your agent.' : r ? `<span class="n">${esc(r.id)}</span>${D.projects.length > 1 ? ` in ${esc(r.project)}` : ''}. ${esc({ blocked: `${holdWord(r)}.${D.client ? '' : ' Clear it, or tell the client.'}`, waiting: D.client ? 'Tell your consultant yes, or what should change.' : 'Ask the client, then record who agreed and when.', evidence: `It is ${r.status.toLowerCase()}, but no commit, test or release is linked yet.` }[n.tone] ?? n.text)}` : esc(n.text)}</p></div>
-    <div class="acts">${r ? `<button class="btn" type="button" data-do="open" data-v="${esc(key(r))}">${act ? 'Details' : 'Open it'}</button>` : ''}${act ? `<button class="btn" type="button" data-do="next" data-v="${esc(key(r))}">${esc(act[1])}</button>` : ''}
+  const empty = !none && !allItems().length;
+  put('next', `<div class="say"><h1><span class="mk ${['broken', 'blocked', 'waiting', 'failed'].includes(n.tone) ? 'hatch' : ''}" style="color:${colour}"></span><span>${none ? 'Start with a project' : empty ? 'Start with the first requirement' : r ? `${n.tone === 'finish' ? 'Mark as done: ' : n.tone === 'publish' ? 'Publish ' : n.tone === 'check' ? 'Check ' : n.tone === 'start' ? 'Next to start: ' : n.tone === 'waiting' ? (D.client ? 'Waiting for your yes: ' : 'Get a new yes for ') : n.tone === 'blocked' ? (D.client ? 'On hold: ' : 'Unblock ') : 'Add proof for '}“${esc(r.title)}”` : esc(lead ?? 'Next')}</span></h1>
+    <p>${none ? 'A project holds one report or model and its requirements.' : empty ? 'Send it from here, drop in a file, or just tell your agent.' : r ? `<span class="n">${esc(r.id)}${r.external_ref ? ` · ${esc(r.external_ref)}` : ''}</span>${D.projects.length > 1 ? ` in ${esc(r.project)}` : ''}. ${esc({ blocked: `${holdWord(r)}.${D.client ? '' : ' Clear it, or tell the client.'}`, waiting: D.client ? 'Tell your consultant yes, or what should change.' : 'It changed after it was approved. Ask the client, then record who agreed and when.', check: 'It is built. Look at it in the report, then publish it.', publish: `It is tested. Publish it${n.stage ? ` to ${n.stage}` : ''}, then mark it as done.`, finish: 'It is tested and published.', start: r.question ? 'It has an open question: answer that first.' : 'Nothing is in progress.', evidence: `It is ${stepOf(r.status) === 'Done' ? 'done' : 'built'}, but no commit, test or release is linked yet.` }[n.tone] ?? n.text)}` : esc(n.text)}</p></div>
+    <div class="acts">${r ? `<button class="btn" type="button" data-do="open" data-v="${esc(key(r))}">${act ? 'Details' : 'Open it'}</button>` : ''}${act ? `<button class="btn" type="button" data-do="next" data-v="${esc(key(r))}">${esc(act[1])}</button>` : ''}${['release', 'failed'].includes(n.tone) ? '<button class="btn" type="button" data-do="tab" data-v="releases">Open Releases</button>' : ''}
     ${D.client || none ? '' : `<button class="btn go" type="button" data-do="new" title="Shortcut: N">${ICON.plus}New requirement</button>`}</div>`);
 }
 
 function drawLine(reqs) {
-  put('line', !reqs.length ? '' : `<ol class="panel line" aria-label="Filter by step">${STATUSES.map((s) => {
-    const at = reqs.filter((r) => r.status === s), stuck = at.filter(isStuck).length;
-    const kind = !at.length ? 'ring' : s === 'Completed' ? 'done' : stuck ? 'stuck' : 'solid';
+  put('line', !reqs.length ? '' : `<ol class="panel line" aria-label="Filter by step">${STEPS.map(([s]) => {
+    const at = reqs.filter((r) => stepOf(r.status) === s), stuck = at.filter(isStuck).length;
+    const kind = !at.length || (s === 'To do' && !stuck) ? 'ring' : s === 'Done' ? 'done' : stuck ? 'stuck' : 'solid';
     return `<li><button class="stop ${at.length ? '' : 'z'}" type="button" data-do="status" data-v="${esc(s)}" aria-pressed="${S.status === s}" aria-label="${esc(s)}: ${at.length}${stuck ? `, ${stuck} blocked or put off` : ''}">${roundel(kind)}<b class="n">${at.length}</b><b>${esc(s)}</b></button></li>`;
   }).join('')}</ol>`);
 }
 
-const anyFilter = () => S.status || S.priority || S.q;
+const anyFilter = () => S.status || S.priority || S.report || S.q;
+const reportNames = () => [...new Set(shownProjects().flatMap((p) => p.reports ?? []))];
+// A request about two reports says "Finance, Overview".
+const isOn = (r, name) => (name === '-' ? r.report === '' : `, ${r.report ?? ''}, `.includes(`, ${name}, `));
 function filtered(reqs) {
   const q = S.q.trim().toLowerCase();
-  return reqs.filter((r) => (!S.status || r.status === S.status) && (!S.priority || (r.priority || '-') === S.priority)
-    && (!q || `${r.id} ${r.title} ${r.objects.join(' ')} ${r.original ?? ''} ${r.external_ref ?? ''}`.toLowerCase().includes(q)));
+  return reqs.filter((r) => (!S.status || (!r.additional && stepOf(r.status) === S.status)) && (!S.priority || (r.priority || '-') === S.priority) && (!S.report || isOn(r, S.report))
+    && (!q || `${r.id} ${r.title} ${r.objects.join(' ')} ${r.original ?? ''} ${r.external_ref ?? ''} ${r.page ?? ''} ${r.report ?? ''}`.toLowerCase().includes(q)));
 }
 
-function rowHtml(r) {
-  const why = groupOf(r) === 'you' ? `<span class="why">${esc(needs(r))}</span>` : isStuck(r) ? `<span class="why bad">${esc(holdWord(r))}</span>` : '';
-  const sub = [why, `<span>${esc(r.status)}</span>`, r.priority && `<span>${esc(r.priority)}</span>`, r.kind && `<span>${esc(r.kind)}</span>`,
-    D.projects.length > 1 && !S.project && `<span>${esc(r.project)}</span>`, r.client_visible && `<span class="vis">${D.client ? 'you will see this' : 'client-visible'}</span>`].filter(Boolean).join('');
-  return `<li><button class="row" type="button" data-do="open" data-v="${esc(key(r))}" aria-current="${S.item === key(r)}">${roundel(fillOf(r), true)}<span class="id">${esc(r.id)}</span><span class="t">${esc(r.title)}</span><span class="end n">${esc(r.updated)}</span><span class="sub">${sub}</span></button></li>`;
+// The project name helps only when more than one project has work.
+const manyBusy = () => !S.project && D.projects.filter((p) => p.reqs.length + (p.additional ?? []).length).length > 1;
+function rowHtml(r, underPage) {
+  const g = groupOf(r), step = stepOf(r.status);
+  // The group already says the step, except here.
+  const at = !r.additional && (['blocked', 'later'].includes(g) || (g === 'doing' && step !== 'Doing') || step === 'Dropped') ? step : '';
+  const why = g === 'todo' && r.question ? '<span class="why">Has an open question</span>' : g === 'you' ? `<span class="why">${esc(needs(r))}</span>` : isStuck(r) ? `<span class="why bad">${esc(holdWord(r))}</span>` : '';
+  const sub = [r.external_ref && `<span class="n">${esc(r.external_ref)}</span>`, why, at && `<span>${esc(at)}</span>`, !underPage && (r.report || r.page) && `<span>${esc([r.report, r.page].filter(Boolean).join(' · '))}</span>`, r.status === 'Completed' && r.notIn && `<span class="why">Done, not in ${esc(r.notIn)} yet</span>`, r.priority && `<span>${esc(r.priority)}</span>`, r.kind && `<span>${esc(r.kind)}</span>`,
+    manyBusy() && `<span>${esc(r.project)}</span>`, r.client_visible && `<span class="vis">${D.client ? 'you will see this' : 'client-visible'}</span>`].filter(Boolean).join('');
+  return `<li><button class="row" type="button" data-do="open" data-v="${esc(key(r))}" aria-current="${S.item === key(r)}">${roundel(fillOf(r), true)}<span class="id">${r.additional ? '' : esc(r.id)}</span><span class="t">${esc(r.title)}</span><span class="end n">${esc(r.updated)}</span><span class="sub">${sub}</span></button></li>`;
 }
 
-const opened = new Set();
+const opened = new Set(['extra']);
 function drawList(reqs) {
   if (!D.projects.length) return put('list', `<div class="panel blank"><h2>No project here yet</h2><p>In a terminal in this folder, run the command below. Then come back to this page.</p><p><code class="n">pbi new "Sales report"</code></p><button class="btn" type="button" data-do="copy" data-v='pbi new "Sales report"'>Copy command</button></div>`);
   if (!reqs.length) return put('list', `<div class="panel blank"><h2>${D.client ? 'No work recorded yet' : 'No requirements yet'}</h2><p>${D.client ? 'Requirements appear here as soon as they are agreed.' : 'Write down what someone asked for, in their words. Your agent reads it from the project, asks what is unclear and keeps the status here up to date.'}</p>${D.client ? '' : `<button class="btn go" type="button" data-do="new">${ICON.plus}New requirement</button>`}</div>`);
   const hits = filtered(reqs);
   const body = GROUPS.map(([id, title, hint]) => {
-    const rows = hits.filter((r) => groupOf(r) === id).sort((a, b) => (['done', 'earlier'].includes(id) ? b.updated.localeCompare(a.updated) : rank(a) - rank(b) || a.updated.localeCompare(b.updated)));
+    const rows = hits.filter((r) => groupOf(r) === id).sort((a, b) => (['done', 'extra', 'earlier'].includes(id) ? b.updated.localeCompare(a.updated) : (id === 'todo' ? Number(Boolean(a.question)) - Number(Boolean(b.question)) : 0) || rank(a) - rank(b) || a.updated.localeCompare(b.updated)));
     if (!rows.length) return '';
     const head = `${esc(title)} <span class="n">${rows.length}</span>${hint ? ` <small>${esc(hint)}</small>` : ''}`;
-    const list = `<ul class="panel rows">${rows.map(rowHtml).join('')}</ul>`;
-    return ['later', 'earlier'].includes(id) ? `<details class="grp" data-g="${id}" ${anyFilter() || opened.has(id) ? 'open' : ''}><summary>${ICON.next}${head}</summary>${list}</details>` : `<section class="grp"><h2>${head}</h2>${list}</section>`;
+    const ul = (rs, under) => `<ul class="panel rows">${rs.map((r) => rowHtml(r, under)).join('')}</ul>`;
+    // A long To do list reads page by page once the requests name their report page; two reports can both have an Overview page.
+    const place = (r) => `${r.report ?? ''}\n${r.page || ''}`, by = (a, b) => !a - !b || a.localeCompare(b, undefined, { numeric: true });
+    const pages = id === 'todo' ? [...new Set(rows.map(place))].map((k) => k.split('\n')).sort((a, b) => by(a[0], b[0]) || by(a[1], b[1])) : [];
+    const list = pages.length > 1 ? pages.map(([rep, p]) => { const rs = rows.filter((r) => place(r) === `${rep}\n${p}`), named = rs.some((r) => r.report !== undefined); return `<h3 class="pg">${named ? `${esc(rep || 'No report named')} · ` : ''}${esc(p || 'No page named')} <span class="n">${rs.length}</span></h3>${ul(rs, true)}`; }).join('') : ul(rows);
+    return ['extra', 'later', 'earlier'].includes(id) ? `<details class="grp" data-g="${id}" ${anyFilter() || opened.has(id) ? 'open' : ''}><summary>${ICON.next}${head}</summary>${list}</details>` : `<section class="grp"><h2>${head}</h2>${list}</section>`;
   }).join('');
-  put('list', body || `<div class="panel blank"><h2>Nothing matches</h2><p>No work fits ${[S.status && `the step "${esc(S.status)}"`, S.priority && `the priority "${esc(S.priority === '-' ? 'none' : S.priority)}"`, S.q && `the search "${esc(S.q)}"`].filter(Boolean).join(' and ')}.</p><button class="btn" type="button" data-do="clear">Show all work</button></div>`);
+  put('list', body || `<div class="panel blank"><h2>Nothing matches</h2><p>No work fits ${[S.status && `the step "${esc(S.status)}"`, S.priority && `the priority "${esc(S.priority === '-' ? 'none' : S.priority)}"`, S.report && (S.report === '-' ? 'no report named' : `the report "${esc(S.report)}"`), S.q && `the search "${esc(S.q)}"`].filter(Boolean).join(' and ')}.</p><button class="btn" type="button" data-do="clear">Show all work</button></div>`);
 }
 
 const drawBar = (reqs) => {
-  put('bar', !reqs.length ? '' : `<label class="sr" for="q">Search work</label><input id="q" type="search" placeholder="Search title, words, object or id" autocomplete="off">
-    <label class="sr" for="fp">Priority</label><select id="fp"><option value="">Any priority</option>${[...PRIORITIES, '-'].map((p) => `<option value="${esc(p)}">${p === '-' ? 'No priority' : esc(p)}</option>`).join('')}</select>
+  const prios = reqs.some((r) => r.priority), reps = reportNames();
+  put('bar', !reqs.length ? '' : `<label class="sr" for="q">Search work</label><input id="q" type="search" placeholder="Search title, words, page, ticket or id" autocomplete="off">
+    ${prios ? `<label class="sr" for="fp">Priority</label><select id="fp"><option value="">Any priority</option>${[...PRIORITIES, '-'].map((p) => `<option value="${esc(p)}">${p === '-' ? 'No priority' : esc(p)}</option>`).join('')}</select>` : ''}
+    ${reps.length ? `<label class="sr" for="fr">Report</label><select id="fr"><option value="">Any report</option>${reps.map((p) => `<option>${esc(p)}</option>`).join('')}<option value="-">No report named</option></select>` : ''}
     <button class="linkbtn" id="clr" type="button" data-do="clear">Clear filters</button>`);
-  if (el('q')) { if (el('q').value !== S.q) el('q').value = S.q; el('fp').value = S.priority; el('clr').hidden = !anyFilter(); }
+  if (el('q')) { if (el('q').value !== S.q) el('q').value = S.q; if (el('fp')) el('fp').value = S.priority; if (el('fr')) el('fr').value = S.report; el('clr').hidden = !anyFilter(); }
 };
 
 // ---------- the panel beside the list ----------
@@ -472,7 +521,7 @@ function newForm() {
 
 const FORMS = {
   approve: () => `<h3>Record the yes</h3>${field('evidence', 'Who agreed, and when?', { req: 1, ph: 'Priya, call on 12 Dec' })}${formEnd('Save approval')}`,
-  status: (r) => `<h3>Move to another step</h3>${choose('status', 'Step', STATUSES.filter((s) => s !== 'Approved' && s !== r.status).map((s) => [s, s === 'Deprecated' ? 'Deprecated (dropped)' : s]))}${field('reason', 'Why?', { hint: 'Optional' })}${formEnd('Move it')}`,
+  status: (r) => `<h3>Move to another step</h3>${choose('status', 'Step', [...STEPS.map(([n, x]) => [x[0], n]), ['Deprecated', 'Dropped: not doing it']].filter(([s]) => stepOf(s) !== stepOf(r.status)))}${field('reason', 'Why?', { hint: 'Optional' })}${formEnd('Move it')}`,
   hold: () => `<h3>Put it on hold</h3>${choose('hold', 'Kind of hold', [['blocked', 'Blocked: waiting for something'], ['deferred', 'Later: put off on purpose']])}${field('reason', 'What is it waiting for?', { ph: 'Access to the finance database' })}${formEnd('Put on hold')}`,
   link: (r) => `<h3>Add proof</h3>${choose('type', 'Kind', [['evidence', 'A note: what was checked'], ['commit', 'Commit'], ['pr', 'Pull request'], ['test', 'Test'], ['release', 'Release'], ['branch', 'Branch']], r.evidence ? 'commit' : 'evidence')}${field('value', 'Note, link or reference', { req: 1, ph: 'Totals match finance, 12 Dec' })}${formEnd('Add proof')}`,
   decide: (r) => `<h3>Record the decision</h3><p>${esc(r.decisions.map((i) => `${i.id}${i.objects.length ? ` touches ${i.objects.join(', ')}` : ''}`).join('; '))}</p>${r.decisions.length > 1 ? choose('impact', 'Impact analysis', r.decisions.map((i) => [i.id, i.id])) : `<input type="hidden" name="impact" value="${esc(r.decisions[0]?.id)}">`}${field('decision', 'What was decided?', { req: 1, ph: 'Go ahead, replaces the old measure' })}${formEnd('Save decision')}`,
@@ -485,13 +534,14 @@ function itemPanel(r) {
   const proof = TRACE.map(([k, t]) => [t, k === 'evidence' ? r.evidence : r.trace[k]]).filter(([, v]) => v);
   const n = needs(r);
   const btn = (f, t) => `<button class="btn" type="button" data-do="form" data-v="${f}" aria-expanded="${S.form === f}">${t}</button>`;
-  return `<section class="panel sheet" aria-labelledby="ph"><div class="top"><span class="id">${esc(r.id)}${r.version ? ` <span class="dim">v${esc(r.version)}</span>` : ''}</span><button class="icb" type="button" data-do="close" aria-label="Close ${esc(r.id)}">${ICON.close}</button></div>
+  return `<section class="panel sheet" aria-labelledby="ph"><div class="top"><span class="id">${r.additional ? 'Additional Works' : `${esc(r.id)}${r.version ? ` <span class="dim">v${esc(r.version)}</span>` : ''}`}</span><button class="icb" type="button" data-do="close" aria-label="Close ${r.additional ? 'additional works' : esc(r.id)}">${ICON.close}</button></div>
     <h2 class="t" id="ph" tabindex="-1">${esc(r.title)}</h2>
-    <div class="meta"><span class="st">${roundel(fillOf(r), true)}${esc(r.status)}</span>${r.priority ? `<span>${esc(r.priority)}</span>` : ''}${r.kind ? `<span>${esc(r.kind)}</span>` : ''}${D.projects.length > 1 ? `<span>${esc(r.project)}</span>` : ''}${r.client_visible ? `<span class="vis">${D.client ? 'you will see this' : 'client-visible'}</span>` : ''}</div>
-    ${isStuck(r) ? `<p class="flag bad"><b>${r.blockedWhy ? 'Blocked.' : 'Later.'}</b> ${esc(holdWord(r))}</p>` : n ? `<p class="flag"><b>${esc(n)}.</b> ${r.awaiting && !D.client ? 'Ask the client, then record who agreed.' : r.awaiting ? 'Tell your consultant yes, or what should change.' : r.noProof ? 'Add a commit, a test or a note on what was checked.' : ''}</p>` : ''}
-    ${on ? `<div class="acts">${act ? `<button class="btn go" type="button" data-do="next" data-v="${esc(key(r))}">${esc(act[1])}</button>` : ''}${btn('change', 'Change')}${btn('status', 'Move')}${r.open && !r.hold ? btn('hold', 'Put on hold') : ''}${act?.[0] === 'link' ? '' : btn('link', 'Add proof')}</div>` : ''}
+    <div class="meta"><span class="st">${roundel(fillOf(r), true)}${esc(stepOf(r.status))}</span>${DETAIL[r.status] ? `<span>${esc(DETAIL[r.status])}</span>` : ''}${r.report || r.page ? `<span>${esc([r.report, r.page].filter(Boolean).join(' · '))}</span>` : ''}${r.status === 'Completed' && r.notIn ? `<span>not in ${esc(r.notIn)} yet</span>` : ''}${r.priority ? `<span>${esc(r.priority)}</span>` : ''}${r.kind ? `<span>${esc(r.kind)}</span>` : ''}${D.projects.length > 1 ? `<span>${esc(r.project)}</span>` : ''}${r.client_visible ? `<span class="vis">${D.client ? 'you will see this' : 'client-visible'}</span>` : ''}</div>
+    ${isStuck(r) ? `<p class="flag bad"><b>${r.blockedWhy ? 'Blocked.' : 'Later.'}</b> ${esc(holdWord(r))}</p>` : n ? `<p class="flag"><b>${esc(n)}.</b> ${r.awaiting && !D.client ? 'Ask the client, then record who agreed.' : r.awaiting ? 'Tell your consultant yes, or what should change.' : r.question ? 'See what your agent understood, below.' : r.noProof && !r.open ? 'Add a commit, a test or a note on what was checked.' : ''}</p>` : ''}
+    ${on ? `<div class="acts">${act ? `<button class="btn go" type="button" data-do="next" data-v="${esc(key(r))}">${esc(act[1])}</button>` : ''}${btn('change', 'Change')}${btn('status', 'Move')}${r.open && !r.approved && act?.[0] !== 'approve' ? btn('approve', 'Record a yes') : ''}${r.open && !r.hold ? btn('hold', 'Put on hold') : ''}${act?.[0] === 'link' ? '' : btn('link', 'Add proof')}</div>` : ''}
     ${on && FORMS[S.form] ? `<form class="f in" data-form="${S.form}">${FORMS[S.form](r)}</form>` : ''}
-    ${sec('What was asked', esc(r.original))}${sec('Done when', esc(r.acceptance))}${sec('What your agent understood', esc(r.interpretation))}
+    ${sec(r.additional ? 'What was done' : 'What was asked', esc(r.original))}${sec('Done when', esc(r.acceptance))}${sec('What your agent understood', esc(r.interpretation))}
+    ${r.work?.length ? `<div class="sec"><h3>Work done for this</h3><ul>${r.work.map((w) => `<li>${esc(w.title)} <span class="n dim">${esc(w.updated)}</span></li>`).join('')}</ul></div>` : ''}
     ${r.objects.length ? `<div class="sec"><h3>Model objects</h3><ul class="objs">${r.objects.map((o) => `<li>${esc(o)}</li>`).join('')}</ul></div>` : ''}
     ${proof.length ? `<div class="sec"><h3>Proof and links</h3><ul>${proof.map(([t, v]) => `<li><b>${t}:</b> ${esc(v)}</li>`).join('')}</ul></div>` : ''}
     ${sec('Related to', esc((r.relations ?? '').replace(/_/g, ' ')))}
@@ -529,13 +579,61 @@ function cover() {
 narrow.addEventListener('change', cover);
 
 // ---------- insights ----------
-function weekLine(rows, done, visible) {
+function weekLine(rows, done, extra, visible) {
   const w = rows.filter((s) => inWeek(s.started));
-  return `<p class="sum">In the last 7 days, <b>${done}</b> ${done === 1 ? 'piece of work was' : 'pieces of work were'} finished and <b>${visible}</b> of them changed what the client sees.${w.length ? ` That took <b>${w.length}</b> agent ${w.length === 1 ? 'session' : 'sessions'}, <b>${fmtMin(sum(w, 'wall_min'))}</b> and <b>$${sum(w, 'cost_usd').toFixed(2)}</b>.` : ''}</p>`;
+  return `<p class="sum">In the last 7 days, <b>${done}</b> ${done === 1 ? 'request was' : 'requests were'} finished${extra ? `, plus <b>${extra}</b> additional ${extra === 1 ? 'work' : 'works'}` : ''}. <b>${visible}</b> of them changed what the client sees.${w.length ? ` That took <b>${w.length}</b> agent ${w.length === 1 ? 'session' : 'sessions'}, <b>${fmtMin(sum(w, 'wall_min'))}</b> and <b>$${sum(w, 'cost_usd').toFixed(2)}</b>.` : ''}</p>`;
 }
 const panel = (id, title, hint, body) => `<section class="panel" aria-labelledby="${id}"><div class="ph"><h2 id="${id}">${title}</h2><p>${hint}</p></div>${body}</section>`;
 const table = (cls, heads, rows) => `<div class="scroll" tabindex="0" role="region" aria-label="Table, scrolls sideways"><table class="${cls}"><thead><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
 const idCell = (r) => `<td><button class="rowh" type="button" data-do="open" data-v="${esc(key(r))}" title="${esc(r.title)}">${esc(r.id)}</button> <span class="dim">${esc(r.title.length > 34 ? `${r.title.slice(0, 33)}…` : r.title)}</span></td>`;
+
+// ---------- releases ----------
+const HOW = { desktop: 'From Power BI Desktop', pipeline: 'Deployment pipeline', agent: 'By your agent', baseline: 'Already there at setup' };
+const when = (d) => `<span class="n">${esc(d)}</span>`;
+function stageCell(c) {
+  const bad = c.failed ? `<div class="why bad">Failed ${when(c.failed)}</div>` : '';
+  if (c.state === 'recorded') return `<div>${c.method === 'baseline' ? 'Already there on' : 'Recorded'} ${when(c.date)}</div>${bad}`;
+  return bad || '<div class="dim">Unknown</div>';
+}
+// Work logged for a request has no row of its own: its title is on that request.
+function waitRow(p, id) {
+  const r = findReq(`${p.name}/${id}`);
+  if (r) return rowHtml(r);
+  const of = [...p.reqs, ...p.additional].find((x) => x.work?.some((w) => w.id === id));
+  return of ? `<li><button class="row" type="button" data-do="open" data-v="${esc(`${p.name}/${of.id}`)}">${roundel('done', true)}<span class="id">${esc(of.id)}</span><span class="t">${esc(of.work.find((w) => w.id === id).title)}</span></button></li>` : '';
+}
+function releaseForm(p) {
+  const { stages, folders, next } = p.releases;
+  return `<form class="panel f" data-form="release"><h3>Record a publish</h3><p>For a publish that already happened. This writes it down; it does not publish anything.</p>
+    <input type="hidden" name="project" value="${esc(p.name)}">
+    ${folders.length > 1 ? `<fieldset><legend>Which reports?</legend>${folders.map((n) => `<label class="ck"><input type="checkbox" name="reports" value="${esc(n)}" ${`, ${next?.report ?? ''}, `.includes(`, ${n}, `) ? 'checked' : ''}>${esc(n)}</label>`).join('')}</fieldset>`
+    : folders.length ? `<input type="hidden" name="reports" value="${esc(folders[0])}">` : field('reports', 'Which report?', { req: 1, v: p.releases.reports[0]?.name ?? p.name })}
+    <div class="pair">${choose('stage', 'Where to?', stages.map((s) => [s.name, s.name]), next?.stage ?? stages.at(-1).name)}${choose('result', 'Did it work?', [['recorded', 'Yes'], ['failed', 'No, it failed']])}</div>
+    ${stages.length > 1 ? choose('method', 'How?', [['desktop', HOW.desktop], ['pipeline', HOW.pipeline]]) : ''}
+    ${field('note', 'Note', { hint: 'Optional' })}
+    <p>Finished work on these reports that is not there yet is added by itself.</p>${formEnd('Save')}</form>`;
+}
+function releasePanels(p) {
+  const x = p.releases, title = D.projects.length > 1 ? `<h2>${esc(p.name)}</h2>` : '';
+  if (!x) return S.project || D.client ? `<div class="panel blank"><h2>${D.client ? 'Nothing published yet' : 'No publish stages here'}</h2>${D.client ? '' : '<p>Stages are optional. To track where this report is published, ask your agent to set them up, or run <code class="n">pbi release setup</code>.</p>'}</div>` : '';
+  if (D.client) return title + panel('rp', 'Published reports', 'the version you can open now', table('', ['Report', 'Published'], x.published.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.before ? 'before ' : ''}${when(r.date)}</td></tr>`).join('')));
+  if (x.error) return `${title}<p class="flag bad" role="alert"><b>The stages cannot be read.</b> ${esc(x.error)}. Correct the file, or ask your agent to. Nothing in it was changed.</p>`;
+  const n = x.next, last = x.stages.at(-1).name, waits = x.waiting.filter((w) => w.ids.length), left = waits.reduce((a, w) => a + w.ids.length, 0), ok = link === 'on', on = ok && S.form === 'release' && S.rel === p.name;
+  const id = (k) => `${k}${D.projects.indexOf(p)}`;
+  const reqs = (h) => h.reqs.slice(0, 6).map((r) => (findReq(`${p.name}/${r}`) ? `<button class="rowh" type="button" data-do="open" data-v="${esc(`${p.name}/${r}`)}">${esc(r)}</button>` : `<span class="n">${esc(r)}</span>`)).join(' ') + (h.reqs.length > 6 ? ` <span class="dim">and ${h.reqs.length - 6} more</span>` : '');
+  return `${title}<section class="next"><div class="say"><h1><span class="mk ${n?.tone === 'failed' ? 'hatch' : ''}" style="color:${n?.tone === 'failed' ? 'var(--bad)' : n ? 'var(--client)' : 'var(--good)'}"></span><span>${esc(n?.short ?? (x.history.length ? 'Nothing to publish right now' : 'No publish recorded yet'))}</span></h1>
+      <p>${esc(n?.text ?? (left ? `${plural(left, 'item')} built or tested, not marked as done yet.` : x.history.length ? `Everything finished is in ${last}.` : 'Record the first one after you publish.'))}</p></div>
+      <div class="acts">${ok ? `<button class="btn go" type="button" data-do="record" data-v="${esc(p.name)}" aria-expanded="${on}">Record a publish</button>` : ''}</div></section>
+    ${on ? releaseForm(p) : ''}
+    ${panel(id('rg'), 'Where each report is', 'from the publishes written down; the workspaces themselves are not checked', x.reports.length ? table('stages', ['Report', ...x.stages.map((s) => `${esc(s.name)}<small>${esc(s.workspace)}</small>`)], x.reports.map((r) => `<tr><td>${esc(r.name)}</td>${x.stages.map((s) => `<td>${stageCell(r.at[s.name])}</td>`).join('')}</tr>`).join('')) : '<div class="pb dim">No report folder here yet. Save the report as a Power BI project (PBIP), or record a publish by hand.</div>')}
+    ${waits.map((w) => `<section class="grp" style="margin:0"><h2>Waiting for ${esc(w.stage)} <span class="n">${w.ids.length}</span></h2><ul class="panel rows">${w.ids.map((i) => waitRow(p, i)).join('')}</ul></section>`).join('')}
+    ${x.history.length ? panel(id('rh'), 'History', 'newest first', table('', ['Date', 'Report', 'To', 'How', 'Work', 'Note'], x.history.slice(0, 50).map((h) => `<tr><td class="n nw">${esc(h.date)}</td><td>${esc(h.reports.join(', '))}</td><td class="nw">${esc(h.stage)}${h.result === 'failed' ? ' <span class="why bad">Failed</span>' : ''}</td><td class="nw">${esc(HOW[h.method] ?? h.method)}</td><td>${reqs(h) || '–'}</td><td class="${h.note ? 'wide' : ''}">${esc(h.note) || '–'}</td></tr>`).join('')) + (x.history.length > 50 ? `<div class="pb dim">${x.history.length - 50} older. Run <code class="n">pbi release list</code> for all of them.</div>` : '')) : ''}
+    ${ok ? '' : '<p class="dim">To record a publish from the board, run <code class="n">pbi board --open</code>.</p>'}`;
+}
+function drawReleases(force) {
+  if (S.tab !== 'releases' || (dirty && S.form === 'release' && !force)) return;
+  put('releases', shownProjects().map(releasePanels).join(''));
+}
 
 function healthPanel() {
   if (D.client) return '';
@@ -550,29 +648,47 @@ function healthPanel() {
     + (health.total > 40 ? `<div class="pb dim">${health.total - 40} more. Run <code class="n">pbi audit</code> for the full list.</div>` : ''));
 }
 
+// Agent sessions: a column shows only when a session has something in it.
+const many = (v, word) => { const n = String(v).split(', ').length; return n > 4 ? `<span title="${esc(v)}">${n} ${word}</span>` : esc(v); };
+const SESSION = [
+  ['Started', (s) => s.started, (s) => esc(s.started), 'n nw'], ['Task', (s) => s.name, (s) => esc(s.name)],
+  ['Time', (s) => num(s.wall_min), (s) => fmtMin(num(s.wall_min)), 'n nw'], ['Agent', (s) => num(s.agent_min), (s) => fmtMin(num(s.agent_min)), 'n nw'],
+  ['Cost', (s) => num(s.cost_usd), (s) => `$${num(s.cost_usd).toFixed(2)}`, 'n'], ['Tokens', (s) => num(s.tokens_total), (s) => fmtTok(num(s.tokens_total)), 'n'],
+  ['Worked on', (s) => s.reqs_touched, (s) => many(s.reqs_touched, 'items'), 'n'], ['Objects', (s) => s.objects_touched, (s) => many(s.objects_touched, 'objects'), 'n'],
+  ['Done', (s) => num(s.done), (s) => `${esc(s.done)}${num(s.client_visible) ? ` <span class="vis">${esc(s.client_visible)} visible</span>` : ''}`, 'n nw'], ['Checks', (s) => s.validate, (s) => esc(s.validate)],
+];
+function sessionTable(sess) {
+  const cols = SESSION.filter(([, has]) => sess.some(has));
+  return table('', cols.map((c) => c[0]), sess.map((s) => `<tr>${cols.map(([, has, show, cls]) => `<td class="${cls ?? ''}">${has(s) ? show(s) : '–'}</td>`).join('')}</tr>`).join(''));
+}
+
 function drawInsights(reqs) {
   if (S.tab !== 'insights') return;
-  const week = reqs.filter((r) => r.status === 'Completed' && inWeek(`${r.updated} 23:59`));
+  const thisWeek = (r) => r.status === 'Completed' && inWeek(`${r.updated} 23:59`);
+  const week = reqs.filter(thisWeek), items = allItems(), extra = items.filter((r) => r.additional && thisWeek(r));
   const sess = (D.sessions || []).filter((s) => !S.project || s.project === S.project).sort((a, b) => String(b.started).localeCompare(String(a.started)));
-  const cols = STATUSES.filter((s) => s !== 'Deprecated');
-  const grid = [...PRIORITIES, ''].map((p) => [p, cols.map((s) => reqs.filter((r) => (r.priority || '') === p && r.status === s))]).filter(([p, c]) => p || c.some((x) => x.length));
+  const cols = STEPS.map(([n]) => n), prios = reqs.some((r) => r.priority);
+  const grid = [...PRIORITIES, ''].map((p) => [p, cols.map((s) => reqs.filter((r) => (r.priority || '') === p && stepOf(r.status) === s))]).filter(([p, c]) => p || c.some((x) => x.length));
   const max = Math.max(1, ...grid.flatMap(([, c]) => c.map((x) => x.length)));
   const matrix = grid.map(([p, c]) => `<tr><td>${p ? esc(p) : 'No priority'}</td>${c.map((x, j) => (x.length ? `<td class="c" style="background:color-mix(in srgb,var(--client) ${Math.round(8 + 27 * x.length / max)}%,transparent)"><button type="button" data-do="cell" data-v="${esc(p || '-')}|${esc(cols[j])}" aria-label="${x.length} ${esc(p || 'without priority')} at ${esc(cols[j])}">${x.some(isStuck) ? '<span class="mk hatch cellmk" title="something here is blocked or put off"></span>' : ''}${x.length}</button></td>` : '<td class="c z">0</td>')).join('')}</tr>`).join('');
-  const withObj = reqs.filter((r) => r.objects.length).slice(0, 40), objs = [...new Set(withObj.flatMap((r) => r.objects))].sort();
+  const withObj = items.filter((r) => r.objects.length).slice(0, 40), objs = [...new Set(withObj.flatMap((r) => r.objects))].sort();
   const byObj = objs.map((o) => [o, withObj.filter((r) => r.objects.includes(o))]).sort((a, b) => b[1].length - a[1].length).slice(0, 60);
   const due = reqs.filter((r) => ['Approved', 'In Progress', 'Implemented', 'Tested', 'Completed'].includes(r.status)).sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 40);
+  const traces = TRACE.filter(([k]) => k === 'evidence' || due.some((r) => r.trace[k]));
   const act = {};
   for (const p of shownProjects()) for (const [k, v] of Object.entries(p.activity || {})) act[k] = (act[k] ?? 0) + num(v);
-  put('insights', `${weekLine(sess, week.length, week.filter((r) => r.client_visible).length)}
+  put('insights', `${weekLine(sess, week.length, extra.length, [...week, ...extra].filter((r) => r.client_visible).length)}
     ${healthPanel()}
-    <div class="two">${panel('sp', 'Step and priority', 'select a number to list the work', table('mx', ['Priority', ...cols], matrix))}
+    <div class="${prios ? 'two' : ''}">${!prios ? '' : panel('sp', 'Step and priority', 'select a number to list the work', table('mx', ['Priority', ...cols], matrix))}
     ${panel('ac', 'Activity', 'changes recorded per day', `<div class="pb">${heat(act, (n) => plural(n, 'change'))}</div>`)}</div>
-    <div class="two">${panel('ev', 'Proof', 'filled is recorded, dashed is missing', due.length ? table('mx', ['Work', ...TRACE.map((t) => t[1])], due.map((r) => `<tr>${idCell(r)}${TRACE.map(([k, t]) => { const v = k === 'evidence' ? r.evidence : r.trace[k]; return `<td>${v ? `<span class="sq" title="${esc(`${t}: ${v}`)}"></span><span class="sr">yes</span>` : '<span class="sq empty"></span><span class="sr">missing</span>'}</td>`; }).join('')}</tr>`).join('')) : '<div class="pb dim">Nothing is approved yet, so nothing needs proof.</div>')}
-    ${panel('tr', 'What touches what', 'model objects and the work that changed them', byObj.length ? table('', ['Model object', 'Work'], byObj.map(([o, rs]) => `<tr><td class="n">${esc(o)}</td><td>${rs.map((r) => `<button class="rowh" type="button" data-do="open" data-v="${esc(key(r))}" title="${esc(r.title)}">${esc(r.id)}</button>`).join(' ')}</td></tr>`).join('')) : '<div class="pb dim">No model objects named yet. Your agent adds them when it logs a change.</div>')}</div>
+    <div class="two">${panel('ev', 'Proof', 'filled is recorded, dashed is missing', due.length ? table('mx', ['Work', ...traces.map((t) => t[1])], due.map((r) => `<tr>${idCell(r)}${traces.map(([k, t]) => { const v = k === 'evidence' ? r.evidence : r.trace[k]; return `<td>${v ? `<span class="sq" title="${esc(`${t}: ${v}`)}"></span><span class="sr">yes</span>` : '<span class="sq empty"></span><span class="sr">missing</span>'}</td>`; }).join('')}</tr>`).join('')) : '<div class="pb dim">Nothing is approved yet, so nothing needs proof.</div>')}
+    ${panel('tr', 'What touches what', 'model objects and the work that changed them', byObj.length ? table('', ['Model object', 'Work'], byObj.map(([o, rs]) => `<tr><td class="n">${esc(o)}</td><td>${rs.map((r) => `<button class="rowh" type="button" data-do="open" data-v="${esc(key(r))}" title="${esc(r.title)}">${r.additional ? 'Additional' : esc(r.id)}</button>`).join(' ')}</td></tr>`).join('')) : '<div class="pb dim">No model objects named yet. Your agent adds them when it logs a change.</div>')}</div>
     ${!D.client && D.facts?.length ? panel('kb', 'Learned recently', 'newest facts in the knowledge base', `<div class="scroll"><table><tbody>${D.facts.map((f) => `<tr><td class="nw"><b>${esc(f.subject)}</b></td><td>${esc(f.body)}</td><td class="n nw dim">${esc(f.verified)}</td></tr>`).join('')}</tbody></table></div>`) : ''}
-    ${D.client || !sess.length ? '' : panel('ss', 'Agent sessions', 'never part of the client copy', table('', ['Started', 'Task', 'Time', 'Agent', 'Cost', 'Tokens', 'Requirements', 'Objects', 'Done', 'Checks'], sess.slice(0, 60).map((s) => `<tr><td class="n nw">${esc(s.started)}</td><td>${esc(s.name || '–')}</td><td class="n nw">${fmtMin(num(s.wall_min))}</td><td class="n nw">${fmtMin(num(s.agent_min))}</td><td class="n">$${num(s.cost_usd).toFixed(2)}</td><td class="n">${fmtTok(num(s.tokens_total))}</td><td class="n">${esc(s.reqs_touched || '–')}</td><td class="n">${esc(s.objects_touched || '–')}</td><td class="n nw">${esc(s.done || '0')}${num(s.client_visible) ? ` <span class="vis">${esc(s.client_visible)} visible</span>` : ''}</td><td>${esc(s.validate || '–')}</td></tr>`).join('')))}
+    ${D.client || !sess.length ? '' : panel('ss', 'Agent sessions', 'never part of the client copy', sessionTable(sess.slice(0, 60)))}
     ${panel('gl', 'Plain words', '', `<div class="pb gloss">
+      <div><b>The four steps</b>: to do, doing, check and publish (it is built: look at it, then publish it), done.</div>
       <div><b>Yes, or approval</b>: the client agreed to this version. A change after that needs a new yes.</div>
+      <div><b>Additional Works</b>: changes to the report or model that nobody asked for as a request, such as aligning filters.</div>
       <div><b>Proof</b>: a note, commit, test or release that shows the work was done. Missing proof is shown and never stops you.</div>
       <div><b>Client-visible</b>: it changes a number, filter, page or access rule the client can see.</div>
       <div><b>Blocked</b>: waiting for something. <b>Later</b>: put off on purpose.</div>
@@ -587,12 +703,17 @@ async function loadHealth() {
 // ---------- draw ----------
 function draw() {
   const reqs = allReqs();
+  if (S.priority && !allItems().some((r) => r.priority)) S.priority = '';
+  const reps = reportNames();
+  if (S.report && !(S.report === '-' ? reps.length : reps.includes(S.report))) S.report = '';
+  if (S.tab === 'releases' && !hasReleases()) S.tab = 'work';
   drawShell();
   el('work').hidden = S.tab !== 'work';
+  el('releases').hidden = S.tab !== 'releases';
   el('insights').hidden = S.tab !== 'insights';
   put('lost', link === 'off' ? '<b>The board lost its connection.</b> <span>What you typed is still here. Run <code class="n">pbi board --open</code> in the workspace to reconnect.</span><button class="btn" type="button" data-do="retry">Try again</button>' : '');
   el('lost').hidden = link !== 'off';
-  drawNext(); drawLine(reqs); drawBar(reqs); drawList(reqs); drawRail(); drawInsights(reqs);
+  drawNext(); drawLine(reqs); drawBar(allItems()); drawList(allItems()); drawRail(); drawReleases(); drawInsights(reqs);
   writeHash();
 }
 let quiet;
@@ -603,11 +724,13 @@ function say(text) {
   quiet = setTimeout(() => el('say').classList.remove('on'), 5000);
 }
 let back = '';
+const focusRelease = () => el('releases').querySelector(S.form === 'release' ? 'form [type=checkbox], form select' : `[data-do="record"][data-v="${CSS.escape(S.rel)}"]`)?.focus();
 function show(change, focus = true) {
   Object.assign(S, change);
   dirty = false;
   draw();
   if (!focus) return;
+  if (S.tab === 'releases') return focusRelease();
   const f = el('rail').querySelector('form [required], form select');
   (S.form && f ? f : el('ph'))?.focus({ preventScroll: !narrow.matches });
   if (S.form && S.form !== 'new') el('rail').querySelector('form')?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
@@ -650,7 +773,7 @@ async function send(action, body, after) {
   S.form = '';
   if (after) after(r);
   await refresh().catch(() => {});
-  drawRail(true);
+  drawRail(true); drawReleases(true);
   say(r.message);
   return r;
 }
@@ -680,15 +803,16 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-do]');
   if (!b) return;
   const v = b.dataset.v, d = b.dataset.do;
-  if (d === 'tab') { S.tab = v; draw(); if (v === 'insights' && !health) loadHealth(); }
+  if (d === 'tab') { if (S.form === 'release') { if (!leave()) return; dirty = false; S.form = ''; } S.tab = v; draw(); if (v === 'insights' && !health) loadHealth(); }
   else if (d === 'open') { if (!leave()) return; back = v; show({ tab: 'work', item: v, form: '' }); }
+  else if (d === 'record') { if (!leave()) return; show({ tab: 'releases', rel: v, form: S.form === 'release' && S.rel === v ? '' : 'release' }); }
   else if (d === 'close') close();
   else if (d === 'new') { if (S.form === 'new') return el('rail').querySelector('[name=title]')?.focus(); if (!leave()) return; back = S.item; show({ tab: 'work', form: 'new' }); }
   else if (d === 'cancel') { dirty = false; show({ form: '' }); }
   else if (d === 'form') { if (!leave()) return; show({ form: S.form === v ? '' : v }); }
   else if (d === 'status') { S.status = S.status === v ? '' : v; draw(); }
-  else if (d === 'cell') { const [p, s] = v.split('|'); Object.assign(S, { tab: 'work', priority: p, status: s, q: '' }); draw(); el('list').scrollIntoView({ block: 'start' }); }
-  else if (d === 'clear') { Object.assign(S, { status: '', priority: '', q: '' }); draw(); el('q')?.focus(); }
+  else if (d === 'cell') { const [p, s] = v.split('|'); Object.assign(S, { tab: 'work', priority: p, status: s, report: '', q: '' }); draw(); el('list').scrollIntoView({ block: 'start' }); }
+  else if (d === 'clear') { Object.assign(S, { status: '', priority: '', report: '', q: '' }); draw(); el('q')?.focus(); }
   else if (d === 'copy') copy(v, 'Copied. Paste it in a terminal.');
   else if (d === 'copyform') { const v2 = Object.fromEntries(new FormData(b.form)); if (b.form.reportValidity()) copy(agentText(v2), 'Copied. Paste it to your agent.'); }
   else if (d === 'retry') refresh().then(() => say('Connected again.'), oops);
@@ -710,7 +834,8 @@ document.addEventListener('submit', async (e) => {
   err.textContent = '';
   btn.disabled = true;
   try {
-    if (kind === 'add') await send('add', v, (r) => { S.item = `${v.project}/${r.id}`; back = S.item; if (S.project && S.project !== v.project) S.project = v.project; Object.assign(S, { status: '', priority: '', q: '' }); });
+    if (kind === 'add') await send('add', v, (r) => { S.item = `${v.project}/${r.id}`; back = S.item; if (S.project && S.project !== v.project) S.project = v.project; Object.assign(S, { status: '', priority: '', report: '', q: '' }); });
+    else if (kind === 'release') { await send(kind, { ...v, reports: new FormData(f).getAll('reports') }); focusRelease(); return; }
     else await send(kind, { ...byKey(S.item), ...v });
     el('ph')?.focus({ preventScroll: true });
   } catch (x) { if (err.isConnected) err.textContent = x.message; else say(x.message); }
@@ -720,7 +845,8 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'q') { S.q = e.target.value; draw(); } else if (e.target.closest('form')) dirty = true;
 });
 document.addEventListener('change', (e) => {
-  if (e.target.id === 'proj') { S.project = e.target.value; if (!leave()) return; dirty = false; if (S.item && !S.item.startsWith(`${S.project}/`)) S.item = ''; draw(); }
+  if (e.target.id === 'proj') { S.project = e.target.value; if (!leave()) return; dirty = false; if (S.form === 'release') S.form = ''; if (S.item && !S.item.startsWith(`${S.project}/`)) S.item = ''; draw(); }
+  if (e.target.id === 'fr') { S.report = e.target.value; draw(); }
   if (e.target.id === 'fp') { S.priority = e.target.value; draw(); }
   if (e.target.id === 'file') upload([...e.target.files], e.target.closest('.drop').dataset.p).catch(oops);
 });

@@ -55,7 +55,7 @@ test('Stop hook: transcript fallback count, silent with nothing to say, KB nudge
   const t = transcript(d, 'a.jsonl', [bash('pbi req add --title X -- y'), user('thanks')]);
   assert.match(JSON.parse(run('stop', { cwd: d, session_id: 'x1', transcript_path: t }).stdout).systemMessage, /captured this session: 1\./);
   assert.equal(run('stop', { cwd: d, session_id: 'x2', transcript_path: transcript(d, 'b.jsonl', [user('ok')]) }).stdout, '');
-  const both = JSON.parse(run('stop', { cwd: d, session_id: 'x3', transcript_path: transcript(d, 'c.jsonl', [bash('pbi db query x'), user('We need a slicer for the fiscal year on every page.')]) }).stdout);
+  const both = JSON.parse(run('stop', { cwd: d, session_id: 'x3', transcript_path: transcript(d, 'c.jsonl', [bash('sqlcmd -Q x'), user('We need a slicer for the fiscal year on every page.')]) }).stdout);
   assert.equal(both.decision, 'block');
   assert.match(both.systemMessage, /fiscal year/);
   // No project yet: nothing about requirements.

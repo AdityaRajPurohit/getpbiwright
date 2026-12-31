@@ -11,6 +11,7 @@ import { boardData, renderBoard } from './board.js';
 import { auditProject } from './audit.js';
 import { readJson, writeAtomic, sleep } from './fsutil.js';
 import { applyImport, IMPORT_EXT } from './req-import.js';
+import { addRelease } from './release.js';
 import {
   addEvidence, addReq, approveReq, assertNoSecret, changeReq, hasSecret, linkReq, listProjects, projectDir, reqDir, setHold, setStatus, updateImpact, TRACE,
 } from './req.js';
@@ -71,7 +72,7 @@ const ACTIONS = {
   },
   status(root, project, b) {
     const r = setStatus(root, { project, id: b.id, status: line(b, 'status'), evidence: line(b, 'evidence'), reason: line(b, 'reason'), source: 'board', actor: 'user' });
-    return { message: `${r.id} is now ${r.new}`, id: r.id };
+    return { message: `${r.id} is now ${{ Completed: 'done', Deprecated: 'dropped' }[r.new] ?? r.new}`, id: r.id };
   },
   approve(root, project, b) {
     const r = approveReq(root, { project, id: b.id, evidence: need(line(b, 'evidence'), 'who said yes, and when'), source: 'board', actor: 'user' });
@@ -95,6 +96,14 @@ const ACTIONS = {
     const r = updateImpact(root, { project, impact: b.impact, decision: need(line(b, 'decision'), 'a decision'), source: 'board', actor: 'user' });
     return { message: `${r.id}: decision saved`, id: r.id };
   },
+  // Writes down a publish that someone did. Nothing here publishes.
+  release(root, project, b) {
+    const method = line(b, 'method') ?? 'desktop';
+    if (!['desktop', 'pipeline'].includes(method)) throw new BadRequest('choose how it was published');
+    if (!Array.isArray(b.reports) || !b.reports.length || b.reports.length > 100 || b.reports.some((r) => typeof r !== 'string' || !r.trim() || r.length > 500)) throw new BadRequest('choose a report');
+    const r = addRelease(root, { project, stage: need(line(b, 'stage'), 'a stage'), reports: b.reports, method, result: line(b, 'result'), note: line(b, 'note'), source: 'board', session: '', actor: 'user' });
+    return { message: r.result === 'failed' ? `${r.id}: failed publish to ${r.stage} written down` : `${r.id}: ${r.reports.join(', ')} to ${r.stage}, with ${r.reqs.length} finished ${r.reqs.length === 1 ? 'change' : 'changes'}`, id: r.id };
+  },
   inbox: saveInbox,
   import(root, project) {
     const { results } = applyImport(root, { project, actor: 'user' });
@@ -114,6 +123,9 @@ export function revision(root) {
     dir(join(r, 'impact'));
     dir(join(r, 'inbox'));
     add(join(projectDir(root, p), 'NOTES.md'));
+    add(join(projectDir(root, p), 'publish.json'));
+    dir(join(projectDir(root, p), 'releases'));
+    add(join(projectDir(root, p), 'report'));
     parts.push(p);
   }
   add(join(root, '.getpbiwright', 'ledger.csv'));
@@ -133,7 +145,7 @@ function readBody(req, max) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > max) { fail(new BadRequest('too large')); req.destroy(); return; }
+      if (size > max) { chunks.length = 0; fail(new BadRequest('too large')); return; } // the rest is read and dropped, so the browser gets the answer
       chunks.push(c);
     });
     req.on('end', () => done(Buffer.concat(chunks).toString('utf8')));

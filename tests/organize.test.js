@@ -51,18 +51,53 @@ test('apply moves all fixture paths and rewrites the expected links', () => {
   assert.match(readFileSync(join(root, 'projects/Alpha/STATUS.md'), 'utf8'), /requirements\\/);
 });
 
-test('prose and absolute path mentions stay unchanged; scripts are manual only', () => {
+test('prose and absolute path mentions stay unchanged', () => {
   const root = copyFixture();
-  const prose = join(root, 'notes.md'), script = join(root, 'check.ps1');
+  const prose = join(root, 'notes.md');
   const body = '## Projects\nthe Projects folder\nD:\\ws\\kb\\standards\\x.md\n';
   writeFileSync(prose, body);
-  writeFileSync(script, 'kb/standards/rules.md\n');
   const plan = planOrganize(root);
   assert.ok(plan.warnings.some((warning) => warning.path === 'notes.md'));
-  assert.ok(plan.manual.includes('check.ps1'));
   applyOrganize(root, plan);
   assert.equal(readFileSync(prose, 'utf8'), body);
-  assert.equal(readFileSync(script, 'utf8'), 'kb/standards/rules.md\n');
+});
+
+test('scripts: paths of two or more folders follow the move, the rest is reported with its line', () => {
+  const root = copyFixture(), at = (p) => join(root, p);
+  writeFileSync(at('check.py'), [
+    'A = "kb/standards/rules.md"', 'B = "kb\\\\db\\\\queries"', 'C = r"Projects\\Alpha\\MasterDataset\\A.pbip"',
+    'D = ROOT / "MasterDataset" / "A.pbip"', 'E = "https://x.test/report/1"', 'F = "D:/other/kb/standards/x.md"', 'share = Report/total', '',
+  ].join('\r\n'));
+  const ansi = Buffer.concat([Buffer.from('-- caf'), Buffer.from([0xe9]), Buffer.from(' kb/standards/rules.md\n')]);
+  writeFileSync(at('old.sql'), ansi);
+  const plan = planOrganize(root);
+  assert.deepEqual(plan.manual, ['check.py (line 4, 6)', 'old.sql (not UTF-8)']);
+  const journal = applyOrganize(root, plan);
+  assert.equal(readFileSync(at('check.py'), 'utf8'), [
+    'A = "kb/library/standards/rules.md"', 'B = "kb\\\\library\\\\db\\\\queries"', 'C = r"projects\\Alpha\\model\\A.pbip"',
+    'D = ROOT / "MasterDataset" / "A.pbip"', 'E = "https://x.test/report/1"', 'F = "D:/other/kb/standards/x.md"', 'share = Report/total', '',
+  ].join('\r\n'));
+  assert.deepEqual(readFileSync(at('old.sql')), ansi);
+  undoOrganize(root, journal);
+  assert.match(readFileSync(at('check.py'), 'utf8'), /A = "kb\/standards/);
+});
+
+test('.gitignore rules follow the moved folders: what git ignored stays ignored', () => {
+  const root = copyFixture(), at = (p) => join(root, p);
+  const git = (...a) => execFileSync('git', ['-C', root, '-c', 'core.ignorecase=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const ignored = (p) => { try { git('check-ignore', '-q', '--no-index', p); return true; } catch { return false; } };
+  git('init', '-q');
+  const before = ['# kb/db/ holds dumps', 'kb/db/', '/Projects/Alpha/MasterDataset/cache/', 'kb/standards/*.txt', '!kb/standards/keep.txt', 'MasterDataset/', '*.pbix', ''].join('\r\n');
+  writeFileSync(at('.gitignore'), before);
+  assert.ok(ignored('kb/db/schema/x.sql') && ignored('kb/db/queries/q.sql') && ignored('kb/standards/a.txt') && !ignored('kb/standards/keep.txt'));
+  const plan = planOrganize(root);
+  assert.ok(plan.rewrites.some((r) => r.path === '.gitignore'));
+  assert.ok(plan.manual.includes('.gitignore (line 6)'), 'a bare name matches at any depth: a person decides');
+  const journal = applyOrganize(root, plan);
+  for (const p of ['kb/schema/db/x.sql', 'kb/library/db/queries/q.sql', 'projects/Alpha/model/cache/x', 'kb/library/standards/a.txt', 'a.pbix']) assert.ok(ignored(p), p);
+  for (const p of ['kb/library/standards/keep.txt', 'kb/library/standards/rules.md', 'projects/Alpha/model/A.pbip']) assert.ok(!ignored(p), p);
+  undoOrganize(root, journal);
+  assert.equal(readFileSync(at('.gitignore'), 'utf8'), before);
 });
 
 test('undo restores BOM and CRLF bytes', () => {

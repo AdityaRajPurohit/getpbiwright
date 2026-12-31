@@ -4,7 +4,7 @@ description: "Write the current session state to projects/<P>/NOTES.md. Use when
 
 The project `<P>` is the folder under `projects/` this session worked in. If there are several, ask which.
 
-First log each change this session made that is not yet logged: `pbi req log "<what and why>" --objects "..."`, adding `--client-visible no` when only descriptions, annotations or `/// reason:` lines changed.
+First log each report or model change this session made that is not yet logged: `pbi req log "<what and why>" --for REQ-x --objects "..."`. Leave out `--for` when nobody asked for it: it is then listed as Additional Works. Never log effort sheets, notes, documents or scripts; if nothing qualifies, log nothing. Add `--client-visible no` when only descriptions, annotations or `/// reason:` lines changed.
 
 Then rewrite these four sections in `projects/<P>/NOTES.md` (keep the rest of the file):
 

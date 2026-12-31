@@ -131,6 +131,7 @@ export function writeXlsx(rows, sheetName = 'Requirements') {
 
 export const toCsv = (rows) => rows.map((r) => r.map((v) => {
   let s = String(v ?? '');
-  if (/^[=+@\t\r]/.test(s)) s = `'${s}`; // a cell must never run as a formula
+  // A cell must never run as a formula. shortcut: "- item" is left as it is, every acceptance list starts that way.
+  if (/^(?:[=+@\t\r]|-\S)/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }).join(',')).join('\r\n') + '\r\n';

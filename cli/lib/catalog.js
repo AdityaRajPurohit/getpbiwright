@@ -1,7 +1,7 @@
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync, existsSync, rmSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { parseTmdl } from './tmdl.js';
-import { writeText, readText } from './fsutil.js';
+import { escapeRe, writeText, readText } from './fsutil.js';
 import { SECRET_RE, M_SOURCE_FUNCTIONS, CATALOG_HEADER, SOURCE_FIELDS, SOURCE_ID_RE, JOURNAL_DIR, isSkippedDir as skipDir } from './layout.js';
 
 // The catalog also skips _archive: archived models are history, not the workspace's current models.
@@ -72,7 +72,7 @@ function expressionSources(model) {
 function referenced(expr, expressions) {
   const out = [];
   for (const [name, sources] of expressions) {
-    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const esc = escapeRe(name);
     if (new RegExp(`(?<![A-Za-z0-9_])(?:#"${esc}"|${esc})(?![A-Za-z0-9_])`).test(expr)) out.push(...sources);
   }
   return out;
@@ -115,9 +115,10 @@ function sourceStub(root, src) {
 
 function measureFormat(file, line) {
   const lines = readText(file).replace(/\r\n/g, '\n').split('\n');
-  for (let i = line; i < lines.length; i++) {
-    if (i > line && /^\S/.test(lines[i])) return '';
-    if (i > line && /^    \S/.test(lines[i])) return '';
+  const indent = (s) => s.match(/^\s*/)[0].length;
+  for (let i = line + 1; i < lines.length; i++) {
+    // Back at the measure's own depth (tabs or spaces): the next object starts here.
+    if (lines[i].trim() && indent(lines[i]) <= indent(lines[line])) return '';
     const match = lines[i].match(/^\s+formatString:\s*(.+)$/);
     if (match) return match[1].trim();
   }
@@ -175,9 +176,18 @@ function reportBinding(file, model) {
     ? { label: `byConnection: ${safeLabel(connection)}` } : { unbound: true };
 }
 
+export const findModels = (dir) => directories(dir).filter((item) => item.endsWith('.SemanticModel'));
+
+// The kb/catalog file of a model: its name, with its folders in front when another model in the workspace has that name.
+export function catalogFile(root, model, all = findModels(root)) {
+  const name = basename(model), twin = (m) => basename(m).toLowerCase() === name.toLowerCase() && resolve(m) !== resolve(model);
+  const label = all.some(twin) ? relative(root, model).split(sep).filter((x, i) => x !== '..' && !(i === 0 && /^projects$/i.test(x))).join('__') : name;
+  return join(root, 'kb', 'catalog', `${label.replace(/[:*?"<>|]/g, '')}.md`);
+}
+
 export function buildCatalog(root, path = root) {
   const files = walk(path);
-  const models = directories(path).filter((item) => item.endsWith('.SemanticModel'));
+  const models = findModels(path), all = findModels(root);
   const outputs = [];
   const unbound = new Set();
   for (const model of models) {
@@ -216,12 +226,15 @@ export function buildCatalog(root, path = root) {
       lines.push(`- ${relative(path, report).replaceAll(sep, '/')} (${binding.label})`);
       const extension = join(report, 'reportExtensions.json');
       if (existsSync(extension)) {
-        const json = JSON.parse(readText(extension));
+        let json;
+        try { json = JSON.parse(readText(extension)); } catch { lines.push('  - (unreadable reportExtensions.json)'); continue; }
         for (const entity of json.entities ?? []) for (const measure of entity.measures ?? []) lines.push(`  - ${measure.name}`);
       }
     }
     for (const source of sources.values()) sourceStub(root, source);
-    const output = join(root, 'kb', 'catalog', `${basename(model)}.md`);
+    const output = catalogFile(root, model, all), plain = join(root, 'kb', 'catalog', `${basename(model)}.md`);
+    // The file from before a second model took this name would describe only one of them.
+    if (output !== plain && readText(plain).startsWith(CATALOG_HEADER)) rmSync(plain);
     writeText(output, lines.join('\n') + '\n');
     outputs.push(output);
   }

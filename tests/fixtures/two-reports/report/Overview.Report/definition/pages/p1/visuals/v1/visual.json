@@ -1,0 +1,1 @@
+{"visual":{"query":{"field":{"Measure":{"Expression":{"SourceRef":{"Entity":"Sales"}},"Property":"Margin"}}}}}

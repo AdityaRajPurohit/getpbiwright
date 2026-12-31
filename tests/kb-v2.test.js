@@ -109,7 +109,7 @@ test('recursive search covers copied hub fixture and skips binary/large files; b
     mkdirSync(join(root, 'kb/catalog'), { recursive: true });
     mkdirSync(join(root, 'kb/library'), { recursive: true });
     cpSync(join(fixture, 'kb/db/schema/Tables/dbo.T.sql'), join(root, 'kb/schema/nested/dbo.T.sql'));
-    writeFileSync(join(root, 'kb/schema/nested', 'dbo.T.sql'), 'NestedMarker column\n- C (text)\n');
+    writeFileSync(join(root, 'kb/schema/nested', 'dbo.T.sql'), 'NestedMarker column\nCREATE TABLE [dbo].[T](\n\t[C] [money] NULL\n)\n');
     writeFileSync(join(root, 'kb/catalog', 'm.md'), 'CatalogMarker\n');
     writeFileSync(join(root, 'kb/library', 'l.md'), 'LibraryMarker\n');
     writeFileSync(join(root, 'kb/schema', 'large.md'), 'x'.repeat(512 * 1024 + 1));
@@ -123,6 +123,8 @@ test('recursive search covers copied hub fixture and skips binary/large files; b
     assert.ok(buildIndex(root).split('\n').length < 150);
     addFact(root, { type: 'column-meaning', subject: 'T.C', source: 'u', body: 'fact' });
     assert.deepEqual(staleFacts(root), []);
+    addFact(root, { type: 'column-meaning', subject: 'T.Gone', source: 'u', body: 'fact' });
+    assert.equal(staleFacts(root).length, 1);
     assert.equal(readFileSync(join(fixture, 'kb/db/schema/Tables/dbo.T.sql'), 'utf8').length > 0, true);
   } finally { rmSync(root, { recursive: true, force: true }); rmSync(fixture, { recursive: true, force: true }); }
 });

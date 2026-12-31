@@ -8,7 +8,7 @@ export const MAIN_PLUGIN = `getpbiwright@${MARKETPLACE}`;
 export const MAIN_MANUAL = `/plugin marketplace add ${REPO_SLUG}\n/plugin install ${MAIN_PLUGIN}\n/plugin install powerbi-authoring@${MARKETPLACE}`;
 export const SKILLS_MANUAL = `/plugin marketplace add ${REPO_SLUG}\n/plugin install ${SKILLS_PLUGIN}`;
 
-// Fixed args only, no user input reaches the shell. On Windows the command is one string through the shell
+// Fixed args only (a plugin key read from Claude's own list is checked first), no user input reaches the shell. On Windows the command is one string through the shell
 // so claude.cmd is found (passing an args array with shell:true triggers Node's DEP0190 warning).
 const defaultRun = (args, opts = {}) => process.platform === 'win32'
   ? spawnSync(`claude ${args.join(' ')}`, { encoding: 'utf8', shell: true, timeout: 120000, ...opts })
@@ -25,11 +25,11 @@ export function otherCopies(home, root) {
   try { all = JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return []; } // unreadable: nothing to remove
   const found = [];
   for (const [key, v] of Object.entries(all.plugins ?? all)) {
-    if (!key.startsWith('powerbi-authoring@') || key === SKILLS_PLUGIN) continue;
+    if (!key.startsWith('powerbi-authoring@') || key === SKILLS_PLUGIN || !/^[\w.@-]+$/.test(key)) continue;
     for (const e of Array.isArray(v) ? v : [v]) {
       const scope = e?.scope ?? 'user';
       if (scope === 'user') found.push({ key, scope });
-      else if (root && norm(e.projectPath) === norm(root)) found.push({ key, scope, cwd: root });
+      else if (['project', 'local'].includes(scope) && root && norm(e.projectPath) === norm(root)) found.push({ key, scope, cwd: root });
     }
   }
   return found;

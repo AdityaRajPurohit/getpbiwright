@@ -20,8 +20,6 @@ const EMPTY: Band = {
   tokensTotal: 0,
   tokensOutput: 0,
   objects: [],
-  doneAtStart: 0,
-  visibleAtStart: 0,
   toasted: false,
   model: '',
   projects: [],
@@ -82,8 +80,6 @@ async function start($: EngineInterface) {
       level: l,
       key,
       started: localStamp(startedMs),
-      doneAtStart: same ? b.doneAtStart : (s?.doneWeek ?? 0),
-      visibleAtStart: same ? b.visibleAtStart : (s?.clientVisibleWeek ?? 0),
     }
   })
 }
@@ -221,8 +217,6 @@ export const register: Register = on => {
         tokens_total: String(b.tokensTotal),
         tokens_output: String(b.tokensOutput),
         objects_touched: b.objects.join(', '),
-        done: String(Math.max(0, (s?.doneWeek ?? 0) - b.doneAtStart)),
-        client_visible: String(Math.max(0, (s?.clientVisibleWeek ?? 0) - b.visibleAtStart)),
         level: b.level,
         model: b.model,
       }
@@ -306,10 +300,13 @@ export const register: Register = on => {
     const cost = usage?.cost?.usd
     const facts = [
       `${s.open} open`,
-      s.awaiting > 0 && `${s.awaiting} waiting for a yes`,
+      (s.todo ?? 0) > 0 && `${s.todo} to do`,
+      (s.check ?? 0) > 0 && `${s.check} to check or publish`,
+      s.awaiting > 0 && `${s.awaiting} need a new yes`,
       s.blocked > 0 && `${s.blocked} blocked`,
       s.missingEvidence > 0 && `${s.missingEvidence} without proof`,
       s.doneWeek > 0 && `${s.doneWeek} done this week`,
+      (s.additionalWeek ?? 0) > 0 && `${s.additionalWeek} additional`,
     ].filter(Boolean)
     const session = [usage && elapsed(now - usage.startedAt), cost !== undefined && `${cost.toFixed(2)}`, `${b.turns} ${b.turns === 1 ? 'turn' : 'turns'}`].filter(Boolean)
 

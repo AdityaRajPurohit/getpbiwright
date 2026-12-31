@@ -9,26 +9,13 @@ import { staleRules, hasClaudeBlock, hasOtherAgent } from './install.js';
 import { staleSkills } from './agent-skills.js';
 import { mainPluginCopies, pluginSwitchedOff } from './claude-plugins.js';
 import { VERSION, newer } from './version.js';
-import { isSkippedDir, JOURNAL_DIR } from './layout.js';
+import { catalogFile, findModels } from './catalog.js';
 import { organizeHint } from './organize.js';
 
 export const NO_MODELING_ON_MAC = 'Microsoft ships it for Windows and Linux only: on macOS the rules, knowledge base, audit, requirements and board work, live model editing does not';
 const HINT = '/plugin install powerbi-authoring@getpbiwright';
 
 const norm = (p) => String(p ?? '').replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
-
-// Every *.SemanticModel folder under root, skipping SKIP_DIRS and report folders.
-function findModels(dir) {
-  const found = [];
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    // Same skip rule as catalog.js: archived models are history, so they need no catalog entry.
-    if (!e.isDirectory() || isSkippedDir(e.name) || e.name.toLowerCase() === JOURNAL_DIR) continue;
-    const p = join(dir, e.name);
-    if (e.name.toLowerCase().endsWith('.semanticmodel')) found.push(p);
-    else if (!e.name.toLowerCase().endsWith('.report')) found.push(...findModels(p));
-  }
-  return found;
-}
 
 // Newest modification time of any file under dir.
 function newestMtime(dir) {
@@ -40,12 +27,13 @@ function newestMtime(dir) {
   return max;
 }
 
-// Models with no kb/catalog/<model>.md, or one older than the model's newest file.
+// Models with no kb/catalog file, or one older than the model's newest file.
 export function staleCatalog(root) {
-  return findModels(root).filter((model) => {
-    const file = join(root, 'kb', 'catalog', `${basename(model)}.md`);
+  const all = findModels(root);
+  return all.filter((model) => {
+    const file = catalogFile(root, model, all);
     return !existsSync(file) || statSync(file).mtimeMs < newestMtime(model);
-  }).map((model) => basename(model));
+  }).map((model) => basename(catalogFile(root, model, all), '.md'));
 }
 
 // A user-scope install counts; a project/local install counts only for this workspace.
@@ -95,7 +83,7 @@ export function doctor(opts = {}) {
     const latest = exec('npm view getpbiwright version');
     if (latest && !VER.test(latest)) return { status: 'warn', detail: 'unexpected output from npm view' };
     if (!latest) return { status: 'warn', detail: `${VERSION} installed; latest unknown (offline or not published)` };
-    return latest === VERSION ? { status: 'ok', detail: VERSION }
+    return !newer(latest, VERSION) ? { status: 'ok', detail: VERSION }
       : { status: 'warn', detail: `${VERSION} installed; ${latest} available (npm i -g getpbiwright)` };
   });
   if ((opts.platform ?? process.platform) === 'darwin') add('powerbi-modeling MCP', () => ({ status: 'warn', detail: NO_MODELING_ON_MAC }));

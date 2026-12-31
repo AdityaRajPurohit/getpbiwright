@@ -26,6 +26,7 @@ test('online ok and plugin detection', () => {
   mkdirSync(join(h, '.claude/plugins'), { recursive: true });
   writeFileSync(join(h, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'powerbi-authoring@x': [{ scope: 'user' }] } }));
   const r = doctor({ exec: () => '9.9.9', root: '/w', home: h });
+  assert.equal(doctor({ exec: () => '0.0.1', root: '/w', home: h }).find((c) => c.check === 'getpbiwright').status, 'ok'); // npm can lag behind: never offer an older version
   const by = (n) => r.find((c) => c.check === n);
   assert.equal(by('fabric MCP').status, 'ok');
   assert.match(by('fabric MCP').detail, /9\.9\.9/);

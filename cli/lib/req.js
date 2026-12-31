@@ -3,9 +3,11 @@
 import { readdirSync, existsSync, openSync, closeSync, appendFileSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
-import { readText, writeText, withFileLock } from './fsutil.js';
+import { escapeRe, readText, today, writeAtomic, writeText, withFileLock } from './fsutil.js';
+import { SECRET_RE } from './layout.js';
 import { projectsDirName } from './workspace.js';
 import { writeXlsx, toCsv } from './table.js';
+import { checkReport } from './reports.js';
 
 export const STATUSES = ['New', 'Under Analysis', 'Approved', 'In Progress', 'Implemented', 'Tested', 'Completed', 'Deprecated'];
 // Only an approval claim needs evidence (the user's yes); finishing work never does: missing proof is shown, not refused.
@@ -22,32 +24,20 @@ export const HOLDS = ['blocked', 'deferred'];
 export const PRIORITIES = ['Must', 'Should', 'Could', "Won't"];
 export const KINDS = ['feature', 'fix', 'improve', 'refactor', 'perf', 'cleanup'];
 export const SECTIONS = ['Original request', 'Interpretation (AI)', 'Acceptance criteria'];
-export const FIELDS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'kind', 'objects', 'client_visible', 'source', 'external_ref', 'external_url',
+export const FIELDS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'kind', 'report', 'objects', 'client_visible', 'source', 'external_ref', 'external_url',
   'created', 'updated', 'evidence', 'hold', ...RELATIONS, ...TRACE, 'impact'];
 const SETTABLE = new Set(['title', 'priority', 'kind', 'objects', 'client_visible', 'source', 'external_ref', 'external_url', ...RELATIONS]);
 const AUDIT_KEYS = ['event_id', 'ts', 'req_id', 'type', 'field', 'old', 'new', 'reason', 'source', 'session', 'actor', 'prev_hash'];
 const ID_RE = /^REQ-\d{3,}$/;
 const FILE_RE = /^REQ-(\d{3,})\.md$/;
 
-// Token-like strings. Requirements, evidence and the audit log must never hold a credential.
-const SECRET = new RegExp([
-  'gh[pousr]_[A-Za-z0-9]{20,}', 'github_pat_\\w{20,}', '\\bsk-[A-Za-z0-9_-]{20,}', '\\bAKIA[0-9A-Z]{16}\\b',
-  'xox[baprs]-[\\w-]{10,}', '\\beyJ[\\w-]{10,}\\.[\\w-]{10,}\\.[\\w-]{10,}', '-----BEGIN [A-Z ]*PRIVATE KEY-----',
-  'AccountKey=[^;\\s]{10,}', 'SharedAccessSignature=[^;\\s]{10,}',
-  '\\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\\s*[:=]\\s*[^\\s,;]{6,}',
-].join('|'), 'i');
+// Requirements, evidence and the audit log must never hold a credential.
 
 export function assertNoSecret(text, label) {
-  if (SECRET.test(String(text ?? ''))) throw new Error(`refused: ${label} looks like it contains a credential or token; remove it (never store credentials)`);
+  if (SECRET_RE.test(String(text ?? ''))) throw new Error(`refused: ${label} looks like it contains a credential or token; remove it (never store credentials)`);
 }
-export const hasSecret = (text) => SECRET.test(String(text ?? ''));
+export const hasSecret = (text) => SECRET_RE.test(String(text ?? ''));
 
-export const today = () => {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 export const splitList = (v) => String(v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -96,7 +86,7 @@ export function parseSections(body) {
   const pos = [];
   let from = 0;
   for (const h of [...SECTIONS, 'History']) {
-    const m = t.slice(from).match(new RegExp(`^## ${esc(h)}[ \\t]*$`, 'm'));
+    const m = t.slice(from).match(new RegExp(`^## ${escapeRe(h)}[ \\t]*$`, 'm'));
     if (!m) continue;
     const start = from + m.index;
     pos.push({ h, start, end: start + m[0].length });
@@ -166,6 +156,28 @@ export function allocateId(dir, prefix = 'REQ') {
     try { closeSync(openSync(join(dir, `${id}.md`), 'wx')); return id; } catch (e) { if (e.code !== 'EEXIST') throw e; }
   }
 }
+
+// ---------- requests, and the work done on them ----------
+
+// Every record is a REQ file, but only what someone asked for is a request. Work logged after the fact (source: log) is
+// part of a request (related_to, or for older logs the ids named in its title), additional (nobody asked for it), or
+// internal (client_visible: no and not tied to a request with --for; an id in its title is not enough). Worked out when read, so older workspaces need no migration.
+export function splitWork(all) {
+  const requests = all.filter((r) => r.meta.source !== 'log');
+  const ids = new Set(requests.map((r) => r.meta.id));
+  const work = new Map(), additional = [], internal = [];
+  for (const r of all) {
+    if (r.meta.source !== 'log') continue;
+    const named = splitList(r.meta.related_to);
+    const parents = [...new Set(named.length ? named : r.meta.client_visible === 'no' ? [] : String(r.meta.title).match(/\bREQ-\d{3,}\b/g) ?? [])].filter((id) => ids.has(id));
+    if (parents.length) for (const id of parents) work.set(id, [...(work.get(id) ?? []), r]);
+    else (r.meta.client_visible === 'no' ? internal : additional).push(r);
+  }
+  return { requests, work, additional, internal };
+}
+
+// A change made after a yes needs a new one. A clarification of something nobody approved yet does not.
+export const needsNewYes = (r) => r.meta.change_state !== 'approved' && /^### v\d+ \([^)]*, approved\), replaced by /m.test(r.history);
 
 // ---------- audit log ----------
 
@@ -254,23 +266,25 @@ export const addReq = locked(function addReq(root, o) {
   if (!set.title) throw new Error('title is required (--title)');
   if (!text['Original request']) throw new Error("the user's original words are required (-- <text> or --draft <file>)");
   const source = checkField('source', o.source ?? 'chat') || 'chat';
+  const report = checkReport(root, project, checkField('report', o.report ?? ''));
   const kind = checkField('kind', o.kind ?? '');
   if (set.objects && set.client_visible === undefined) set.client_visible = clientVisible(set.objects);
   if (o.approved && !o.evidence) throw new Error('refused: --approved needs --evidence (the user\'s explicit approval)');
   const evidence = o.evidence ? checkField('evidence', o.evidence) : '';
-  const dup = findByExternalRef(listReqs(dir), set.external_ref);
+  // An import has checked every reference already (noRefresh: it also rebuilds the views once, at the end).
+  const dup = set.external_ref && !o.noRefresh ? findByExternalRef(listReqs(dir), set.external_ref) : undefined;
   if (dup) throw new Error(`duplicate: ${dup.meta.id} already has external_ref ${set.external_ref} (use pbi req change ${dup.meta.id})`);
   const id = allocateId(dir);
   const state = o.approved ? 'approved' : 'proposed';
   const date = today();
-  const meta = { ...set, id, status: 'New', version: '1', change_state: state, kind, source, created: date, updated: date, evidence };
+  const meta = { ...set, id, status: 'New', version: '1', change_state: state, kind, report, source, created: date, updated: date, evidence };
   const history = `### v1 (${date}, ${state})\n\n- created from ${source}${evidence ? ` (evidence: ${evidence})` : ''}`;
-  writeText(join(dir, `${id}.md`), renderReq({ meta, sections: text, history }));
+  writeAtomic(join(dir, `${id}.md`), renderReq({ meta, sections: text, history }));
   appendEvent(dir, { req_id: id, type: 'create', field: '', old: '', new: set.title, reason: o.reason ?? '', source, ...who(o) });
   if (o.approved) appendEvent(dir, { req_id: id, type: 'approve', field: 'change_state', old: 'proposed', new: 'approved', reason: `evidence: ${evidence}`, source, ...who(o) });
   const impactFor = IMPACT_RELATIONS.filter((k) => set[k]);
   const impact = impactFor.length ? createImpact(root, { ...o, project, id, noRefresh: true }).id : '';
-  refreshViews(root, project);
+  if (!o.noRefresh) refreshViews(root, project);
   return { id, project, file: join(projectsDirName(root), project, 'requirements', `${id}.md`), impact };
 });
 
@@ -300,7 +314,7 @@ export const changeReq = locked(function changeReq(root, o) {
   for (const k of secChanged) entry.push(`#### ${k} (v${oldV})\n\n${r.sections[k] || '(empty)'}`);
   const meta = { ...r.meta, ...set, version: String(newV), change_state: state, updated: date, ...(evidence ? { evidence } : {}) };
   const sections = { ...r.sections, ...text };
-  writeText(r.path, renderReq({ meta, sections, history: `${r.history}\n\n${entry.join('\n\n')}` }));
+  writeAtomic(r.path, renderReq({ meta, sections, history: `${r.history}\n\n${entry.join('\n\n')}` }));
   const base = { req_id: r.meta.id, reason: o.reason.trim(), source: o.source ?? 'chat', ...who(o) };
   appendEvent(dir, { ...base, type: 'version', field: 'version', old: String(oldV), new: String(newV) });
   for (const k of fieldChanged) appendEvent(dir, { ...base, type: 'change', field: k, old: r.meta[k] ?? '', new: set[k] });
@@ -309,7 +323,7 @@ export const changeReq = locked(function changeReq(root, o) {
   // A change that touches an existing REQ through modifies/supersedes/conflicts_with gets an impact analysis.
   const impactFor = IMPACT_RELATIONS.filter((k) => fieldChanged.includes(k) && set[k]);
   const impact = impactFor.length ? createImpact(root, { ...o, project, id: r.meta.id, noRefresh: true }).id : '';
-  refreshViews(root, project);
+  if (!o.noRefresh) refreshViews(root, project);
   return { id: r.meta.id, project, version: newV, changed: [...fieldChanged, ...secChanged], impactFor, impact };
 });
 
@@ -321,7 +335,7 @@ function updateMeta(root, o, type, field, value, line, reason) {
   const old = r.meta[field] ?? '';
   if (old === value && field !== 'change_state') throw new Error(`no change: ${field} is already ${value || '(empty)'}`);
   const meta = { ...r.meta, [field]: value, updated: today(), ...(o.extraMeta ?? {}) };
-  writeText(r.path, renderReq({ meta, sections: r.sections, history: `${r.history}\n- ${today()}: ${line}` }));
+  writeAtomic(r.path, renderReq({ meta, sections: r.sections, history: `${r.history}\n- ${today()}: ${line}` }));
   appendEvent(dir, { req_id: r.meta.id, type, field, old, new: value, reason, source: o.source ?? 'chat', ...who(o) });
   if (!o.noRefresh) refreshViews(root, project);
   return { id: r.meta.id, project, old, new: value };
@@ -381,6 +395,14 @@ export const addEvidence = locked(function addEvidence(root, o) {
   return updateMeta(root, o, 'link', 'evidence', cur && cur !== evidence ? `${cur}; ${evidence}` : evidence, `evidence added: ${evidence}`, '');
 });
 
+// Which report a request is about. Only a label: the approval, the version and the date it was last worked on stay.
+export const setReport = locked(function setReport(root, o) {
+  const project = resolveProject(root, o.project);
+  const report = o.report === 'none' ? '' : checkReport(root, project, checkField('report', o.report));
+  const { updated } = loadReq(reqDir(root, project), o.id).meta;
+  return updateMeta(root, { ...o, extraMeta: { updated } }, 'link', 'report', report, `report → ${report || 'none'}`, '');
+});
+
 // ---------- impact analysis ----------
 
 export const impactDir = (root, project) => join(reqDir(root, project), 'impact');
@@ -426,10 +448,10 @@ export const createImpact = locked(function createImpact(root, o) {
     '## Affected requirements', '', ...(affected.length ? affected.map((a) => `- ${a.id} ${a.title}: ${a.why}`) : ['- none found']), '',
     '## Affected model and report objects', '', objects ? splitList(objects).map((x) => `- ${x}`).join('\n') : '- none named yet (ask the user; add with pbi req impact <id> --objects "...")', '',
     '## Decision', '', 'pending: the user decides (pbi req impact <id> --decision "...")'].join('\n');
-  writeText(join(impactDir(root, project), `${id}.md`), renderImpact(meta, body));
+  writeAtomic(join(impactDir(root, project), `${id}.md`), renderImpact(meta, body));
   appendEvent(dir, { req_id: r.meta.id, type: 'impact', field: 'impact', old: '', new: id, reason: `affected: ${affected.map((a) => a.id).join(', ') || 'none'}`, source: o.source ?? 'chat', ...who(o) });
   const cur = splitList(r.meta.impact);
-  writeText(r.path, renderReq({ meta: { ...r.meta, impact: [...cur, id].join(', ') }, sections: r.sections, history: `${r.history}\n- ${today()}: impact analysis ${id} created` }));
+  writeAtomic(r.path, renderReq({ meta: { ...r.meta, impact: [...cur, id].join(', ') }, sections: r.sections, history: `${r.history}\n- ${today()}: impact analysis ${id} created` }));
   if (!o.noRefresh) refreshViews(root, project);
   return { id, project, affected };
 });
@@ -457,7 +479,7 @@ export const updateImpact = locked(function updateImpact(root, o) {
     body = body.replace(/(## Decision\n\n)[\s\S]*$/, (_, head) => `${head}${today()}: ${d}\n\nThis records the decision only. The change stays ${'`proposed`'} until pbi req approve.`);
     appendEvent(dir, { req_id: meta.req, type: 'impact', field: 'decision', old: meta.decision_state, new: d, reason: o.impact, source: o.source ?? 'chat', ...who(o) });
   }
-  writeText(p, renderImpact(m, body));
+  writeAtomic(p, renderImpact(m, body));
   refreshViews(root, project);
   return { id: o.impact, project };
 });
@@ -473,7 +495,7 @@ export function relationText(meta) {
 
 export function buildIndex(root, project) {
   const dir = reqDir(root, project);
-  const reqs = listReqs(dir);
+  const { requests: reqs, work, additional, internal } = splitWork(listReqs(dir));
   const open = reqs.filter((r) => !CLOSED.has(r.meta.status)).length;
   const lines = [`# Requirements index: ${project}`, '', GEN('pbi req index'), '', `${reqs.length} requirements · ${open} open`, ''];
   if (reqs.length) {
@@ -481,6 +503,13 @@ export function buildIndex(root, project) {
     for (const { meta: m, file } of reqs)
       lines.push(`| [${m.id}](${file}) | ${cell(m.title)} | ${cell(m.status)}${m.hold ? ` (${m.hold})` : ''} | ${cell(m.version)} | ${cell(m.change_state)} | ${cell(relationText(m))} | ${cell(m.external_ref)} |`);
   }
+  const logged = (title, rows) => { if (rows.length) lines.push('', `## ${title}`, '', ...rows); };
+  const entry = ({ meta: m, file }, extra = '') => `- [${m.id}](${file}) ${m.title}${extra}`;
+  const parents = new Map();
+  for (const [id, rs] of work) for (const r of rs) parents.set(r, [...(parents.get(r) ?? []), id]);
+  logged('Work on requirements', [...parents].map(([r, ids]) => entry(r, ` (for ${ids.join(', ')})`)));
+  logged('Additional Works', additional.map((r) => entry(r)));
+  logged('Internal (not on the board)', internal.map((r) => entry(r)));
   const text = lines.join('\n') + '\n';
   writeText(join(dir, 'INDEX.md'), text);
   return text;
@@ -496,8 +525,9 @@ const daysAgo = (date, n) => { const d = new Date(`${date}T00:00:00`); return !N
 
 export function dashboardData(root, project) {
   const dir = reqDir(root, project);
-  const reqs = listReqs(dir);
-  const byId = new Map(reqs.map((r) => [r.meta.id, r]));
+  const all = listReqs(dir);
+  const { requests: reqs, work, additional, internal } = splitWork(all);
+  const byId = new Map(all.map((r) => [r.meta.id, r]));
   const open = reqs.filter((r) => !CLOSED.has(r.meta.status));
   const impacts = listImpacts(root, project);
   const decided = new Set(impacts.filter((i) => i.meta.decision_state === 'decided').map((i) => i.meta.req));
@@ -506,10 +536,12 @@ export function dashboardData(root, project) {
   const inboxDir = join(dir, 'inbox');
   const lastImport = readAudit(dir).filter((e) => e.type === 'import').at(-1);
   return {
-    reqs,
+    reqs, work, additional, internal,
     counts: STATUSES.map((s) => [s, reqs.filter((r) => r.meta.status === s).length]),
-    // Needs a yes: not started yet, or changed after it was agreed. Work under way without one is not held up.
-    awaiting: open.filter((r) => NOT_STARTED.has(r.meta.status) || (r.meta.change_state !== 'approved' && Number(r.meta.version) > 1)),
+    todo: open.filter((r) => NOT_STARTED.has(r.meta.status) && !needsNewYes(r)),
+    awaiting: open.filter(needsNewYes),
+    // Built: someone has to look at it, publish it or close it.
+    check: open.filter((r) => ['Implemented', 'Tested'].includes(r.meta.status)),
     inProgress: reqs.filter((r) => r.meta.status === 'In Progress'),
     completed: reqs.filter((r) => r.meta.status === 'Completed'),
     blocked: open.filter((r) => r.meta.hold === 'blocked' || unmet(r).length).map((r) => ({ r, why: [r.meta.hold === 'blocked' && 'hold: blocked', unmet(r).length && `waits on ${unmet(r).join(', ')}`].filter(Boolean).join('; ') })),
@@ -533,9 +565,12 @@ export function buildDashboard(root, project) {
   const list = (rows) => (rows.length ? rows : ['- none']);
   const lines = [`# Requirements dashboard: ${project}`, '', GEN('pbi req index'), '',
     '## Counts by status', '', '| Status | Count |', '|---|---|', ...d.counts.map(([s, n]) => `| ${s} | ${n} |`), `| **Total** | ${d.reqs.length} |`, '',
-    '## Awaiting approval', '', ...list(d.awaiting.map((r) => item(r, `, ${r.meta.change_state} v${r.meta.version}`))), '',
+    '## Changed after approval: needs a new yes', '', ...list(d.awaiting.map((r) => item(r, `, v${r.meta.version}`))), '',
+    '## To check or publish', '', ...list(d.check.map((r) => item(r))), '',
+    '## To do', '', ...list(d.todo.map((r) => item(r))), '',
     '## In progress', '', ...list(d.inProgress.map((r) => item(r))), '',
     '## Completed', '', ...list(d.completed.map((r) => item(r, r.meta.pr || r.meta.commit ? `, ${r.meta.pr || r.meta.commit}` : ''))), '',
+    '## Additional Works', '', ...list(d.additional.map((r) => item(r))), '',
     '## Blocked', '', ...list(d.blocked.map(({ r, why }) => item(r, `, ${why}`))), '',
     '## Deferred', '', ...list(d.deferred.map((r) => item(r))), '',
     '## Recently changed (14 days)', '', ...list(d.recent.map((r) => item(r, `, ${r.meta.updated}, v${r.meta.version}`))), '',
@@ -550,14 +585,18 @@ export function buildDashboard(root, project) {
   return text;
 }
 
-export const EXPORT_COLUMNS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'kind', 'objects', 'client_visible', 'hold', 'source', 'external_ref', 'external_url',
-  'created', 'updated', 'evidence', ...RELATIONS, ...TRACE, 'impact'];
+export const EXPORT_COLUMNS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'kind', 'report', 'objects', 'client_visible', 'hold', 'source', 'external_ref', 'external_url',
+  'created', 'updated', 'evidence', ...RELATIONS, ...TRACE, 'impact', 'type'];
 
 // Report only: generated from the REQ files, never imported back.
 export function exportReqs(root, project, format = 'xlsx') {
   project = resolveProject(root, project);
+  const all = listReqs(reqDir(root, project));
+  const { additional, internal } = splitWork(all);
+  const type = (r) => (r.meta.source !== 'log' ? 'Requirement' : additional.includes(r) ? 'Additional Works' : 'Work on a requirement');
+  // Internal work stays out: an export is made to be passed on.
   const rows = [[...EXPORT_COLUMNS, 'original_request', 'acceptance_criteria'],
-    ...listReqs(reqDir(root, project)).map((r) => [...EXPORT_COLUMNS.map((k) => r.meta[k] ?? ''), r.sections['Original request'], r.sections['Acceptance criteria']])];
+    ...all.filter((r) => !internal.includes(r)).map((r) => [...EXPORT_COLUMNS.map((k) => (k === 'type' ? type(r) : r.meta[k] ?? '')), r.sections['Original request'], r.sections['Acceptance criteria']])];
   const rel = join(projectsDirName(root), project, 'requirements', 'export', `requirements.${format}`);
   const out = join(root, rel);
   if (format === 'xlsx') { mkdirSync(join(out, '..'), { recursive: true }); writeFileSync(out, writeXlsx(rows)); }
@@ -568,7 +607,7 @@ export function exportReqs(root, project, format = 'xlsx') {
 
 export function reqSummary(root) {
   let total = 0, open = 0;
-  for (const p of listProjects(root)) for (const r of listReqs(reqDir(root, p))) { total++; if (!CLOSED.has(r.meta.status)) open++; }
+  for (const p of listProjects(root)) for (const r of splitWork(listReqs(reqDir(root, p))).requests) { total++; if (!CLOSED.has(r.meta.status)) open++; }
   return { total, open };
 }
 
@@ -579,27 +618,41 @@ export const clientVisible = (objects) => (/\[|\b(measure|relationship|role|rls|
 // One-shot log of work already done (a fix, a refactor, an improvement): no approval step, straight to Completed.
 export function logReq(root, o) {
   if (!o.title?.trim()) throw new Error('a logged change needs a title: pbi req log "<what you changed>"');
+  const forIds = splitList(o.for);
   return withProjectLock(root, o.project, () => {
+    const dir = reqDir(root, resolveProject(root, o.project));
+    const known = new Set(splitWork(listReqs(dir)).requests.map((r) => r.meta.id));
+    for (const id of forIds) if (!known.has(id)) throw new Error(`no such requirement: ${id} (--for takes the REQ id of what was asked)`);
+    // source marks a log: it is what keeps it apart from requests.
     const r = addReq(root, { ...o, kind: o.kind || 'improve', original: o.original || o.title,
-      set: { ...(o.objects ? { objects: o.objects } : {}), ...(o.set ?? {}) }, source: o.source ?? 'log' });
-    setStatus(root, { ...o, project: r.project, id: r.id, status: 'Completed', reason: o.reason ?? 'logged after the fact' });
-    return { ...r, kind: o.kind || 'improve' };
+      set: { ...(o.objects ? { objects: o.objects } : {}), ...(forIds.length ? { related_to: forIds.join(', ') } : {}), ...(o.set ?? {}) }, source: 'log' });
+    setStatus(root, { ...o, project: r.project, id: r.id, status: 'Completed', reason: o.reason ?? 'logged after the fact', source: 'log' });
+    const s = splitWork(listReqs(dir)), is = (x) => x.meta.id === r.id;
+    const parents = [...s.work].filter(([, w]) => w.some(is)).map(([id]) => id);
+    return { ...r, kind: o.kind || 'improve', parents, type: parents.length ? 'part' : s.internal.some(is) ? 'internal' : 'additional' };
   });
 }
 
+// Does the client see it? The record says so, or work done on it does.
+export const seenByClient = (r, work) => r.meta.client_visible === 'yes' || (work.get(r.meta.id) ?? []).some((w) => w.meta.client_visible === 'yes');
+
 // Counts for the band and the board header. Chain OK = every project's audit.jsonl verifies.
 export function boardSummary(root) {
-  const s = { total: 0, open: 0, awaiting: 0, blocked: 0, missingEvidence: 0, doneWeek: 0, clientVisibleWeek: 0, chainOk: true };
+  const s = { total: 0, open: 0, todo: 0, awaiting: 0, check: 0, blocked: 0, missingEvidence: 0, doneWeek: 0, additionalWeek: 0, clientVisibleWeek: 0, chainOk: true };
   for (const p of listProjects(root)) {
     const d = dashboardData(root, p);
     const week = d.completed.filter((r) => daysAgo(r.meta.updated, 7));
+    const extra = d.additional.filter((r) => daysAgo(r.meta.updated, 7));
     s.total += d.reqs.length;
+    s.todo += d.todo.length;
+    s.check += d.check.length;
+    s.additionalWeek += extra.length;
     s.open += d.reqs.filter((r) => !CLOSED.has(r.meta.status)).length;
     s.awaiting += d.awaiting.length;
     s.blocked += d.blocked.length;
     s.missingEvidence += d.noEvidence.length;
     s.doneWeek += week.length;
-    s.clientVisibleWeek += week.filter((r) => r.meta.client_visible === 'yes').length;
+    s.clientVisibleWeek += [...week, ...extra].filter((r) => seenByClient(r, d.work)).length;
     if (verifyAudit(reqDir(root, p)).length) s.chainOk = false;
   }
   return s;
@@ -632,7 +685,7 @@ function coverage(statement, req) {
 export function captureReport(root, sessionId, statements) {
   const reqs = listProjects(root).flatMap((p) => listReqs(reqDir(root, p)));
   const captured = listProjects(root).flatMap((p) => readAudit(reqDir(root, p)))
-    .filter((e) => e.session === sessionId && (e.type === 'create' || e.type === 'version')).length;
+    .filter((e) => e.session === sessionId && e.source !== 'log' && (e.type === 'create' || e.type === 'version')).length;
   // Coverage per paragraph (two stories in one paste, captured as two REQs, are covered), but at most
   // one entry per message: a story and its acceptance criteria are one thing to capture.
   const missed = [];

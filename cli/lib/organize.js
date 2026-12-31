@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, statSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmdirSync } from 'node:fs';
-import { join, dirname, relative, resolve, extname, posix } from 'node:path';
-import { PROJECTS_ALIASES, PROJECT_DIR_ALIASES, KB_AREAS, KB_FILES, REWRITE_EXT, MANUAL_EXT, JOURNAL_DIR, isSkippedDir } from './layout.js';
+import { createHash } from 'node:crypto';
+import { join, dirname, relative, resolve, extname, basename, posix } from 'node:path';
+import { escapeRe } from './fsutil.js';
+import { PROJECTS_ALIASES, PROJECT_DIR_ALIASES, KB_AREAS, KB_FILES, REWRITE_EXT, SCRIPT_EXT, JOURNAL_DIR, isSkippedDir } from './layout.js';
 
 const norm = (p) => p.replaceAll('\\', '/');
 const fold = (p) => norm(p).toLowerCase();
@@ -13,8 +15,8 @@ const empty = (p) => existsSync(p) && statSync(p).isDirectory() && readdirSync(p
 // Sorted, so the plan is the same on every OS (Linux lists folders in no fixed order).
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 const folders = (dir) => existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).sort(byName) : [];
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const pathPattern = (p) => escapeRe(p).replaceAll('/', '[\\\\/]');
+const hash = (buf) => createHash('sha256').update(buf).digest('hex');
+const pathPattern = (p) => escapeRe(p).replaceAll('/', '(?:\\\\{1,2}|/)');
 
 const hasPbip = (dir) => existsSync(dir) && readdirSync(dir).some((n) => n.toLowerCase().endsWith('.pbip'));
 // A top-level folder of any name holds projects when its children carry .pbip files (in the child or one level
@@ -59,7 +61,8 @@ function replaceMentions(text, from, to, { relative = false } = {}) {
   let count = 0;
   const out = text.replace(re, (match, before, hit, offset) => {
     if (isAbsoluteAt(text, offset + before.length)) return match;
-    const next = before + (hit.includes('\\') ? to.replaceAll('/', '\\') : to);
+    // A script string with doubled backslashes keeps them.
+    const next = before + (hit.includes('\\') ? to.replaceAll('/', hit.includes('\\\\') ? '\\\\' : '\\') : to);
     if (next !== match) count++;
     return next;
   });
@@ -95,6 +98,8 @@ function relink(target, origPath, postPath, moves, exists) {
 // exists(p) says whether original path p is real. planOrganize and applyOrganize both call this, so the
 // plan's counts match what apply writes.
 function rewriteText(text, origPath, moves, exists = () => false) {
+  if (isIgnoreFile(origPath)) return rewriteIgnore(text, origPath, moves);
+  if (isScript(origPath)) return rewritePlain(text, origPath, moves, true);
   const postPath = mapPath(origPath, moves);
   let count = 0;
   const held = [];
@@ -106,21 +111,74 @@ function rewriteText(text, origPath, moves, exists = () => false) {
     held.push(pre + (next ?? t));
     return `\u0000${held.length - 1}\u0000`;
   });
+  const plain = rewritePlain(text, origPath, moves);
+  text = plain.text.replace(/\u0000(\d+)\u0000/g, (_, n) => held[Number(n)]);
+  return { text, count: count + plain.count };
+}
+
+// Path mentions outside markdown links. In a script only paths of two or more folders count: a single name
+// (Report/, "MasterDataset") can be a URL, a variable or a division, so those are left for scriptLeftovers.
+function rewritePlain(text, origPath, moves, script = false) {
+  let count = 0;
   moves.forEach((m, i) => {
-    const pairs = [[m.from, m.to, false]];
+    const pairs = [[m.from, m.to, script]];
     // Relative mentions are read from where the file sits just before this move, and written from where it sits after.
     const before = posix.dirname(mapPath(origPath, moves.slice(0, i)));
     const after = posix.dirname(mapPath(origPath, moves.slice(0, i + 1)));
     const relFrom = posix.relative(before, m.from), relTo = posix.relative(after, m.to);
     if (usefulRelative(relFrom, relTo, m.from)) pairs.push([relFrom, relTo, true]);
     for (const [a, b, rel] of pairs) {
+      if (script && !a.includes('/')) continue;
       const r = replaceMentions(text, a, b, { relative: rel });
       text = r.text;
       count += r.count;
     }
   });
-  text = text.replace(/\u0000(\d+)\u0000/g, (_, n) => held[Number(n)]);
   return { text, count };
+}
+
+const isIgnoreFile = (path) => basename(path) === '.gitignore';
+const isScript = (path) => SCRIPT_EXT.includes(extname(path).toLowerCase());
+// Folder names that change (not only their case): MasterDataset -> model.
+const renamed = (moves) => new Set(moves.map((m) => [fold(posix.basename(m.from)), fold(posix.basename(m.to))]).filter(([a, b]) => a !== b).map(([a]) => a));
+
+// Lines of a script that still name a moved folder after the safe rewrites, for a person to check.
+function scriptLeftovers(text, origPath, moves) {
+  const names = renamed(moves);
+  return text.split('\n').flatMap((l, i) => (rewritePlain(l, origPath, moves).count || moves.some((m) => absoluteMentions(l, m.from))
+    || [...l.matchAll(/(["'])([^"'\\/]+)\1/g)].some((q) => names.has(fold(q[2]))) ? [i + 1] : []));
+}
+
+// .gitignore rules follow the folders they name, so a move never exposes an ignored file to git.
+// A bare name (MasterDataset/) matches at any depth and a rule can hold wildcards: those are reported in `left`.
+function rewriteIgnore(text, origPath, moves) {
+  const base = posix.dirname(origPath), postBase = posix.dirname(mapPath(origPath, moves));
+  const names = renamed(moves), left = [];
+  let count = 0, n = 0;
+  const under = (p, dir) => fold(p) === fold(dir) || fold(p).startsWith(`${fold(dir)}/`);
+  const map = (p) => moves.reduce((out, m) => (under(out, m.from) ? m.to + out.slice(m.from.length) : out), p);
+  const origins = moves.map((m, i) => originalPath(m.from, moves.slice(0, i)));
+  const out = text.split('\n').map((full) => {
+    n++;
+    const cr = full.endsWith('\r') ? '\r' : '', line = cr ? full.slice(0, -1) : full;
+    const [, not, slash, body] = line.match(/^(!?)(\/?)(.*)$/);
+    if (!body.trim() || line.startsWith('#')) return full;
+    const old = (s) => s.split('/').some((x) => names.has(fold(x)));
+    const anchored = slash || /\/./.test(body);
+    if (!anchored || body.startsWith('**/')) { if (old(body)) left.push(n); return full; }
+    const path = posix.join(base, body), next = map(path);
+    const rule = (p, dir) => { const r = posix.relative(postBase, p); return r.startsWith('..') ? null : `${not}${slash || !r.includes('/') ? '/' : ''}${r}${dir ? '/' : ''}`; };
+    // A folder inside the ignored one that moves somewhere else needs a rule of its own.
+    const folder = path.replace(/\/(\*\*?)?$/, ''), home = map(folder);
+    const extra = origins.filter((o) => under(o, folder) && fold(o) !== fold(folder)).map(map).filter((p) => !under(p, home)).map((p) => rule(p, true));
+    const first = next === path ? line : rule(next.replace(/\/$/, ''), next.endsWith('/'));
+    if (first === null || extra.includes(null)) { left.push(n); return full; }
+    if (first === line && !extra.length) { if (old(body)) left.push(n); return full; }
+    count++;
+    if (old(first)) left.push(n);
+    return [first, ...extra].map((l) => l + cr).join('\n');
+  });
+  return { text: out.join('\n'), count, left };
 }
 
 function isAbsoluteAt(text, offset) {
@@ -184,16 +242,19 @@ export function planOrganize(root, { exec = () => null } = {}) {
   if (existsSync(kb)) for (const e of readdirSync(kb, { withFileTypes: true }).sort(byName)) if (e.isFile() && !KB_FILES.includes(e.name)) add(join(kb, e.name), join(kb, 'library', e.name));
   const all = entries(root);
   const archived = (rel) => fold(rel).startsWith(`${JOURNAL_DIR.toLowerCase()}/`);
-  const files = all.filter((x) => !x.dir && !archived(x.rel) && [...REWRITE_EXT, ...MANUAL_EXT].includes(extname(x.path).toLowerCase()));
+  const files = all.filter((x) => !x.dir && !archived(x.rel) && (REWRITE_EXT.includes(extname(x.path).toLowerCase()) || isScript(x.path) || isIgnoreFile(x.path)));
   const postPath = (p) => mapPath(norm(relative(root, p)), moves);
   const bindings = planBindings(all.filter((x) => x.dir && !archived(x.rel) && fold(x.rel).endsWith('.report')), moves, warnings);
   for (const f of files) {
-    const body = readFileSync(f.path, 'utf8').replace(/^\uFEFF/, '');
+    const raw = readFileSync(f.path), decoded = raw.toString('utf8');
+    const body = decoded.replace(/^\uFEFF/, '');
     if (moves.some((m) => absoluteMentions(body, m.from))) warnings.push({ path: f.rel, reason: 'absolute path mention' });
-    const { count } = rewriteText(body, f.rel, moves, (p) => existsSync(join(root, p)));
-    if (!count) continue;
-    if (MANUAL_EXT.includes(extname(f.path).toLowerCase())) manual.push(postPath(f.path));
-    else rewrites.push({ path: postPath(f.path), count });
+    const r = rewriteText(body, f.rel, moves, (p) => existsSync(join(root, p)));
+    // Not UTF-8 (an old ANSI script): writing it back would damage it, so a person changes it.
+    const safe = Buffer.from(decoded, 'utf8').equals(raw);
+    if (r.count && safe) rewrites.push({ path: postPath(f.path), count: r.count });
+    const left = r.left ?? (isScript(f.path) ? scriptLeftovers(r.text, f.rel, moves) : []);
+    if (left.length || (r.count && !safe)) manual.push(`${postPath(f.path)}${safe ? ` (line ${left.slice(0, 10).join(', ')}${left.length > 10 ? ', ...' : ''})` : ' (not UTF-8)'}`);
   }
   const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   rewrites.sort(byPath);
@@ -273,18 +334,26 @@ export function applyOrganize(root, plan, { exec = () => null, rename = renameRe
     }
     writeFileSync(journal, JSON.stringify(record, null, 2) + '\n'); // keep the journal true to what happened
   }
-  record.rewritten = true; // from here on, undo restores the recorded file bytes
-  writeFileSync(journal, JSON.stringify(record, null, 2) + '\n');
-  for (const r of plan.rewrites) {
-    const p = join(root, r.path), text = readFileSync(p, 'utf8'), bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
-    const { text: rewritten } = rewriteText(text.replace(/^\uFEFF/, ''), originalPath(r.path, plan.moves), plan.moves, (q) => existsSync(join(root, mapPath(q, plan.moves))));
-    writeFileSync(p, bom + rewritten);
-  }
-  for (const b of bindings) {
-    const p = join(root, b.path);
-    writeFileSync(p, rewriteBinding(readFileSync(p, 'utf8'), b.from, b.to));
+  try {
+    // Every new text is worked out, and its hash kept, before the first file changes: undo restores a file only while it
+    // still holds what was written here.
+    const texts = [...plan.rewrites.map((r) => [r.path, newText(r)]), ...bindings.map((b) => [b.path, rewriteBinding(readFileSync(join(root, b.path), 'utf8'), b.from, b.to)])];
+    texts.forEach(([, text], i) => { record.rewrites[i].written = hash(text); });
+    record.rewritten = true; // from here on, undo restores the recorded file bytes
+    writeFileSync(journal, JSON.stringify(record, null, 2) + '\n');
+    for (const [path, text] of texts) writeFileSync(join(root, path), text);
+  } catch (e) {
+    const err = new Error(`the folders were moved, but changing the paths inside files failed: ${e.message}. Undo it all with: pbi organize --undo ${norm(relative(root, journal))}`);
+    err.journal = journal;
+    throw err;
   }
   return journal;
+
+  function newText(r) {
+    const p = join(root, r.path), text = readFileSync(p, 'utf8'), bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
+    const { text: rewritten } = rewriteText(text.replace(/^\uFEFF/, ''), originalPath(r.path, plan.moves), plan.moves, (q) => existsSync(join(root, mapPath(q, plan.moves))));
+    return bom + rewritten;
+  }
 }
 
 function isTracked(root, path, exec) { try { return !!exec(['git', '-C', root, 'ls-files', '--error-unmatch', path]); } catch { return false; } }
@@ -310,6 +379,8 @@ function movePath(root, from, to, tracked, exec, via, rename = renameRetry) {
   return false;
 }
 
+// Returns { kept, copied }: files edited since organize. kept: left as they are. copied: an older journal cannot tell an
+// edit from its own change, so the text is restored and the current one is copied next to the journal first.
 export function undoOrganize(root, journalPath, { exec = () => null } = {}) {
   root = resolve(root);
   const journal = JSON.parse(readFileSync(resolve(root, journalPath), 'utf8'));
@@ -319,9 +390,24 @@ export function undoOrganize(root, journalPath, { exec = () => null } = {}) {
     mkdirSync(dirname(join(root, m.from)), { recursive: true });
     movePath(root, m.to, m.from, m.tracked, exec, m.via && `${m.to}.organize-tmp`);
   }
-  if (journal.rewritten ?? true) for (const r of journal.rewrites) { const path = join(root, r.originalPath); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, Buffer.from(r.data, 'base64')); }
+  const kept = [], copied = [];
+  if (journal.rewritten ?? true) for (const r of journal.rewrites) {
+    const path = join(root, r.originalPath), old = Buffer.from(r.data, 'base64');
+    const now = existsSync(path) ? readFileSync(path) : null;
+    if (now?.equals(old)) continue;
+    if (now && r.written && hash(now) !== r.written) { kept.push(r.originalPath); continue; }
+    if (now && !r.written) {
+      const copy = join(root, JOURNAL_DIR, basename(journalPath, '.json'), r.originalPath);
+      mkdirSync(dirname(copy), { recursive: true });
+      writeFileSync(copy, now);
+      copied.push(norm(relative(root, copy)));
+    }
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, old);
+  }
   // Folders apply created (e.g. kb/library) go again once empty, deepest first.
   for (const dir of [...(journal.created ?? [])].reverse()) removeEmptyTree(join(root, dir));
+  return { kept, copied };
 }
 
 function removeEmptyTree(dir) {

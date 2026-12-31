@@ -36,7 +36,7 @@ test('agents table matches the contract', () => {
 
 test('every skill has name = folder and a description', () => {
   const dirs = readdirSync(join(root, 'skills'));
-  assert.equal(dirs.length, 10);
+  assert.equal(dirs.length, 11);
   for (const d of dirs) {
     const t = readText(join(root, 'skills', d, 'SKILL.md')).replace(/\r\n/g, '\n');
     const m = t.match(/^---\nname: (.+)\ndescription: (.+)\n---\n/);

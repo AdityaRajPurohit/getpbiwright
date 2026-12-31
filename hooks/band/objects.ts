@@ -36,9 +36,15 @@ export function headline(s: Summary, unlogged: number): Headline {
   const name = s.next?.title ? `${s.next.id} ${s.next.title}` : ''
   if (s.blocked > 0) return { text: name && s.next?.tone === 'blocked' ? `Blocked: ${name}` : `${s.blocked} blocked`, tone: 'error' }
   if (unlogged > 0) return { text: toLog(unlogged), tone: 'warning' }
-  if (s.awaiting > 0) return { text: s.awaiting === 1 && name && s.next?.tone === 'waiting' ? `Needs a yes: ${name}` : `${s.awaiting} waiting for a yes`, tone: 'plain' }
+  if (s.awaiting > 0) return { text: s.awaiting === 1 && name && s.next?.tone === 'waiting' ? `Needs a new yes: ${name}` : `${s.awaiting} changed, need a new yes`, tone: 'plain' }
+  if (s.next?.tone === 'failed' && s.next.short) return { text: s.next.short, tone: 'warning' }
+  if (s.next?.tone === 'check' && name) return { text: `Check: ${name}`, tone: 'plain' }
+  if (s.next?.tone === 'publish' && name) return { text: `Publish${s.next.stage ? ` to ${s.next.stage}` : ''}: ${name}`, tone: 'plain' }
+  if (s.next?.tone === 'finish' && name) return { text: `Published, mark as done: ${name}`, tone: 'plain' }
+  if (s.next?.tone === 'release' && s.next.short) return { text: s.next.short, tone: 'plain' }
   if (s.next?.tone === 'evidence' && name) return { text: `Needs proof: ${name}`, tone: 'plain' }
-  if (s.next?.tone === 'visible') return { text: `${s.clientVisibleWeek} done this week to tell the client about`, tone: 'plain' }
+  if (s.next?.tone === 'visible') return { text: `${s.next.count ?? s.clientVisibleWeek} done this week to tell the client about`, tone: 'plain' }
+  if (s.next?.tone === 'start' && name) return { text: `Next to start: ${name}`, tone: 'quiet' }
   return { text: s.open > 0 ? `Nothing needs you, ${s.open} open` : 'Nothing needs you', tone: 'quiet' }
 }
 export const toLog = (n: number) => `${n} model ${n === 1 ? 'change' : 'changes'} to log`
@@ -69,13 +75,18 @@ export const contextWarning = (percent: number) =>
   `The context window is ${percent}% full. End your reply with this line, as written: ` +
   `"⚠ Context ${percent}% full: press Save state (or say 'save state'), then start a new session."`
 
+// What belongs in the log, in one place for both cases below.
+const WHAT_TO_LOG =
+  'Log only changes to the report or the model. Use --for REQ-x when the change is part of a request; without it, it is listed as Additional Works. ' +
+  'Never log effort or time sheets, notes, documents, helper scripts or folder tidying: put those in NOTES.md.'
+
 // What the Save state button asks Claude to do: log what this session changed, save NOTES.md, point to a new session.
 export function saveStatePrompt(objects: readonly string[]) {
   const edited = objects.length
     ? `Model objects edited this session and not yet logged: ${objects.join(', ')}. Log them with ` +
-      `pbi req log "<what and why>" --objects "<the objects>", one entry per change; add --client-visible no when only ` +
-      `descriptions, annotations or "/// reason:" lines changed.`
-    : 'Log any change this session made that is not yet logged, with pbi req log "<what and why>" --objects "...".'
+      `pbi req log "<what and why>" --for REQ-x --objects "<the objects>", one entry per change; add --client-visible no when only ` +
+      `descriptions, annotations or "/// reason:" lines changed. ${WHAT_TO_LOG}`
+    : `If this session changed the report or the model and that is not yet logged, log it with pbi req log "<what and why>" --for REQ-x --objects "...". If not, log nothing. ${WHAT_TO_LOG}`
   return [
     'Save state (getPbiWright).',
     `1. ${edited}`,

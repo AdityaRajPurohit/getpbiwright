@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { readFileSync, renameSync } from 'node:fs';
-import { sleep, writeAtomic } from './fsutil.js';
+import { sleep, withFileLock, writeAtomic } from './fsutil.js';
 import { readSettings } from './workspace.js';
 
 export const LEVELS = ['lite', 'full', 'strict', 'off'];
@@ -45,37 +45,40 @@ const save = (root, state) => writeAtomic(file(root), JSON.stringify(state, null
 const cap = (sessions) =>
   Object.fromEntries(Object.entries(sessions).sort((a, b) => (b[1]?.startedMs ?? 0) - (a[1]?.startedMs ?? 0)).slice(0, MAX_SESSIONS));
 
+// Every read-change-write below runs under one lock, so parallel sessions keep each other's entries and the level.
+const locked = (fn) => (root, ...a) => withFileLock(join(root, '.getpbiwright', 'state.lock'), () => fn(root, ...a));
+
 // Always writes: it supplies the level itself, and it is the way to heal a corrupt file.
-export function setLevel(root, level) {
+export const setLevel = locked(function setLevel(root, level) {
   const s = load(root) ?? {};
   save(root, { ...s, level, sessions: sessionsOf(s) });
-}
+});
 
 // Returns false (and saves nothing) when the state file is unreadable: the level is precious.
-export function startSession(root, id, nowMs) {
+export const startSession = locked(function startSession(root, id, nowMs) {
   const s = load(root);
   if (!s) return false;
   const sessions = sessionsOf(s);
   // SessionStart refires with the same id on compact/resume: keep the existing entry.
   save(root, { ...s, sessions: cap({ ...sessions, [id]: sessions[id] ?? { startedMs: nowMs, nudged: false } }) });
   return true;
-}
+});
 
 export const getSession = (root, id) => sessionsOf(load(root))[id];
 
-export function markNudged(root, id) {
+export const markNudged = locked(function markNudged(root, id) {
   const s = load(root);
   if (!s) return false;
   const sessions = sessionsOf(s);
   save(root, { ...s, sessions: cap({ ...sessions, [id]: { ...sessions[id], startedMs: sessions[id]?.startedMs ?? Date.now(), nudged: true } }) });
   return true;
-}
+});
 
 // Merges fields into one session entry; false (nothing saved) when the state file is unreadable.
-export function updateSession(root, id, patch) {
+export const updateSession = locked(function updateSession(root, id, patch) {
   const s = load(root);
   if (!s) return false;
   const sessions = sessionsOf(s);
   save(root, { ...s, sessions: cap({ ...sessions, [id]: { nudged: false, ...sessions[id], startedMs: sessions[id]?.startedMs ?? Date.now(), ...patch } }) });
   return true;
-}
+});

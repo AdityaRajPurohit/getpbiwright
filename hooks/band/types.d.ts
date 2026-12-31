@@ -1,6 +1,9 @@
 export type Summary = {
   total: number
   open: number
+  todo?: number
+  check?: number
+  additionalWeek?: number
   awaiting: number
   blocked: number
   missingEvidence: number
@@ -8,7 +11,7 @@ export type Summary = {
   clientVisibleWeek: number
   chainOk: boolean
   // The one next thing, and the project folders. Absent from a CLI older than 0.4.0.
-  next?: { tone: string; text: string; id?: string; project?: string; title?: string }
+  next?: { tone: string; text: string; id?: string; project?: string; title?: string; short?: string; stage?: string; report?: string; count?: number }
   projects?: string[]
 }
 
@@ -24,9 +27,6 @@ export type Band = {
   tokensOutput: number
   // Model objects edited this session (.tmdl files, modeling MCP writes).
   objects: string[]
-  // Completed this week at session start, so the ledger row counts this session's own.
-  doneAtStart: number
-  visibleAtStart: number
   toasted: boolean
   model: string
   // Project folders (projects/<P>) of the files edited this session; one entry names the ledger row's project.

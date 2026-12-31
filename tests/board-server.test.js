@@ -79,8 +79,8 @@ test('only this page can use it: token, host, origin, content type, size, creden
   assert.equal((await post(s, 'add', { ...body, original: 'password: hunter2hunter2' })).code, 400);
   for (const project of ['../Sales', '', 'Nope', undefined]) assert.equal((await post(s, 'add', { ...body, project })).code, 400);
   assert.equal((await post(s, 'constructor', body)).code, 404);
-  const big = await post(s, 'add', { ...body, original: 'x'.repeat(300 * 1024) }).then((r) => r.code, () => 'closed');
-  assert.ok([413, 'closed'].includes(big));
+  const big = await post(s, 'add', { ...body, original: 'x'.repeat(300 * 1024) }).then((r) => r.code);
+  assert.equal(big, 413);
   assert.equal(boardSummary(d).total, 0, 'none of these wrote anything');
   assert.equal(s.server.address().address, '127.0.0.1');
 });

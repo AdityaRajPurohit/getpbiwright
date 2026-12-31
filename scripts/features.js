@@ -14,6 +14,8 @@ export const FEATURES = [
   ['audit', 'Model audit (`pbi audit`)', all('yes')],
   ['req', 'Requirements and change log', all('yes')],
   ['board', 'Live board', all('yes')],
+  ['releases', 'Reports and releases', all('yes')],
+  ['guard', 'Publish guard', all('no', { claude: 'yes' })],
   ['skills', 'Ready-made skills (`pbi-req`, `pbi-save` …)', all('yes')],
   ['save', 'Save state and resume, by asking', all('yes')],
   ['mcp', 'Power BI and Fabric MCP servers set up', all('yes', { windsurf: 'hand', cline: 'hand', opencode: 'hand', qoder: 'hand' })],
