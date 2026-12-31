@@ -42,6 +42,8 @@ test('shell: writes to Power BI or Fabric ask', () => {
   for (const c of [
     'fab deploy --config c.yml', 'fab import W.Workspace/R.Report -i ./R.Report', 'cd x && fab rm W.Workspace/R.Report -f', 'fab api -X post workspaces', 'fab.exe set a.Report -q x -i y',
     "fab -c 'rm W.Workspace/R.Report -f'",
+    'fab --profile prod deploy --config c.yml', 'fab --debug rm W.Workspace/R.Report -f',
+    "python -c \"import requests; requests.post('https://api.fabric.microsoft.com/v1/x')\"", "node -e \"fetch('https://api.powerbi.com/v1.0/x', { method: 'PATCH' })\"",
     'az rest --method post --url https://api.fabric.microsoft.com/v1/workspaces', 'az rest -m PATCH -u https://api.powerbi.com/v1.0/myorg/x', 'az rest --method=delete --uri https://api.fabric.microsoft.com/v1/x',
     'az rest --url https://api.powerbi.com/v1.0/myorg/x --body @b.json',
     'Invoke-RestMethod -Method Post -Uri https://api.powerbi.com/v1.0/myorg/imports', 'irm https://api.fabric.microsoft.com/v1/x -Method:Delete',
@@ -54,7 +56,7 @@ test('shell: writes to Power BI or Fabric ask', () => {
 
 test('shell: reads and unrelated commands pass', () => {
   for (const c of [
-    'fab ls', 'fab ls W.Workspace -l', 'fab get W.Workspace/R.Report', 'fab export W.Workspace/R.Report -o ./out', 'fab auth status', 'fab --version', 'fab api workspaces',
+    'fab ls', 'fab ls W.Workspace -l', 'fab get W.Workspace/R.Report', 'fab export W.Workspace/R.Report -o ./out', 'fab auth status', 'fab --version', 'fab --debug ls', "python -c \"import requests; requests.get('https://api.powerbi.com/v1.0/x')\"", 'fab api workspaces',
     'az rest --method get --url https://api.fabric.microsoft.com/v1/workspaces', 'az rest --url https://api.powerbi.com/v1.0/myorg/groups', 'az rest --method post --url https://graph.microsoft.com/v1.0/x',
     'curl https://api.powerbi.com/v1.0/myorg/groups', 'Invoke-RestMethod https://api.powerbi.com/v1.0/myorg/groups',
     'npm run build', 'git commit -m "fabric notes"', 'grep -rn fab src', 'cat fab/deploy.md', '',

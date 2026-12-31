@@ -7,6 +7,7 @@ const LOCAL = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 const HOST = /api\.(?:fabric\.microsoft|powerbi)\.com/i;
 const FAB_READ = new Set(['ls', 'dir', 'get', 'exists', 'export', 'open', 'cd', 'pwd', 'desc', 'auth', 'config', 'help', 'version']);
 const WRITE_METHOD = /(?:^|\s)(?:-X|--request|--method|-m|-Method)[\s:=]*["']?(?:post|put|patch|delete)\b/i;
+const CODE_WRITE = /\.(?:post|put|patch|delete)\s*\(|["'](?:post|put|patch|delete)["']/i;
 const BODY = /(?:^|\s)(?:-d|--data(?:-\w+)?|--json|-F|--form|-T|--upload-file|--body|-b|-Body|-InFile)(?=[\s:=@'"]|$)/;
 const PBI_CMDLET = /\b(?:Publish|New|Set|Add|Remove|Restore)-PowerBI\w+/i;
 
@@ -20,13 +21,14 @@ function shellWrite(command) {
   const text = command.replace(/[\\`^]\r?\n/g, ' ');
   for (const m of text.matchAll(/(?:^|[;&|(\n]|\s-c\s+["']?)\s*fab(?:\.exe)?\s+([^;&|\n]*)/gi)) {
     const args = m[1].replace(/^-c\s+["']?/, '').trim();
-    const verb = args.split(/\s+/)[0].replace(/["']/g, '').toLowerCase();
-    if (verb.startsWith('-') || FAB_READ.has(verb)) continue;
+    // A flag's value can sit before the verb (--profile prod deploy); then the first word is no known read, so it asks.
+    const verb = args.split(/\s+/).filter((w) => !w.startsWith('-'))[0]?.replace(/["']/g, '').toLowerCase();
+    if (!verb || FAB_READ.has(verb)) continue;
     if (verb === 'api' && !WRITE_METHOD.test(args) && !/\s-i\b|--input/.test(args)) continue;
-    return `runs "fab ${verb}"`;
+    return `runs "fab ${args}"`;
   }
   if (PBI_CMDLET.test(text) || (/Invoke-PowerBIRestMethod/i.test(text) && WRITE_METHOD.test(text))) return 'runs a Power BI cmdlet that can write';
-  if (HOST.test(text) && (WRITE_METHOD.test(text) || BODY.test(text))) return 'sends a write to the Power BI or Fabric API';
+  if (HOST.test(text) && (WRITE_METHOD.test(text) || BODY.test(text) || CODE_WRITE.test(text))) return 'sends a write to the Power BI or Fabric API';
   return null;
 }
 
