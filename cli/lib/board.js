@@ -8,7 +8,7 @@ import { parseCsv, toCsv } from './table.js';
 import { getLevel } from './state.js';
 import { listFacts } from './kb.js';
 import {
-  listProjects, reqDir, projectDir, relationText, dashboardData, boardSummary, listImpacts, readAudit, verifyAudit, splitList, seenByClient, CLOSED, TRACE,
+  listProjects, reqDir, projectDir, relationText, dashboardData, boardSummary, listImpacts, listReqs, splitWork, readAudit, verifyAudit, splitList, seenByClient, CLOSED, TRACE,
 } from './req.js';
 
 export const LEDGER_COLS = ['key', 'started', 'workspace', 'project', 'name', 'wall_min', 'agent_min', 'turns', 'cost_usd',
@@ -79,7 +79,7 @@ function projectData(root, p, client = false) {
       version: m.version, source: m.source ?? '', external_ref: m.external_ref ?? '', external_url: /^https?:\/\//i.test(m.external_url ?? '') ? m.external_url : '',
       original: sections['Original request'], interpretation: sections['Interpretation (AI)'], acceptance: sections['Acceptance criteria'],
       history, relations: relationText(m), holdReason: holdReason(m.hold, history),
-      question: hasQuestion(sections['Interpretation (AI)']), work: part(m.id).map((w) => ({ id: w.meta.id, title: w.meta.title, updated: w.meta.updated })),
+      question: hasQuestion(sections['Interpretation (AI)']), page: pageOf(sections), work: part(m.id).map((w) => ({ id: w.meta.id, title: w.meta.title, updated: w.meta.updated })),
     }),
   });
   const reqs = d.reqs.map(row);
@@ -95,6 +95,30 @@ function projectData(root, p, client = false) {
 
 // A question the agent wrote under "Open questions:" in its interpretation and nobody has answered ("- Resolved ..." is answered).
 const hasQuestion = (text) => (String(text).split(/^open questions:[ \t]*$/im)[1] ?? '').trimStart().split('\n').some((l) => /^- (?!resolved\b)/i.test(l));
+
+// The report page a request is about: a "Page: Overview" line in the interpretation or, for an imported row, in the
+// original. Other column names people use follow; the text stops at "|" and a longer line is prose, not a name.
+const PAGE_KEYS = ['(?:report )?page', 'tab', 'section', 'area', 'tracker'].map((k) => new RegExp(`^${k}[ \\t]*:[ \\t]*([^|\\n]{1,60})(?:\\||$)`, 'im'));
+function pageOf(sections) {
+  for (const k of PAGE_KEYS) for (const s of ['Interpretation (AI)', 'Original request']) {
+    const m = String(sections[s] ?? '').replace(/\r/g, '').match(k)?.[1].trim();
+    if (m) return m;
+  }
+  return '';
+}
+
+// Which requests a session worked on, from the audit log (an event's session is the ledger key). Work logged for a
+// request counts as that request, additional works keep their name, internal work is left out.
+function touchedBy(root) {
+  const out = new Map();
+  for (const p of listProjects(root)) {
+    const { requests, work, additional } = splitWork(listReqs(reqDir(root, p)));
+    const as = new Map([...requests.map((r) => [r.meta.id, [r.meta.id]]), ...additional.map((r) => [r.meta.id, ['Additional Works']])]);
+    for (const [id, rs] of work) for (const r of rs) as.set(r.meta.id, [...(as.get(r.meta.id) ?? []), id]);
+    for (const e of readAudit(reqDir(root, p))) for (const id of e.session ? splitList(e.req_id) : []) for (const x of as.get(id) ?? []) out.set(e.session, (out.get(e.session) ?? new Set()).add(x));
+  }
+  return out;
+}
 
 const quoted = (s) => (/[^\w.-]/.test(s) ? `"${s}"` : s);
 
@@ -145,7 +169,8 @@ export function bandSummary(root) {
 
 export function boardData(root, o = {}) {
   const projects = listProjects(root).map((p) => projectData(root, p, Boolean(o.client)));
-  const sessions = o.client ? [] : readLedger(localLedger(root));
+  const touched = o.client ? new Map() : touchedBy(root);
+  const sessions = o.client ? [] : readLedger(localLedger(root)).map((s) => ({ ...s, reqs_touched: [...(touched.get(s.key) ?? [])].join(', ') || s.reqs_touched }));
   return {
     kind: 'workspace', client: Boolean(o.client), generated: new Date().toISOString(), workspace: basename(root),
     level: o.client ? '' : getLevel(root), summary: boardSummary(root), chainOk: projects.every((p) => p.chainOk),

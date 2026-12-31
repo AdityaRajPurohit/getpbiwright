@@ -1,11 +1,12 @@
 // What was asked for, what was done for it, additional works and internal work stay apart.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ws, cli } from './req-helpers.js';
 import { addReq, approveReq, boardSummary, captureReport, changeReq, dashboardData, logReq, readAudit, reqDir, reqSummary, setStatus, validate } from '../cli/lib/req.js';
-import { boardData, renderBoard } from '../cli/lib/board.js';
+import { boardData, recordSession, renderBoard } from '../cli/lib/board.js';
 
 const ask = (d, title, o = {}) => addReq(d, { title, original: `Please: ${title}`, ...o });
 
@@ -112,4 +113,35 @@ test('a logged change is not counted as a captured requirement', () => {
   logReq(d, { title: 'Built A', for: 'REQ-001', session: 's1' });
   assert.ok(readAudit(reqDir(d, 'Sales')).length > 2);
   assert.equal(captureReport(d, 's1', []).captured, 1);
+});
+
+test('--project may come before the command, and never ends up in the words after --', async () => {
+  const d = ws(['Sales', 'log']);
+  let r = await cli(['req', '--project', 'log', 'add', '--title', 'T', '--', 'show', 'margin'], d);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(boardData(d).projects.find((p) => p.name === 'log').reqs[0].original, 'show margin');
+  r = await cli(['req', '--project', 'Sales', '--session', 's1', 'log', 'Aligned the filters'], d);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(readAudit(reqDir(d, 'Sales'))[0].session, 's1');
+  assert.equal((await cli(['req', '--project'], d)).code, 2);
+  assert.equal((await cli(['req', '--project', 'Sales'], d)).code, 2);
+});
+
+test('a request names its report page in a Page line or an imported column; prose and the client copy do not', () => {
+  const d = ws();
+  ask(d, 'A', { interpretation: 'Adds presets.\n\nPage: Header and filters | owner PAGE-OWNER' });
+  ask(d, 'B', { original: 'Title: B\r\nSection: Pipeline\r\nNotes: x' });
+  ask(d, 'C', { original: 'Page: please add a second page that shows every loan we have closed since the start of the year' });
+  assert.deepEqual(boardData(d).projects[0].reqs.map((r) => r.page), ['Header and filters', 'Pipeline', '']);
+  assert.ok(!JSON.stringify(boardData(d, { client: true })).includes('Header and filters'));
+});
+
+test('a session lists the requests it worked on, never internal work', () => {
+  const d = ws(), home = mkdtempSync(join(tmpdir(), 'pbi-home-'));
+  ask(d, 'A', { session: 's0' });
+  logReq(d, { title: 'Built A', for: 'REQ-001', session: 's1' });
+  logReq(d, { title: 'Aligned filters', objects: 'page filters', session: 's1' });
+  logReq(d, { title: 'TIMESHEET', set: { client_visible: 'no' }, session: 's2' });
+  for (const key of ['s1', 's2']) recordSession(d, { key, started: '2026-12-19 10:00' }, { home });
+  assert.deepEqual(boardData(d).sessions.map((s) => s.reqs_touched), ['REQ-001, Additional Works', '']);
 });

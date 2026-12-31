@@ -139,7 +139,7 @@ components:
 
 **Creative North Star: "The Delivery Line"**
 
-The board answers "what now?" first. One sentence names the next thing and carries its button. Under it, one teal line of eight stations shows where all work stands and filters it. Then the work itself, grouped by what it needs from the reader: Needs you, Blocked, In progress, To do, Done this week, Additional Works, Later, Earlier. The line and the counts hold requests only. Additional Works (changes nobody asked for) show no id.
+The board answers "what now?" first. One sentence names the next thing and carries its button. Under it, one teal line of four stations (To do, Doing, Check and publish, Done) shows where all work stands and filters it. Then the work itself, grouped by what it needs from the reader: Needs you, Blocked, Doing, To do (split by report page when the requests name one), Done this week, Additional Works, Later, Earlier. The line and the counts hold requests only. Additional Works (changes nobody asked for) show no id.
 
 It is a working instrument, dense and quiet: flat white panels on a cool ground, hairline rules, one sans for words and one tabular monospace for every count, id, date and cost. Everything else (matrices, proof, activity, sessions, model health) sits on a second tab, Insights.
 
@@ -148,7 +148,7 @@ One template serves four readers: the live board (saves), the snapshot from disk
 **Key Characteristics:**
 - One next thing in plain words, with the action that settles it.
 - A list beside a panel: selecting work opens it in the right-hand panel, never in a modal.
-- One teal line over eight stations, with roundels whose fill encodes state.
+- One teal line over four stations. The files keep eight statuses; the panel says the finer state in words ("built, not checked yet"), with roundels whose fill encodes state.
 - Flat panels, 1px rules, no shadows. Light and dark are both first-class.
 
 ## Colors
@@ -224,7 +224,7 @@ Navy band: brand, workspace, project select, the Work and Insights tabs (pressed
 A 14px state marker (hatched when stuck or waiting), the sentence, a line saying why, and up to three buttons: Details, the action that settles it, and New requirement (the only primary button in the row).
 
 ### Delivery line (signature)
-23px roundels with a 3.5px teal ring on a 5px bar: **ring** (nothing here), **solid** (work here), **hatch** (red, something is blocked or put off), **check** (Completed). Each station is a filter button with `aria-pressed` and a full `aria-label`. The same roundel at 15px marks the state of each row.
+23px roundels with a 3.5px teal ring on a 5px bar: **ring** (nothing here), **solid** (work here), **hatch** (red, something is blocked or put off), **check** (Done). Each station is a filter button with `aria-pressed` and a full `aria-label`. The same roundel at 15px marks the state of each row.
 
 ### Work row
 One button per row: roundel, id, title, date; under the title the reason it needs attention (bold; red only when stuck), then status, priority, type, project and the amber client-visible tag. Later and Earlier are closed `details`.
@@ -236,7 +236,7 @@ Item: title, state, the reason it needs you, one primary action, then Change, Mo
 Title, "What do you need?", "How will we know it is done?", type and priority. Live: Save requirement. Snapshot or lost connection: Copy for your agent, with a line saying how to get a board that saves.
 
 ### Insights
-Week sentence, model health, step and priority, activity (84 days), proof, what touches what, facts, sessions, plain words. Counts and ids are links back to the work.
+Week sentence, model health, step and priority, activity (84 days), proof, what touches what, facts, sessions, plain words. A column or panel with nothing in it is left out (priority, proof links, session columns). Counts and ids are links back to the work.
 
 ### Client view
 Same structure without actions, sessions, cost, level, history, inbox and requirement wording. It speaks to the client: "Waiting for your yes".

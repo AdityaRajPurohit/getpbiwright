@@ -71,7 +71,7 @@ const ACTIONS = {
   },
   status(root, project, b) {
     const r = setStatus(root, { project, id: b.id, status: line(b, 'status'), evidence: line(b, 'evidence'), reason: line(b, 'reason'), source: 'board', actor: 'user' });
-    return { message: `${r.id} is now ${r.new}`, id: r.id };
+    return { message: `${r.id} is now ${{ Completed: 'done', Deprecated: 'dropped' }[r.new] ?? r.new}`, id: r.id };
   },
   approve(root, project, b) {
     const r = approveReq(root, { project, id: b.id, evidence: need(line(b, 'evidence'), 'who said yes, and when'), source: 'board', actor: 'user' });

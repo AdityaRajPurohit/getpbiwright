@@ -59,7 +59,7 @@ Each client gets a private workspace folder with a `kb/` inside it. One fact per
 
 ### Adopt an existing folder
 
-Already have a Power BI folder with your own layout? `pbi organize` moves it into this one: `Projects/X/MasterDataset` becomes `projects/X/model`, `kb/db/schema` becomes `kb/schema/db`, other kb folders go to `kb/library/`. Path mentions in your `.md` and `.txt` files are rewritten; scripts that mention moved paths are listed for you to check, never edited.
+Already have a Power BI folder with your own layout? `pbi organize` moves it into this one: `Projects/X/MasterDataset` becomes `projects/X/model`, `kb/db/schema` becomes `kb/schema/db`, other kb folders go to `kb/library/`. Path mentions in your `.md` and `.txt` files are rewritten, and `.gitignore` rules follow the folders they name, so ignored files stay ignored. In scripts (`.py`, `.ps1`, `.sql`, `.js` and similar) only paths of two or more folders, such as `kb/db/queries`, are rewritten. Anything less certain is listed under Manual checks with its line number: single folder names, absolute paths, wildcard rules.
 
 1. Close Power BI Desktop and commit your work.
 2. Run `pbi organize` and read the plan: moves, link rewrites, manual checks, skipped items.
@@ -101,7 +101,7 @@ Capture is best-effort. The rules ask the agent to capture, and the hooks remind
 
 `pbi board --open` starts a small server on your own machine and opens the board. Requirements you type there become `REQ-###.md` files in `projects/<P>/requirements/`, status New.
 
-- **Work** shows the one next thing, then work grouped as Needs you, Blocked, In progress, To do, Done this week, Additional Works, Later and Earlier. Needs you means: check, publish, decide or answer. Click an item for its original words, history, proof and actions.
+- **Work** shows the one next thing, then work grouped as Needs you, Blocked, Doing, To do, Done this week, Additional Works, Later and Earlier. Needs you means: check, publish, decide or answer. To do is split by report page when requests name one: a `Page: Overview` line in the interpretation, or a Page, Tab, Section or Area column in an imported file. Your ticket number (`external_ref`) shows on each row. Click an item for its original words, history, proof and actions.
 - **Insights** shows model health from the audit, the matrices, recent facts and your sessions.
 - **Safety:** it answers only on 127.0.0.1, with a new secret address each run. It stops after 30 idle minutes. Do not share the address.
 - **No server?** `pbi board` writes the same board as a file. The form then gives you a command to copy instead of a Save button.

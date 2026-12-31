@@ -22,7 +22,7 @@ Requirements, fixes and model objects are traced in one hash-chained audit log t
 - Workspace boards hold client data and live in the gitignored `.getpbiwright/` folder. The global board must never show requirement titles, task names or object names.
 
 ## Capabilities and Constraints
-- Requirement statuses: New, Under Analysis, Approved, In Progress, Implemented, Tested, Completed, Deprecated.
+- Requirement statuses: New, Under Analysis, Approved, In Progress, Implemented, Tested, Completed, Deprecated. The board shows them as four steps: To do, Doing, Check and publish, Done; Deprecated reads as Dropped.
 - Holds: blocked, deferred. Priority: Must, Should, Could, Won't. Kind: feature, fix, improve, refactor, perf, cleanup.
 - Trace links: branch, PR, commit, test, release. Evidence is a free-text note.
 - The live board writes through the same functions as `pbi req` (IDs, lock, credential check, audit log): new requirement, change, move, approve, hold, proof, impact decision, inbox files. The snapshot, the client copy and the global board are read-only.

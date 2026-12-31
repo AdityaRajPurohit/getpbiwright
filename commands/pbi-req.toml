@@ -16,6 +16,7 @@ Requirements live in `projects/<P>/requirements/`. One `REQ-###.md` per requirem
 5. When add or change sets modifies, supersedes or conflicts_with, pbi creates `impact/IMPACT-###.md` and says so. Show it to the user. Add model/report objects only when the user names them: `pbi req impact IMPACT-### --objects "Sales[Margin], Overview page"`. The decision is the user's: `pbi req impact IMPACT-### --decision "<their words>"`. A decision never approves the change.
 6. Status: `pbi req status REQ-x "In Progress"`. Approved needs `--evidence` (the user's explicit approval). Other statuses take `--evidence` when you have it (commit, PR, test result); never invent status or evidence. Link work with `pbi req link REQ-x --pr <url> --commit <sha>`.
    Report or model work already done: `pbi req log "<what and why>" --for REQ-x --kind fix --objects "Sales[Margin]"` records it in one step, inside that request. Leave out `--for` when nobody asked for it (a wider filter, a tidier page): it is listed under Additional Works. Never log effort sheets, notes, documents or scripts.
+   When the request is about one report page, put `Page: <page name>` on its own line in the Interpretation, with the same name each time: the board groups by it.
    Put questions for the user under `Open questions:` in the Interpretation, one `- ` line each; when answered, start the line with `- Resolved`. The board lists requests with an open question last.
 7. Run `pbi req validate` and reply with one line: what was captured (REQ ids) and the next action.
 
