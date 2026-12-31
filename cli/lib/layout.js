@@ -78,14 +78,20 @@ export const isTextFile = (path) => TEXT_EXT.includes(extname(path).toLowerCase(
 export const isBinary = (buf) => buf.subarray(0, 8000).includes(0);
 
 // ---- secret guard ----
+// The one list, for facts, requirements, the audit log and catalog labels.
 // Matches a credential *value*, not a mention: "never store the password" passes, "password=abc" does not.
 export const SECRET_RE = new RegExp([
-  String.raw`\b(?:password|passwd|pwd|secret|client[_-]?secret|api[_-]?key|access[_-]?key|account[_-]?key|token|sas)\s*[=:]\s*["']?[^\s"';,]{3,}`,
+  String.raw`\b(?:password|passwd|pwd|secret|client[_-]?secret|api[_-]?key|access[_-]?key|account[_-]?key|access[_-]?token|auth[_-]?token)\s*[=:]\s*["']?[^\s"';,]{3,}`,
+  // "token" and "SAS" are also everyday words here (SAS: monthly file), so the value must look like a key.
+  String.raw`\b(?:token|sas)\s*[=:]\s*["']?(?:(?=[^\s"';,]*\d)[^\s"';,]{6,}|[^\s"';,]{16,})`,
   String.raw`\bBearer\s+[A-Za-z0-9\-._~+/]{16,}=*`,
   String.raw`\bSharedAccessSignature=`,
   String.raw`[?&]sig=[A-Za-z0-9%]{16,}`,
   String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----`,
-  String.raw`\b(?:ghp|gho|github_pat|xox[abp]|sk)[-_][A-Za-z0-9_\-]{16,}`,
+  // sk- and sk_live_ only: SK_CustomerAddressKey is a surrogate key column.
+  String.raw`\b(?:gh[pousr]_|github_pat_|sk-|sk_(?:live|test)_)[A-Za-z0-9_\-]{16,}`,
+  String.raw`\bxox[baprs]-[\w\-]{10,}`,
+  String.raw`\beyJ[\w\-]{10,}\.[\w\-]{10,}\.[\w\-]{10,}`, // JWT
   String.raw`\bAKIA[0-9A-Z]{16}\b`,
   String.raw`\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@`, // user:password@ in a URL
 ].join('|'), 'i');

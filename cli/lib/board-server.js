@@ -133,7 +133,7 @@ function readBody(req, max) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > max) { fail(new BadRequest('too large')); req.destroy(); return; }
+      if (size > max) { chunks.length = 0; fail(new BadRequest('too large')); return; } // the rest is read and dropped, so the browser gets the answer
       chunks.push(c);
     });
     req.on('end', () => done(Buffer.concat(chunks).toString('utf8')));

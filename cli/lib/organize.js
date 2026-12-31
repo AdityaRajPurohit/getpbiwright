@@ -1,5 +1,7 @@
 import { existsSync, readdirSync, statSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname, relative, resolve, extname, basename, posix } from 'node:path';
+import { escapeRe } from './fsutil.js';
 import { PROJECTS_ALIASES, PROJECT_DIR_ALIASES, KB_AREAS, KB_FILES, REWRITE_EXT, SCRIPT_EXT, JOURNAL_DIR, isSkippedDir } from './layout.js';
 
 const norm = (p) => p.replaceAll('\\', '/');
@@ -13,7 +15,7 @@ const empty = (p) => existsSync(p) && statSync(p).isDirectory() && readdirSync(p
 // Sorted, so the plan is the same on every OS (Linux lists folders in no fixed order).
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 const folders = (dir) => existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).sort(byName) : [];
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const hash = (buf) => createHash('sha256').update(buf).digest('hex');
 const pathPattern = (p) => escapeRe(p).replaceAll('/', '(?:\\\\{1,2}|/)');
 
 const hasPbip = (dir) => existsSync(dir) && readdirSync(dir).some((n) => n.toLowerCase().endsWith('.pbip'));
@@ -332,18 +334,26 @@ export function applyOrganize(root, plan, { exec = () => null, rename = renameRe
     }
     writeFileSync(journal, JSON.stringify(record, null, 2) + '\n'); // keep the journal true to what happened
   }
-  record.rewritten = true; // from here on, undo restores the recorded file bytes
-  writeFileSync(journal, JSON.stringify(record, null, 2) + '\n');
-  for (const r of plan.rewrites) {
-    const p = join(root, r.path), text = readFileSync(p, 'utf8'), bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
-    const { text: rewritten } = rewriteText(text.replace(/^\uFEFF/, ''), originalPath(r.path, plan.moves), plan.moves, (q) => existsSync(join(root, mapPath(q, plan.moves))));
-    writeFileSync(p, bom + rewritten);
-  }
-  for (const b of bindings) {
-    const p = join(root, b.path);
-    writeFileSync(p, rewriteBinding(readFileSync(p, 'utf8'), b.from, b.to));
+  try {
+    // Every new text is worked out, and its hash kept, before the first file changes: undo restores a file only while it
+    // still holds what was written here.
+    const texts = [...plan.rewrites.map((r) => [r.path, newText(r)]), ...bindings.map((b) => [b.path, rewriteBinding(readFileSync(join(root, b.path), 'utf8'), b.from, b.to)])];
+    texts.forEach(([, text], i) => { record.rewrites[i].written = hash(text); });
+    record.rewritten = true; // from here on, undo restores the recorded file bytes
+    writeFileSync(journal, JSON.stringify(record, null, 2) + '\n');
+    for (const [path, text] of texts) writeFileSync(join(root, path), text);
+  } catch (e) {
+    const err = new Error(`the folders were moved, but changing the paths inside files failed: ${e.message}. Undo it all with: pbi organize --undo ${norm(relative(root, journal))}`);
+    err.journal = journal;
+    throw err;
   }
   return journal;
+
+  function newText(r) {
+    const p = join(root, r.path), text = readFileSync(p, 'utf8'), bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
+    const { text: rewritten } = rewriteText(text.replace(/^\uFEFF/, ''), originalPath(r.path, plan.moves), plan.moves, (q) => existsSync(join(root, mapPath(q, plan.moves))));
+    return bom + rewritten;
+  }
 }
 
 function isTracked(root, path, exec) { try { return !!exec(['git', '-C', root, 'ls-files', '--error-unmatch', path]); } catch { return false; } }
@@ -369,6 +379,8 @@ function movePath(root, from, to, tracked, exec, via, rename = renameRetry) {
   return false;
 }
 
+// Returns { kept, copied }: files edited since organize. kept: left as they are. copied: an older journal cannot tell an
+// edit from its own change, so the text is restored and the current one is copied next to the journal first.
 export function undoOrganize(root, journalPath, { exec = () => null } = {}) {
   root = resolve(root);
   const journal = JSON.parse(readFileSync(resolve(root, journalPath), 'utf8'));
@@ -378,9 +390,24 @@ export function undoOrganize(root, journalPath, { exec = () => null } = {}) {
     mkdirSync(dirname(join(root, m.from)), { recursive: true });
     movePath(root, m.to, m.from, m.tracked, exec, m.via && `${m.to}.organize-tmp`);
   }
-  if (journal.rewritten ?? true) for (const r of journal.rewrites) { const path = join(root, r.originalPath); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, Buffer.from(r.data, 'base64')); }
+  const kept = [], copied = [];
+  if (journal.rewritten ?? true) for (const r of journal.rewrites) {
+    const path = join(root, r.originalPath), old = Buffer.from(r.data, 'base64');
+    const now = existsSync(path) ? readFileSync(path) : null;
+    if (now?.equals(old)) continue;
+    if (now && r.written && hash(now) !== r.written) { kept.push(r.originalPath); continue; }
+    if (now && !r.written) {
+      const copy = join(root, JOURNAL_DIR, basename(journalPath, '.json'), r.originalPath);
+      mkdirSync(dirname(copy), { recursive: true });
+      writeFileSync(copy, now);
+      copied.push(norm(relative(root, copy)));
+    }
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, old);
+  }
   // Folders apply created (e.g. kb/library) go again once empty, deepest first.
   for (const dir of [...(journal.created ?? [])].reverse()) removeEmptyTree(join(root, dir));
+  return { kept, copied };
 }
 
 function removeEmptyTree(dir) {

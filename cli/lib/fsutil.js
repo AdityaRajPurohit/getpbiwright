@@ -1,8 +1,16 @@
-import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, rmSync, openSync, closeSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
 export const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// YYYY-MM-DD on the user's own clock (toISOString would give the UTC day).
+export const today = (d = new Date()) => {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
 
 export function readText(p) {
   if (!existsSync(p)) return '';
@@ -41,17 +49,27 @@ export function writeAtomic(p, s) {
   }
 }
 
-// One holder per lock file across processes, reentrant within this one. A lock older than 10 s is from a crash.
+// The lock file holds its owner's process number. Older than 10 s and the owner is gone: left by a crash. The 10 minute
+// limit is for a number the system has since given to another program.
+function crashed(lock) {
+  const age = Date.now() - statSync(lock).mtimeMs;
+  if (age < 10000) return false;
+  const pid = Number(readFileSync(lock, 'utf8'));
+  if (!pid || age > 600000) return true;
+  try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; }
+}
+
+// One holder per lock file across processes, reentrant within this one.
 const held = new Map();
 export function withFileLock(lock, fn) {
   if (held.get(lock)) { held.set(lock, held.get(lock) + 1); try { return fn(); } finally { held.set(lock, held.get(lock) - 1); } }
   mkdirSync(dirname(lock), { recursive: true });
   const deadline = Date.now() + 15000;
   for (;;) {
-    try { closeSync(openSync(lock, 'wx')); break; } catch (e) {
+    try { writeFileSync(lock, String(process.pid), { flag: 'wx' }); break; } catch (e) {
       if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
-      try { if (Date.now() - statSync(lock).mtimeMs > 10000) rmSync(lock, { force: true }); } catch { /* gone already */ }
-      if (Date.now() > deadline) throw new Error(`locked: if no other pbi is running, delete ${lock}`);
+      try { if (crashed(lock)) rmSync(lock, { force: true }); } catch { /* gone already */ }
+      if (Date.now() > deadline) throw new Error(`another pbi command is still writing here: wait for it to finish and try again (if none is running, delete ${lock})`);
       sleep(5 + Math.floor(Math.random() * 20));
     }
   }

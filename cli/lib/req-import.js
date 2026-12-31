@@ -152,7 +152,8 @@ const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$
 
 // Planning and writing under one lock: a parallel import cannot add the same external_ref twice.
 export function applyImport(root, o) {
-  return withProjectLock(root, o.project, () => applyLocked(root, o));
+  // The views are rebuilt once, also when an item stops the import halfway.
+  return withProjectLock(root, o.project, () => { try { return applyLocked(root, o); } finally { refreshViews(root, resolveProject(root, o.project)); } });
 }
 
 function applyLocked(root, o) {
@@ -167,7 +168,7 @@ function applyLocked(root, o) {
     let skippedPossible = false;
     for (const p of f.items) {
       const source = o.source || `inbox:${basename(f.file)}`;
-      const common = { project, session: o.session, actor: o.actor, source };
+      const common = { project, session: o.session, actor: o.actor, source, noRefresh: true };
       if (p.kind === 'new' || (p.kind === 'possible-duplicate' && o.includePossible)) {
         const r = addReq(root, { ...common, title: p.item.title, original: p.item.original, acceptance: p.item.acceptance,
           external_ref: p.item.external_ref, external_url: p.item.url, reason: `imported from ${basename(f.file)}` });
@@ -200,6 +201,5 @@ function applyLocked(root, o) {
       reason: `sha256 ${sha256(buf)}; ${done.join(', ')}`, source: o.source || 'inbox', session: o.session ?? process.env.PBI_SESSION ?? '', actor: o.actor ?? 'agent' });
     results.push(`${basename(f.file)}: ${done.join(', ')}; ${inInbox ? 'moved' : 'copied'} to processed/`);
   }
-  refreshViews(root, project);
   return { project, results };
 }

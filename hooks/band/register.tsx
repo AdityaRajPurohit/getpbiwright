@@ -20,8 +20,6 @@ const EMPTY: Band = {
   tokensTotal: 0,
   tokensOutput: 0,
   objects: [],
-  doneAtStart: 0,
-  visibleAtStart: 0,
   toasted: false,
   model: '',
   projects: [],
@@ -82,8 +80,6 @@ async function start($: EngineInterface) {
       level: l,
       key,
       started: localStamp(startedMs),
-      doneAtStart: same ? b.doneAtStart : (s?.doneWeek ?? 0),
-      visibleAtStart: same ? b.visibleAtStart : (s?.clientVisibleWeek ?? 0),
     }
   })
 }
@@ -221,8 +217,6 @@ export const register: Register = on => {
         tokens_total: String(b.tokensTotal),
         tokens_output: String(b.tokensOutput),
         objects_touched: b.objects.join(', '),
-        done: String(Math.max(0, (s?.doneWeek ?? 0) - b.doneAtStart)),
-        client_visible: String(Math.max(0, (s?.clientVisibleWeek ?? 0) - b.visibleAtStart)),
         level: b.level,
         model: b.model,
       }

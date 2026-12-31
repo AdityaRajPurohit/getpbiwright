@@ -3,6 +3,7 @@ import { hook, context } from './lib.js';
 import { getLevel, startSession } from '../cli/lib/state.js';
 import { listFacts } from '../cli/lib/kb.js';
 import { reqSummary, savedStates } from '../cli/lib/req.js';
+import { today } from '../cli/lib/fsutil.js';
 import { hasClaudeBlock } from '../cli/lib/install.js';
 
 hook(({ input, root }) => {
@@ -15,8 +16,7 @@ hook(({ input, root }) => {
   // Saved state is only mentioned; the user says "resume" to load it, so a new session stays small.
   let saved = '';
   try {
-    const day = (ms) => new Date(ms).toISOString().slice(0, 10);
-    saved = savedStates(root).slice(0, 3).map((x) => `\nSaved state: projects/${x.project}/NOTES.md (saved ${day(x.savedMs)}). If the user says resume, read it and continue from its Next step.`).join('');
+    saved = savedStates(root).slice(0, 3).map((x) => `\nSaved state: projects/${x.project}/NOTES.md (saved ${today(new Date(x.savedMs))}). If the user says resume, read it and continue from its Next step.`).join('');
   } catch { /* a bad NOTES.md must not block the rules */ }
   // This hook runs from the plugin, so a CLAUDE.md block from an older install loads the rules a second time.
   let twice = '';

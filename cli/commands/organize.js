@@ -14,7 +14,11 @@ export default async function run(args, ctx) {
   const undoAt = args.indexOf('--undo');
   if (undoAt >= 0) {
     if (!root || !args[undoAt + 1]) { ctx.out('Not in a workspace or journal missing.\n'); return 0; }
-    undoOrganize(root, args[undoAt + 1], { exec }); ctx.out('Undo complete.\n'); return 0;
+    const { kept, copied } = undoOrganize(root, args[undoAt + 1], { exec });
+    ctx.out('Undo complete.\n');
+    if (kept.length) ctx.out(`Kept, because you changed them after organize (check the folder paths inside):\n${kept.map((p) => `  ${p}\n`).join('')}`);
+    if (copied.length) ctx.out(`Restored to the old text; the text they had until now is saved in:\n${copied.map((p) => `  ${p}\n`).join('')}`);
+    return 0;
   }
   if (!root) { ctx.out('Not in a workspace.\n'); return 0; }
   const plan = planOrganize(root, { exec });

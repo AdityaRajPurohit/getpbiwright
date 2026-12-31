@@ -3,7 +3,8 @@
 import { readdirSync, existsSync, openSync, closeSync, appendFileSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
-import { readText, writeText, withFileLock } from './fsutil.js';
+import { escapeRe, readText, today, writeAtomic, writeText, withFileLock } from './fsutil.js';
+import { SECRET_RE } from './layout.js';
 import { projectsDirName } from './workspace.js';
 import { writeXlsx, toCsv } from './table.js';
 
@@ -29,25 +30,13 @@ const AUDIT_KEYS = ['event_id', 'ts', 'req_id', 'type', 'field', 'old', 'new', '
 const ID_RE = /^REQ-\d{3,}$/;
 const FILE_RE = /^REQ-(\d{3,})\.md$/;
 
-// Token-like strings. Requirements, evidence and the audit log must never hold a credential.
-const SECRET = new RegExp([
-  'gh[pousr]_[A-Za-z0-9]{20,}', 'github_pat_\\w{20,}', '\\bsk-[A-Za-z0-9_-]{20,}', '\\bAKIA[0-9A-Z]{16}\\b',
-  'xox[baprs]-[\\w-]{10,}', '\\beyJ[\\w-]{10,}\\.[\\w-]{10,}\\.[\\w-]{10,}', '-----BEGIN [A-Z ]*PRIVATE KEY-----',
-  'AccountKey=[^;\\s]{10,}', 'SharedAccessSignature=[^;\\s]{10,}',
-  '\\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\\s*[:=]\\s*[^\\s,;]{6,}',
-].join('|'), 'i');
+// Requirements, evidence and the audit log must never hold a credential.
 
 export function assertNoSecret(text, label) {
-  if (SECRET.test(String(text ?? ''))) throw new Error(`refused: ${label} looks like it contains a credential or token; remove it (never store credentials)`);
+  if (SECRET_RE.test(String(text ?? ''))) throw new Error(`refused: ${label} looks like it contains a credential or token; remove it (never store credentials)`);
 }
-export const hasSecret = (text) => SECRET.test(String(text ?? ''));
+export const hasSecret = (text) => SECRET_RE.test(String(text ?? ''));
 
-export const today = () => {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 export const splitList = (v) => String(v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -96,7 +85,7 @@ export function parseSections(body) {
   const pos = [];
   let from = 0;
   for (const h of [...SECTIONS, 'History']) {
-    const m = t.slice(from).match(new RegExp(`^## ${esc(h)}[ \\t]*$`, 'm'));
+    const m = t.slice(from).match(new RegExp(`^## ${escapeRe(h)}[ \\t]*$`, 'm'));
     if (!m) continue;
     const start = from + m.index;
     pos.push({ h, start, end: start + m[0].length });
@@ -280,19 +269,20 @@ export const addReq = locked(function addReq(root, o) {
   if (set.objects && set.client_visible === undefined) set.client_visible = clientVisible(set.objects);
   if (o.approved && !o.evidence) throw new Error('refused: --approved needs --evidence (the user\'s explicit approval)');
   const evidence = o.evidence ? checkField('evidence', o.evidence) : '';
-  const dup = findByExternalRef(listReqs(dir), set.external_ref);
+  // An import has checked every reference already (noRefresh: it also rebuilds the views once, at the end).
+  const dup = set.external_ref && !o.noRefresh ? findByExternalRef(listReqs(dir), set.external_ref) : undefined;
   if (dup) throw new Error(`duplicate: ${dup.meta.id} already has external_ref ${set.external_ref} (use pbi req change ${dup.meta.id})`);
   const id = allocateId(dir);
   const state = o.approved ? 'approved' : 'proposed';
   const date = today();
   const meta = { ...set, id, status: 'New', version: '1', change_state: state, kind, source, created: date, updated: date, evidence };
   const history = `### v1 (${date}, ${state})\n\n- created from ${source}${evidence ? ` (evidence: ${evidence})` : ''}`;
-  writeText(join(dir, `${id}.md`), renderReq({ meta, sections: text, history }));
+  writeAtomic(join(dir, `${id}.md`), renderReq({ meta, sections: text, history }));
   appendEvent(dir, { req_id: id, type: 'create', field: '', old: '', new: set.title, reason: o.reason ?? '', source, ...who(o) });
   if (o.approved) appendEvent(dir, { req_id: id, type: 'approve', field: 'change_state', old: 'proposed', new: 'approved', reason: `evidence: ${evidence}`, source, ...who(o) });
   const impactFor = IMPACT_RELATIONS.filter((k) => set[k]);
   const impact = impactFor.length ? createImpact(root, { ...o, project, id, noRefresh: true }).id : '';
-  refreshViews(root, project);
+  if (!o.noRefresh) refreshViews(root, project);
   return { id, project, file: join(projectsDirName(root), project, 'requirements', `${id}.md`), impact };
 });
 
@@ -322,7 +312,7 @@ export const changeReq = locked(function changeReq(root, o) {
   for (const k of secChanged) entry.push(`#### ${k} (v${oldV})\n\n${r.sections[k] || '(empty)'}`);
   const meta = { ...r.meta, ...set, version: String(newV), change_state: state, updated: date, ...(evidence ? { evidence } : {}) };
   const sections = { ...r.sections, ...text };
-  writeText(r.path, renderReq({ meta, sections, history: `${r.history}\n\n${entry.join('\n\n')}` }));
+  writeAtomic(r.path, renderReq({ meta, sections, history: `${r.history}\n\n${entry.join('\n\n')}` }));
   const base = { req_id: r.meta.id, reason: o.reason.trim(), source: o.source ?? 'chat', ...who(o) };
   appendEvent(dir, { ...base, type: 'version', field: 'version', old: String(oldV), new: String(newV) });
   for (const k of fieldChanged) appendEvent(dir, { ...base, type: 'change', field: k, old: r.meta[k] ?? '', new: set[k] });
@@ -331,7 +321,7 @@ export const changeReq = locked(function changeReq(root, o) {
   // A change that touches an existing REQ through modifies/supersedes/conflicts_with gets an impact analysis.
   const impactFor = IMPACT_RELATIONS.filter((k) => fieldChanged.includes(k) && set[k]);
   const impact = impactFor.length ? createImpact(root, { ...o, project, id: r.meta.id, noRefresh: true }).id : '';
-  refreshViews(root, project);
+  if (!o.noRefresh) refreshViews(root, project);
   return { id: r.meta.id, project, version: newV, changed: [...fieldChanged, ...secChanged], impactFor, impact };
 });
 
@@ -343,7 +333,7 @@ function updateMeta(root, o, type, field, value, line, reason) {
   const old = r.meta[field] ?? '';
   if (old === value && field !== 'change_state') throw new Error(`no change: ${field} is already ${value || '(empty)'}`);
   const meta = { ...r.meta, [field]: value, updated: today(), ...(o.extraMeta ?? {}) };
-  writeText(r.path, renderReq({ meta, sections: r.sections, history: `${r.history}\n- ${today()}: ${line}` }));
+  writeAtomic(r.path, renderReq({ meta, sections: r.sections, history: `${r.history}\n- ${today()}: ${line}` }));
   appendEvent(dir, { req_id: r.meta.id, type, field, old, new: value, reason, source: o.source ?? 'chat', ...who(o) });
   if (!o.noRefresh) refreshViews(root, project);
   return { id: r.meta.id, project, old, new: value };
@@ -448,10 +438,10 @@ export const createImpact = locked(function createImpact(root, o) {
     '## Affected requirements', '', ...(affected.length ? affected.map((a) => `- ${a.id} ${a.title}: ${a.why}`) : ['- none found']), '',
     '## Affected model and report objects', '', objects ? splitList(objects).map((x) => `- ${x}`).join('\n') : '- none named yet (ask the user; add with pbi req impact <id> --objects "...")', '',
     '## Decision', '', 'pending: the user decides (pbi req impact <id> --decision "...")'].join('\n');
-  writeText(join(impactDir(root, project), `${id}.md`), renderImpact(meta, body));
+  writeAtomic(join(impactDir(root, project), `${id}.md`), renderImpact(meta, body));
   appendEvent(dir, { req_id: r.meta.id, type: 'impact', field: 'impact', old: '', new: id, reason: `affected: ${affected.map((a) => a.id).join(', ') || 'none'}`, source: o.source ?? 'chat', ...who(o) });
   const cur = splitList(r.meta.impact);
-  writeText(r.path, renderReq({ meta: { ...r.meta, impact: [...cur, id].join(', ') }, sections: r.sections, history: `${r.history}\n- ${today()}: impact analysis ${id} created` }));
+  writeAtomic(r.path, renderReq({ meta: { ...r.meta, impact: [...cur, id].join(', ') }, sections: r.sections, history: `${r.history}\n- ${today()}: impact analysis ${id} created` }));
   if (!o.noRefresh) refreshViews(root, project);
   return { id, project, affected };
 });
@@ -479,7 +469,7 @@ export const updateImpact = locked(function updateImpact(root, o) {
     body = body.replace(/(## Decision\n\n)[\s\S]*$/, (_, head) => `${head}${today()}: ${d}\n\nThis records the decision only. The change stays ${'`proposed`'} until pbi req approve.`);
     appendEvent(dir, { req_id: meta.req, type: 'impact', field: 'decision', old: meta.decision_state, new: d, reason: o.impact, source: o.source ?? 'chat', ...who(o) });
   }
-  writeText(p, renderImpact(m, body));
+  writeAtomic(p, renderImpact(m, body));
   refreshViews(root, project);
   return { id: o.impact, project };
 });

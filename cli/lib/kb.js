@@ -1,17 +1,12 @@
 import { readdirSync, existsSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readText, writeText } from './fsutil.js';
+import { escapeRe, readText, today, writeText } from './fsutil.js';
 import { readSettings } from './workspace.js';
 import { FACT_TYPES, FACT_FIELDS, EVIDENCE, SCOPES, QUESTION_STATUS, SOURCE_FIELDS, SOURCE_ID_RE, SOURCE_KINDS, KB_AREAS, MAX_SEARCH_BYTES, isSkippedDir, isTextFile, isBinary, assertNoSecret } from './layout.js';
 export { FACT_TYPES };
 
 const mdFiles = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')).sort() : []);
 const factsDir = (root) => join(root, 'kb', 'facts');
-const today = () => {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
 
 export function parseFact(text) {
   const m = text.replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
@@ -165,8 +160,9 @@ export function staleFacts(root) {
     const matches = schema.filter((n) => n.toLowerCase() === `${obj.toLowerCase()}.md` || n.toLowerCase().endsWith(`/${obj.toLowerCase()}.md`) || n.toLowerCase().endsWith(`/${obj.toLowerCase()}.sql`) || n.toLowerCase() === `${obj.toLowerCase()}.sql` || n.toLowerCase().endsWith(`.${obj.toLowerCase()}.sql`) || n.toLowerCase().endsWith(`.${obj.toLowerCase()}.md`));
     if (!matches.length) return true;
     if (!col) return false;
-    const prefix = `- ${col.toLowerCase()} `;
-    return !matches.some((n) => readText(join(dir, n)).split(/\r?\n/).some((l) => l.toLowerCase().startsWith(prefix)));
+    // A .md lists columns as `- Name (type)`; a .sql is a real script, so the name anywhere as a whole word counts.
+    const [listed, word] = [new RegExp(`^- ${escapeRe(col)} `, 'im'), new RegExp(`(?<![A-Za-z0-9_])${escapeRe(col)}(?![A-Za-z0-9_])`, 'i')];
+    return !matches.some((n) => (/\.sql$/i.test(n) ? word : listed).test(readText(join(dir, n))));
   }).map((f) => f.file);
 }
 
@@ -179,16 +175,13 @@ export function promoteDraft(root, file) {
   segs.forEach((s, i) => put(s.trim(), i === 0 ? '<Table>' : '<Column>'));
   put(meta.project, '<Project>');
   put(readSettings(root).name, '<Client>');
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // single pass, longest term first, so placeholders are never rescanned
-  const terms = [...map.keys()].sort((a, b) => b.length - a.length).map(esc);
+  const terms = [...map.keys()].sort((a, b) => b.length - a.length).map(escapeRe);
   const re = new RegExp([...terms, '\\d{3,}'].join('|'), 'gi');
   const scrub = (s) => s.replace(re, (m) => map.get(m.toLowerCase()) ?? '<n>');
   const subject = segs.map((_, i) => (i === 0 ? '<Table>' : '<Column>')).join('.');
   return `---\ntype: ${meta.type}\nsubject: ${subject}\n---\n${scrub(body)}\n\n<!-- review before opening a PR: scrubbing is best-effort -->\n`;
 }
-
-const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const capLine = (head, body, tail, max = 200) =>
   (head + body + tail).length > max
@@ -203,7 +196,7 @@ export function recallLines(root, text, max = 10) {
     if (!subject) continue;
     const last = subject.split('.').pop();
     const terms = [subject, ...(last !== subject && last.length >= 4 ? [last] : [])];
-    if (terms.some((t) => new RegExp(`(?<![A-Za-z0-9_])${escRe(t)}(?![A-Za-z0-9_])`, 'i').test(text)))
+    if (terms.some((t) => new RegExp(`(?<![A-Za-z0-9_])${escapeRe(t)}(?![A-Za-z0-9_])`, 'i').test(text)))
       out.push(capLine(`- ${subject}: `, f.body.split('\n')[0], ` (facts/${f.file})`));
     if (out.length >= max) break;
   }

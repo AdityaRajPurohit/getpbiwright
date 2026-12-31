@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
-import { readText, writeAtomic, withFileLock } from './fsutil.js';
+import { readText, today, writeAtomic, withFileLock } from './fsutil.js';
 import { parseCsv, toCsv } from './table.js';
 import { getLevel } from './state.js';
 import { listFacts } from './kb.js';
@@ -34,18 +34,31 @@ function upsert(file, row) {
   });
 }
 
+// What one session finished, from the audit log, so sessions open side by side never count each other's work.
+function finishedBy(root, key) {
+  let done = 0, visible = 0;
+  for (const p of listProjects(root)) {
+    const dir = reqDir(root, p);
+    const ids = new Set(readAudit(dir).filter((e) => e.session === key && e.field === 'status' && e.new === 'Completed').map((e) => e.req_id));
+    if (!ids.size) continue;
+    const { requests, work, additional } = splitWork(listReqs(dir));
+    const mine = (rs) => rs.filter((r) => ids.has(r.meta.id) && r.meta.status === 'Completed');
+    done += mine(requests).length;
+    visible += mine([...requests, ...additional]).filter((r) => seenByClient(r, work)).length;
+  }
+  return { done: String(done), client_visible: String(visible) };
+}
+
 // One row per session (same key = same session, updated each turn). The global copy keeps counts only:
 // a task name or an object name can name a client.
 export function recordSession(root, row, o = {}) {
   if (!row?.key) throw new Error('a ledger row needs a key');
   const full = Object.fromEntries(LEDGER_COLS.map((k) => [k, String(row[k] ?? '').replace(/[\r\n]+/g, ' ')]));
-  full.workspace = slug(root);
+  Object.assign(full, finishedBy(root, full.key), { workspace: slug(root) });
   upsert(localLedger(root), full);
   const count = (v) => String(splitList(v).length || '');
   upsert(join(homeDir(o), 'ledger', `${slug(root)}.csv`), { ...full, name: '', objects_touched: count(full.objects_touched), reqs_touched: count(full.reqs_touched) });
 }
-
-const day = (ts) => String(ts ?? '').slice(0, 10);
 
 // The text under one `## heading` of a project's NOTES.md, at most `max` characters.
 function note(root, p, heading, max = 600) {
@@ -63,7 +76,7 @@ function projectData(root, p, client = false) {
   const impacts = listImpacts(root, p).map((i) => ({ id: i.meta.id, req: i.meta.req, objects: splitList(i.meta.objects), decision: i.meta.decision_state }));
   const activity = {};
   for (const e of readAudit(reqDir(root, p))) {
-    const k = day(e.ts);
+    const k = today(new Date(e.ts));
     activity[k] = (activity[k] ?? 0) + 1;
   }
   const blocked = new Map(d.blocked.map((b) => [b.r.meta.id, b.why]));

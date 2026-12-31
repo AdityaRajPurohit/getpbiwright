@@ -301,7 +301,9 @@ const isStuck = (r) => r.open && (Boolean(r.blockedWhy) || r.hold === 'deferred'
 const fillOf = (r) => (r.status === 'Completed' ? 'done' : isStuck(r) ? 'stuck' : ['New', 'Under Analysis', 'Deprecated'].includes(r.status) ? 'ring' : 'solid');
 
 const heat = (perDay, label) => {
-  const days = Array.from({ length: 84 }, (_, i) => new Date(Date.now() - (83 - i) * 864e5).toISOString().slice(0, 10));
+  // Days on the viewer's own clock: sessions are stored that way.
+  const now = new Date(), two = (n) => String(n).padStart(2, '0');
+  const days = Array.from({ length: 84 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 83 + i); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; });
   const max = Math.max(1, ...days.map((d) => perDay[d] ?? 0));
   return `<div class="cells" role="img" aria-label="${esc(label(days.reduce((a, d) => a + (perDay[d] ?? 0), 0)))} in the last 12 weeks">${days.map((d) => { const v = perDay[d] ?? 0; return `<i title="${d}: ${esc(label(v))}"${v ? ` style="background:var(--client);opacity:${(0.3 + 0.7 * v / max).toFixed(2)}"` : ''}></i>`; }).join('')}</div><div class="ax"><span>12 weeks ago</span><span>today</span></div>`;
 };
