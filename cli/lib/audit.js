@@ -5,9 +5,9 @@ import { parseTmdl } from './tmdl.js';
 const SKIP = /(^|[\\/])(node_modules|\.git|_archive)([\\/]|$)/i; // _archive is history, not a current model
 const AUTO_DATE = /^(LocalDateTable|DateTableTemplate)_/i;
 const HAS_REASON = /reason:/i;
-const SEP = '\u0001'; // table/column key separator; cannot appear in a name
+export const SEP = '\u0001'; // table/column key separator; cannot appear in a name
 const posix = (p) => p.replace(/\\/g, '/');
-const stripCommentsAndStrings = (s) => s.replace(/"(?:[^"]|"")*"|\/\*[\s\S]*?\*\/|(?:\/\/|--)[^\n]*/g, ' ');
+export const stripCommentsAndStrings = (s) => s.replace(/"(?:[^"]|"")*"|\/\*[\s\S]*?\*\/|(?:\/\/|--)[^\n]*/g, ' ');
 const lc = (s) => s.toLowerCase();
 
 const NOISE = /"(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\]]*\]|\/\*[\s\S]*?\*\/|(?:\/\/|--)[^\n]*/g;
@@ -17,15 +17,15 @@ export const normalizeDax = (s) => s.replace(/("(?:[^"]|"")*")|\/\*[\s\S]*?\*\/|
 // Expression of a KB measure fact: first `code span`, else the whole body.
 const kbExpr = (body) => (body.match(/`([^`]+)`/)?.[1] ?? body);
 
-const QUALIFIED = /(?:'((?:[^']|'')+)'|\b([A-Za-z_]\w*))\[([^\]]+)\]/g;
+export const QUALIFIED = /(?:'((?:[^']|'')+)'|\b([A-Za-z_]\w*))\[([^\]]+)\]/g;
 const mentions = (expr, name) =>
   expr.includes(`'${name.replace(/'/g, "''")}'`) || (/^[A-Za-z_]\w*$/.test(name) && new RegExp(`\\b${name}\\b`, 'i').test(expr));
 
 // The *.SemanticModel (or *.Report) folder a file sits in, '' when there is none.
-const folderOf = (path, kind) => path.match(new RegExp(`^(?:.*?/)?[^/]+\\.${kind}(?=/)`, 'i'))?.[0] ?? '';
+export const folderOf = (path, kind) => path.match(new RegExp(`^(?:.*?/)?[^/]+\\.${kind}(?=/)`, 'i'))?.[0] ?? '';
 
 // Reads a project: TMDL files by path, and one { report, path, text } per report file.
-function collect(root) {
+export function collect(root) {
   const files = {};
   const reports = [];
   const base = resolve(root);
@@ -48,10 +48,10 @@ function collect(root) {
   return { files, reports };
 }
 
-const json = (text) => { try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch { return null; } };
+export const json = (text) => { try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch { return null; } };
 
 // The model folder a report is bound to by path (lower case), or null when definition.pbir does not say.
-function boundModel(pbir) {
+export function boundModel(pbir) {
   const path = json(pbir.text)?.datasetReference?.byPath?.path;
   return typeof path === 'string' ? lc(px.normalize(px.join(pbir.report, posix(path)))).replace(/\/$/, '') : null;
 }
@@ -81,7 +81,7 @@ function groups(files, reports) {
 // What a report uses: fields shaped { Expression: { SourceRef: { Entity } }, Property }, where a filter may name the
 // table by an alias from its From list, plus the DAX of report-level measures. Older report.json files hold JSON
 // inside strings, so those are opened too.
-function reportRefs(reports) {
+export function reportRefs(reports) {
   const refs = new Set();
   const dax = [];
   const visit = (o, alias) => {

@@ -7,6 +7,7 @@ import { escapeRe, readText, today, writeAtomic, writeText, withFileLock } from 
 import { SECRET_RE } from './layout.js';
 import { projectsDirName } from './workspace.js';
 import { writeXlsx, toCsv } from './table.js';
+import { checkReport } from './reports.js';
 
 export const STATUSES = ['New', 'Under Analysis', 'Approved', 'In Progress', 'Implemented', 'Tested', 'Completed', 'Deprecated'];
 // Only an approval claim needs evidence (the user's yes); finishing work never does: missing proof is shown, not refused.
@@ -23,7 +24,7 @@ export const HOLDS = ['blocked', 'deferred'];
 export const PRIORITIES = ['Must', 'Should', 'Could', "Won't"];
 export const KINDS = ['feature', 'fix', 'improve', 'refactor', 'perf', 'cleanup'];
 export const SECTIONS = ['Original request', 'Interpretation (AI)', 'Acceptance criteria'];
-export const FIELDS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'kind', 'objects', 'client_visible', 'source', 'external_ref', 'external_url',
+export const FIELDS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'kind', 'report', 'objects', 'client_visible', 'source', 'external_ref', 'external_url',
   'created', 'updated', 'evidence', 'hold', ...RELATIONS, ...TRACE, 'impact'];
 const SETTABLE = new Set(['title', 'priority', 'kind', 'objects', 'client_visible', 'source', 'external_ref', 'external_url', ...RELATIONS]);
 const AUDIT_KEYS = ['event_id', 'ts', 'req_id', 'type', 'field', 'old', 'new', 'reason', 'source', 'session', 'actor', 'prev_hash'];
@@ -265,6 +266,7 @@ export const addReq = locked(function addReq(root, o) {
   if (!set.title) throw new Error('title is required (--title)');
   if (!text['Original request']) throw new Error("the user's original words are required (-- <text> or --draft <file>)");
   const source = checkField('source', o.source ?? 'chat') || 'chat';
+  const report = checkReport(root, project, checkField('report', o.report ?? ''));
   const kind = checkField('kind', o.kind ?? '');
   if (set.objects && set.client_visible === undefined) set.client_visible = clientVisible(set.objects);
   if (o.approved && !o.evidence) throw new Error('refused: --approved needs --evidence (the user\'s explicit approval)');
@@ -275,7 +277,7 @@ export const addReq = locked(function addReq(root, o) {
   const id = allocateId(dir);
   const state = o.approved ? 'approved' : 'proposed';
   const date = today();
-  const meta = { ...set, id, status: 'New', version: '1', change_state: state, kind, source, created: date, updated: date, evidence };
+  const meta = { ...set, id, status: 'New', version: '1', change_state: state, kind, report, source, created: date, updated: date, evidence };
   const history = `### v1 (${date}, ${state})\n\n- created from ${source}${evidence ? ` (evidence: ${evidence})` : ''}`;
   writeAtomic(join(dir, `${id}.md`), renderReq({ meta, sections: text, history }));
   appendEvent(dir, { req_id: id, type: 'create', field: '', old: '', new: set.title, reason: o.reason ?? '', source, ...who(o) });
@@ -391,6 +393,14 @@ export const addEvidence = locked(function addEvidence(root, o) {
   if (!evidence) throw new Error('evidence is empty');
   const cur = loadReq(reqDir(root, resolveProject(root, o.project)), o.id).meta.evidence;
   return updateMeta(root, o, 'link', 'evidence', cur && cur !== evidence ? `${cur}; ${evidence}` : evidence, `evidence added: ${evidence}`, '');
+});
+
+// Which report a request is about. Only a label: the approval, the version and the date it was last worked on stay.
+export const setReport = locked(function setReport(root, o) {
+  const project = resolveProject(root, o.project);
+  const report = o.report === 'none' ? '' : checkReport(root, project, checkField('report', o.report));
+  const { updated } = loadReq(reqDir(root, project), o.id).meta;
+  return updateMeta(root, { ...o, extraMeta: { updated } }, 'link', 'report', report, `report → ${report || 'none'}`, '');
 });
 
 // ---------- impact analysis ----------

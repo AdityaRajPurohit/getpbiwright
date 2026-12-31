@@ -1,21 +1,22 @@
 import { isAbsolute, resolve } from 'node:path';
 import { findWorkspace } from '../lib/workspace.js';
 import {
-  addReq, logReq, boardSummary, changeReq, setStatus, approveReq, setHold, linkReq, refreshViews, createImpact, updateImpact, exportReqs, validate, resolveProject, listProjects, TRACE,
+  addReq, logReq, boardSummary, changeReq, setStatus, approveReq, setHold, linkReq, setReport, refreshViews, createImpact, updateImpact, exportReqs, validate, resolveProject, listProjects, TRACE,
 } from '../lib/req.js';
 import { bandSummary } from '../lib/board.js';
 import { planImport, formatPlan, applyImport } from '../lib/req-import.js';
 
 export const USAGE = `usage: pbi req <command> [--project P]
-  add     --title T [--kind K] [--set priority=Must|Should|Could|Won't] [--source S] [--external-ref ID] [--external-url URL] [--set rel=REQ-x] [--draft F] [--interpretation T] [--acceptance T] -- <user's words>
+  add     --title T [--kind K] [--report R] [--set priority=Must|Should|Could|Won't] [--source S] [--external-ref ID] [--external-url URL] [--set rel=REQ-x] [--draft F] [--interpretation T] [--acceptance T] -- <user's words>
   change  <REQ-id> --reason R [--draft F] [--set k=v]... [--approved --evidence E]
-  log     "<what you changed>" [--for REQ-x[,REQ-y]] [--kind fix|improve|refactor|perf|cleanup|feature] [--objects "Sales[Margin], ..."] [--client-visible yes|no]
+  log     "<what you changed>" [--for REQ-x[,REQ-y]] [--kind fix|improve|refactor|perf|cleanup|feature] [--report R] [--objects "Sales[Margin], ..."] [--client-visible yes|no]
           (model or report work already done. --for: part of what was asked; without it: Additional Works;
            with --client-visible no: internal, not on the board)
   status  <REQ-id> <Status> [--evidence E] [--reason R]
   approve <REQ-id> --evidence E
   hold    <REQ-id> blocked|deferred|none [--reason R]
   link    <REQ-id> [--branch B] [--pr P] [--commit C] [--test T] [--release R]
+  report  <REQ-id> "<report>[, <report>]"|none   (which report it is about; a project with one report needs none)
   impact  new <REQ-id> [--objects "A, B"]  |  impact <IMPACT-id> [--objects "A, B"] [--decision D]
   import  [file] [--apply] [--include-possible]   (no file: every file in requirements/inbox/)
   export  [--csv]   (report only: requirements/export/requirements.xlsx or .csv)
@@ -26,14 +27,15 @@ common: --session ID --actor NAME
 class UsageError extends Error {}
 const COMMON = ['project', 'session', 'actor', 'source'];
 const SPEC = {
-  add: { values: [...COMMON, 'kind', 'objects', 'title', 'external-ref', 'external-url', 'draft', 'interpretation', 'acceptance', 'evidence', 'reason'], multi: ['set'], bools: ['approved'] },
+  add: { values: [...COMMON, 'kind', 'report', 'objects', 'title', 'external-ref', 'external-url', 'draft', 'interpretation', 'acceptance', 'evidence', 'reason'], multi: ['set'], bools: ['approved'] },
   change: { values: [...COMMON, 'objects', 'reason', 'draft', 'original', 'interpretation', 'acceptance', 'evidence'], multi: ['set'], bools: ['approved'] },
-  log: { values: [...COMMON, 'for', 'kind', 'objects', 'reason', 'client-visible'] },
+  log: { values: [...COMMON, 'for', 'kind', 'report', 'objects', 'reason', 'client-visible'] },
   summary: { values: COMMON, bools: ['json'] },
   status: { values: [...COMMON, 'evidence', 'reason'] },
   approve: { values: [...COMMON, 'evidence'] },
   hold: { values: [...COMMON, 'reason'] },
   link: { values: [...COMMON, ...TRACE] },
+  report: { values: COMMON },
   impact: { values: [...COMMON, 'objects', 'decision'] },
   import: { values: COMMON, bools: ['apply', 'include-possible'] },
   export: { values: COMMON, bools: ['csv', 'xlsx'] },
@@ -93,7 +95,7 @@ export default function run(args, ctx) {
       const r = addReq(root, {
         ...base, title: f.title, external_ref: f['external-ref'], external_url: f['external-url'], set: sets(f.set),
         draft: path(f.draft), original: body, interpretation: f.interpretation, acceptance: f.acceptance,
-        approved: f.approved, evidence: f.evidence, reason: f.reason, objects: f.objects, kind: f.kind,
+        approved: f.approved, evidence: f.evidence, reason: f.reason, objects: f.objects, kind: f.kind, report: f.report,
       });
       ctx.out(`created ${r.id} (${r.file})\n`);
       if (r.impact) ctx.out(`impact analysis ${r.impact} created: show it to the user; the decision is theirs\n`);
@@ -111,7 +113,7 @@ export default function run(args, ctx) {
       need(title.trim(), 'log needs a description of the change');
       const cv = f['client-visible'];
       if (cv !== undefined && !['yes', 'no'].includes(cv)) throw new UsageError('--client-visible must be yes or no');
-      const r = logReq(root, { ...base, title, for: f.for, kind: f.kind, objects: f.objects, reason: f.reason, ...(cv ? { set: { client_visible: cv } } : {}) });
+      const r = logReq(root, { ...base, title, for: f.for, kind: f.kind, report: f.report, objects: f.objects, reason: f.reason, ...(cv ? { set: { client_visible: cv } } : {}) });
       const as = { part: `part of ${r.parents.join(', ')}`, internal: 'internal, not on the board', additional: 'Additional Works; if it was asked for, use --for REQ-x' }[r.type];
       ctx.out(`logged ${r.id} (${r.kind}, Completed) in ${r.file}: ${as}\n`);
     } else if (sub === 'summary') {
@@ -134,6 +136,10 @@ export default function run(args, ctx) {
       need(a.pos[0], 'link needs a REQ id');
       const r = linkReq(root, { ...base, id: a.pos[0], links: Object.fromEntries(TRACE.map((k) => [k, f[k]])) });
       ctx.out(`${r.id}: linked\n`);
+    } else if (sub === 'report') {
+      need(a.pos.length >= 2, 'report needs a REQ id and a report name');
+      const r = setReport(root, { ...base, id: a.pos[0], report: a.pos.slice(1).join(' ') });
+      ctx.out(`${r.id}: report ${r.new || 'none'}\n`);
     } else if (sub === 'impact') {
       if (a.pos[0] === 'new') {
         need(a.pos[1], 'impact new needs a REQ id');
