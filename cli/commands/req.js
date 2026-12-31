@@ -24,7 +24,7 @@ export const USAGE = `usage: pbi req <command> [--project P]
 common: --session ID --actor NAME
 `;
 
-class UsageError extends Error {}
+export class UsageError extends Error {}
 const COMMON = ['project', 'session', 'actor', 'source'];
 const SPEC = {
   add: { values: [...COMMON, 'kind', 'report', 'objects', 'title', 'external-ref', 'external-url', 'draft', 'interpretation', 'acceptance', 'evidence', 'reason'], multi: ['set'], bools: ['approved'] },

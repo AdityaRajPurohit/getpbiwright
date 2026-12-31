@@ -155,6 +155,36 @@ function pagesUsing(parts, model, used) {
 }
 
 /**
+ * Fields the visuals and filters ask for that the model on disk does not have. null: the model is not in this folder.
+ * Bookmarks and formatting are left out: they often keep old names that no longer show.
+ * @returns {{ page: string, field: string }[] | null}
+ */
+export function brokenFields(root, project, report) {
+  const { files, reports: parts } = collect(join(root, projectsDirName(root), project));
+  const own = Object.fromEntries(Object.entries(files).filter(([f]) => report.model && lc(folderOf(f, 'SemanticModel')) === lc(report.model)));
+  if (!Object.keys(own).length) return null;
+  const mine = parts.filter((p) => p.report === report.path);
+  const ext = json(mine.find((p) => /\/definition\/reportExtensions\.json$/i.test(p.path))?.text ?? '');
+  const known = new Set([...modelItems(own).items.map((i) => i.key),
+    ...(ext?.entities ?? []).flatMap((e) => (e.measures ?? []).map((m) => key(e.name, m.name)))]);
+  const out = new Map();
+  const look = (page, ...bits) => {
+    for (const [k, field] of reportRefs(bits.filter(Boolean).map((b) => JSON.stringify(b))).labels) if (!known.has(k)) out.set(`${page}${SEP}${k}`, { page, field });
+  };
+  const pageName = (id) => json(mine.find((p) => p.path.toLowerCase().endsWith(`/definition/pages/${lc(id)}/page.json`))?.text ?? '')?.displayName || id;
+  for (const p of mine) {
+    const o = json(p.text);
+    const [, id, file] = p.path.match(/\/definition\/pages\/([^/]+)\/(?:.*\/)?(page|visual)\.json$/i) ?? [];
+    if (id) look(pageName(id), file.toLowerCase() === 'visual' ? o?.visual?.query : null, o?.filterConfig);
+    else if (/\/report\.json$/i.test(p.path)) {
+      look('every page', o?.filterConfig);
+      for (const s of Array.isArray(o?.sections) ? o.sections : []) for (const v of s.visualContainers ?? []) look(s.displayName || s.name, json(v.config ?? '')?.singleVisual?.prototypeQuery);
+    }
+  }
+  return [...out.values()];
+}
+
+/**
  * Where a measure or column is used, directly or through other measures. A report with no pages listed uses it
  * outside its pages: in a bookmark or a report-level measure.
  * shortcut: relationships, roles, calculated tables and calculation items are not followed; add them when people ask "can I delete this".

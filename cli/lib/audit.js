@@ -83,6 +83,7 @@ function groups(files, reports) {
 // inside strings, so those are opened too.
 export function reportRefs(reports) {
   const refs = new Set();
+  const labels = new Map(); // key -> Table[Name] as the report spells it
   const dax = [];
   const visit = (o, alias) => {
     if (typeof o === 'string') { if (/^\s*[[{]/.test(o)) visit(json(o), alias); return; }
@@ -95,12 +96,16 @@ export function reportRefs(reports) {
     }
     const src = o.Expression?.SourceRef;
     const entity = src?.Entity ?? names.get(src?.Source);
-    if (typeof entity === 'string' && typeof o.Property === 'string') refs.add(`${lc(entity)}${SEP}${lc(o.Property)}`);
+    if (typeof entity === 'string' && typeof o.Property === 'string') {
+      const k = `${lc(entity)}${SEP}${lc(o.Property)}`;
+      refs.add(k);
+      labels.set(k, `${entity}[${o.Property}]`);
+    }
     if (typeof o.expression === 'string') dax.push(o.expression);
     for (const v of Object.values(o)) visit(v, names);
   };
   for (const text of reports) visit(json(text), new Map());
-  return { refs, dax };
+  return { refs, labels, dax };
 }
 
 // A `/` is safe when the divisor is a nonzero number written in the expression (/ 100, / 1000000, / 12.5).
