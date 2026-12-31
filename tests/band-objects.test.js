@@ -28,7 +28,7 @@ test('saveStatePrompt lists unlogged objects, the description-only flag, NOTES.m
 })
 
 test('projectOf reads the project folder from a workspace path', () => {
-  assert.equal(projectOf('E:\\ws\\projects\\Originator Performance\\model\\x.txt'), 'Originator Performance')
+  assert.equal(projectOf('E:\\ws\\projects\\Regional Performance\\model\\x.txt'), 'Regional Performance')
   assert.equal(projectOf('E:/ws/projects/_template/model/x.txt'), undefined)
   assert.equal(projectOf('E:/ws/kb/facts/a.md'), undefined)
 })

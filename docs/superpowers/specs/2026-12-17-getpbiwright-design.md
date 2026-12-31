@@ -117,7 +117,7 @@ kb/
 type: column-meaning | use-this-source | measure | gotcha | rule | decision
 subject: vw_Opportunity.StageName      # table.column, view, or measure name
 source: query kb/... | file projects/X/... | user
-project: Originator Performance
+project: Regional Performance
 verified: 2026-12-17
 ---
 Use vw_Opportunity.StageName, not Opportunity.Stage: the raw table keeps stale stages after reopen.

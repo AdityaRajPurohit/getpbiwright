@@ -29,7 +29,7 @@
 
 ## Review Focus
 
-1. **Names with spaces and `&`** ("RM Capacity & Coverage Dashboard"): `pbi new` must create the folder with the exact name and a sane fact slug. Test in Task 2 and Task 3.
+1. **Names with spaces and `&`** ("Stock Capacity & Coverage Dashboard"): `pbi new` must create the folder with the exact name and a sane fact slug. Test in Task 2 and Task 3.
 2. **CRLF files** (Git autocrlf, Desktop edits): frontmatter parsing must accept `\r\n`. Test in Task 3.
 3. **Hooks run outside any workspace or with junk stdin:** they must exit 0 and print nothing. Test in Task 6.
 4. **Existing user config on install** (`.cursor/mcp.json` with other servers, an existing `AGENTS.md`): merge, never overwrite; re-running install changes nothing. Test in Task 7.
@@ -81,7 +81,7 @@ Template content (`templates/workspace/`), exactly the spec 5.2 tree:
 - [ ] **Step 1: Write failing tests:**
   - `initWorkspace(tmp, {name:'Acme'})` creates `pbi-workspace.json` with `name "Acme"` and every template path; a second call returns `created: []` and leaves an edited `AGENTS.md` unchanged.
   - `findWorkspace(<tmp>/projects/X/model)` → `tmp`; `findWorkspace(os.tmpdir())` with no marker → `null`.
-  - `newProject(tmp, 'RM Capacity & Coverage Dashboard')` creates that exact folder containing `NOTES.md`; a second call throws `project exists`; `newProject(tmp, 'a/b')` throws.
+  - `newProject(tmp, 'Stock Capacity & Coverage Dashboard')` creates that exact folder containing `NOTES.md`; a second call throws `project exists`; `newProject(tmp, 'a/b')` throws.
   - `readSettings` works on a BOM-prefixed `pbi-workspace.json`.
   - CLI: `pbi init --name Acme` in an empty tmp dir → exit 0; `pbi new "Sales"` outside a workspace → exit 1, err `not in a getPbiWright workspace (run pbi init)`.
 - [ ] **Step 2:** Run; expect FAIL.
@@ -114,11 +114,11 @@ Template content (`templates/workspace/`), exactly the spec 5.2 tree:
   - `addFact(ws, {type:'use-this-source', subject:'vw_Opportunity.StageName', source:'query sql/stage.sql', body:'Use the view; the raw table keeps stale stages.', date:'2026-12-17'})` → created `kb/facts/2026-12-17-vw-opportunity-stagename-use-this-source.md`; the same call with subject `VW_OPPORTUNITY.stagename` → `exists`.
   - `addFact` with `type:'misc'` throws.
   - `parseFact('---\r\ntype: gotcha\r\nsubject: X # note\r\n---\r\nbody\r\n')` → `meta.type === 'gotcha'`, `meta.subject === 'X'`, `body === 'body'`.
-  - `slugify('RM Capacity & Coverage')` → `rm-capacity-coverage`.
+  - `slugify('Stock Capacity & Coverage')` → `stock-capacity-coverage`.
   - After two facts, `kb/INDEX.md` contains `## use-this-source` before `## gotcha` and the line `- vw_Opportunity.StageName: Use the view; the raw table keeps stale stages. (facts/2026-12-17-vw-opportunity-stagename-use-this-source.md)`.
   - `findFacts(ws, 'stagename')` returns 1 line.
   - `staleFacts`: empty schema → `[]`; with `kb/schema/vw_Opportunity.md` containing `- Stage (string)` → that fact is stale; with `- StageName (string)` → not stale.
-  - `promoteDraft` on that fact, in workspace `Acme` with `project: Originator Performance` and body `vw_Opportunity has 12345 rows for Acme`: the output contains none of `vw_Opportunity`, `StageName`, `Acme`, `Originator Performance`, `12345`, and contains `<Table>` and `<n>`.
+  - `promoteDraft` on that fact, in workspace `Acme` with `project: Regional Performance` and body `vw_Opportunity has 12345 rows for Acme`: the output contains none of `vw_Opportunity`, `StageName`, `Acme`, `Regional Performance`, `12345`, and contains `<Table>` and `<n>`.
 - [ ] **Step 2:** Run; expect FAIL.
 - [ ] **Step 3:** Implement `kb.js` and the `kb` command.
 - [ ] **Step 4:** Run; expect PASS.

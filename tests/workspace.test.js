@@ -66,7 +66,7 @@ test('newProject copies template, rejects dupes and bad names', () => {
   const d = tmp();
   try {
     initWorkspace(d, { name: 'Acme' });
-    const n = 'RM Capacity & Coverage Dashboard';
+    const n = 'Stock Capacity & Coverage Dashboard';
     const p = newProject(d, n);
     assert.equal(p, join(d, 'projects', n));
     assert.ok(existsSync(join(p, 'NOTES.md')));
