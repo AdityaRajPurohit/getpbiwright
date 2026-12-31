@@ -31,9 +31,9 @@ test('marketplace lists getpbiwright and powerbi-authoring', () => {
   assert.deepEqual(by['powerbi-authoring'].source, { source: 'git-subdir', url: 'https://github.com/microsoft/skills-for-fabric.git', path: 'plugins/powerbi-authoring' });
 });
 
-test('hooks/hooks.json wires the 3 events to existing scripts', () => {
+test('hooks/hooks.json wires the 4 events to existing scripts', () => {
   const h = rd('../hooks/hooks.json');
-  assert.deepEqual(Object.keys(h.hooks).sort(), ['SessionStart', 'Stop', 'UserPromptSubmit']);
+  assert.deepEqual(Object.keys(h.hooks).sort(), ['PreToolUse', 'SessionStart', 'Stop', 'UserPromptSubmit']);
   for (const groups of Object.values(h.hooks)) for (const g of groups) for (const { command } of g.hooks) {
     const m = command.match(/\$\{CLAUDE_PLUGIN_ROOT\}\/(hooks\/[\w-]+\.js)/);
     assert.ok(m, command);
