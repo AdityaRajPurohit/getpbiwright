@@ -30,7 +30,7 @@ test('parseFact is CRLF-safe and strips comments; slugify handles &', () => {
   assert.equal(f.meta.type, 'gotcha');
   assert.equal(f.meta.subject, 'X');
   assert.equal(f.body, 'body');
-  assert.equal(slugify('RM Capacity & Coverage'), 'rm-capacity-coverage');
+  assert.equal(slugify('Stock Capacity & Coverage'), 'stock-capacity-coverage');
   assert.deepEqual(FACT_TYPES.length, 9);
 });
 
@@ -45,8 +45,8 @@ test('addFact creates, dedups case-insensitively, rejects bad input', () => {
     assert.throws(() => addFact(d, { ...STAGE, type: 'misc' }), /unknown fact type: misc/);
     assert.throws(() => addFact(d, { ...STAGE, subject: ' ' }));
     assert.throws(() => addFact(d, { ...STAGE, body: '' }));
-    const p = addFact(d, { type: 'rule', subject: 'RM Capacity & Coverage', source: 'user', project: 'P', body: 'b', date: '2026-12-17' });
-    assert.equal(p.file, '2026-12-17-rm-capacity-coverage-rule.md');
+    const p = addFact(d, { type: 'rule', subject: 'Stock Capacity & Coverage', source: 'user', project: 'P', body: 'b', date: '2026-12-17' });
+    assert.equal(p.file, '2026-12-17-stock-capacity-coverage-rule.md');
     assert.match(readFileSync(join(d, 'kb/facts', p.file), 'utf8'), /source: user\nproject: P\nverified/);
     assert.equal(listFacts(d).length, 2);
   } finally { rmSync(d, { recursive: true, force: true }); }
@@ -92,9 +92,9 @@ test('staleFacts, touchFact', () => {
 test('promoteDraft scrubs names, numbers, project and client', () => {
   const d = ws('Acme');
   try {
-    const { file } = addFact(d, { ...STAGE, project: 'Originator Performance', body: 'vw_Opportunity has 12345 rows for Acme in Originator Performance' });
+    const { file } = addFact(d, { ...STAGE, project: 'Regional Performance', body: 'vw_Opportunity has 12345 rows for Acme in Regional Performance' });
     const out = promoteDraft(d, file);
-    for (const s of ['vw_Opportunity', 'StageName', 'Acme', 'Originator Performance', '12345', 'stage.sql', '2026']) {
+    for (const s of ['vw_Opportunity', 'StageName', 'Acme', 'Regional Performance', '12345', 'stage.sql', '2026']) {
       assert.ok(!out.toLowerCase().includes(s.toLowerCase()), s);
     }
     for (const s of ['<Table>', '<Column>', '<n>', '<Project>', '<Client>', 'type: use-this-source']) assert.ok(out.includes(s), s);
@@ -105,15 +105,15 @@ test('promoteDraft scrubs names, numbers, project and client', () => {
 test('pbi kb CLI', async () => {
   const d = ws();
   try {
-    const add = ['kb', 'add', '--type', 'gotcha', '--subject', 'RM Capacity & Coverage', '--source', 'user', '--', 'Beware', 'the', 'join.'];
+    const add = ['kb', 'add', '--type', 'gotcha', '--subject', 'Stock Capacity & Coverage', '--source', 'user', '--', 'Beware', 'the', 'join.'];
     const r = await cli(add, d);
     assert.equal(r.code, 0);
-    assert.match(r.out, /^created \d{4}-\d\d-\d\d-rm-capacity-coverage-gotcha\.md\n$/);
+    assert.match(r.out, /^created \d{4}-\d\d-\d\d-stock-capacity-coverage-gotcha\.md\n$/);
     const file = r.out.trim().split(' ')[1];
     const r2 = await cli(add, d);
     assert.equal(r2.out, `exists ${file}; run: pbi kb touch ${file}\n`);
     assert.equal((await cli(['kb', 'touch', file], d)).code, 0);
-    assert.match((await cli(['kb', 'find', 'capacity'], d)).out, /^facts\/[\w-]+\.md: - RM Capacity & Coverage: Beware the join\.\n$/);
+    assert.match((await cli(['kb', 'find', 'capacity'], d)).out, /^facts\/[\w-]+\.md: - Stock Capacity & Coverage: Beware the join\.\n$/);
     assert.match((await cli(['kb', 'index'], d)).out, /1 facts/);
     assert.equal((await cli(['kb', 'stale'], d)).code, 0);
     assert.match((await cli(['kb', 'promote', file], d)).out, /review before opening a PR/);

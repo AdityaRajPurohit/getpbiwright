@@ -324,26 +324,26 @@ test('loose project folders at the root move into projects/, parts are renamed, 
   const root = mkdtempSync(join(tmpdir(), 'organize-'));
   const w = (rel, text = '{}') => { mkdirSync(join(root, rel, '..'), { recursive: true }); writeFileSync(join(root, rel), text); };
   w('kb/INDEX.md', '# kb\n'); w('theme/t.json');
-  w('Originator Performance/MasterDataset/O.pbip');
-  w('Originator Performance/MasterDataset/O.SemanticModel/definition.pbism');
-  w('Originator Performance/Report/R.pbip');
-  w('Originator Performance/Report/R.Report/definition.pbir', JSON.stringify({ datasetReference: { byPath: { path: '../../MasterDataset/O.SemanticModel' } } }));
-  w('Originator Performance/Requirements/story.txt', 'x');
-  w('Originator Performance/export.xlsx', 'x');
+  w('Regional Performance/MasterDataset/O.pbip');
+  w('Regional Performance/MasterDataset/O.SemanticModel/definition.pbism');
+  w('Regional Performance/Report/R.pbip');
+  w('Regional Performance/Report/R.Report/definition.pbir', JSON.stringify({ datasetReference: { byPath: { path: '../../MasterDataset/O.SemanticModel' } } }));
+  w('Regional Performance/Requirements/story.txt', 'x');
+  w('Regional Performance/export.xlsx', 'x');
   w('Notes/readme.txt', 'x');
   const plan = planOrganize(root);
   assert.deepEqual(plan.moves.map((m) => [m.from, m.to]), [
-    ['Originator Performance', 'projects/Originator Performance'],
-    ['projects/Originator Performance/MasterDataset', 'projects/Originator Performance/model'],
-    ['projects/Originator Performance/Report', 'projects/Originator Performance/report'],
-    ['projects/Originator Performance/Requirements', 'projects/Originator Performance/requirements'],
+    ['Regional Performance', 'projects/Regional Performance'],
+    ['projects/Regional Performance/MasterDataset', 'projects/Regional Performance/model'],
+    ['projects/Regional Performance/Report', 'projects/Regional Performance/report'],
+    ['projects/Regional Performance/Requirements', 'projects/Regional Performance/requirements'],
   ]);
   const journal = applyOrganize(root, plan);
-  const pbir = join(root, 'projects/Originator Performance/report/R.Report/definition.pbir');
+  const pbir = join(root, 'projects/Regional Performance/report/R.Report/definition.pbir');
   assert.equal(JSON.parse(readFileSync(pbir, 'utf8')).datasetReference.byPath.path, '../../model/O.SemanticModel');
-  assert.ok(existsSync(join(root, 'projects/Originator Performance/export.xlsx')));
+  assert.ok(existsSync(join(root, 'projects/Regional Performance/export.xlsx')));
   assert.ok(existsSync(join(root, 'Notes/readme.txt')) && existsSync(join(root, 'theme/t.json')));
   undoOrganize(root, journal);
-  assert.ok(existsSync(join(root, 'Originator Performance/MasterDataset/O.pbip')));
-  assert.equal(JSON.parse(readFileSync(join(root, 'Originator Performance/Report/R.Report/definition.pbir'), 'utf8')).datasetReference.byPath.path, '../../MasterDataset/O.SemanticModel');
+  assert.ok(existsSync(join(root, 'Regional Performance/MasterDataset/O.pbip')));
+  assert.equal(JSON.parse(readFileSync(join(root, 'Regional Performance/Report/R.Report/definition.pbir'), 'utf8')).datasetReference.byPath.path, '../../MasterDataset/O.SemanticModel');
 });

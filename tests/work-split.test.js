@@ -35,8 +35,8 @@ test('a log goes to its request, to Additional Works or to internal', () => {
 test('logs written before --for are sorted by the ids in their title, without touching the files', () => {
   const d = ws();
   ask(d, 'Period options'); ask(d, 'Address');
-  logReq(d, { title: 'Address column (REQ-001, REQ-002)', objects: 'Loan[Address]' });
-  logReq(d, { title: 'Mentions REQ-999 only', objects: 'Loan[X]' });
+  logReq(d, { title: 'Address column (REQ-001, REQ-002)', objects: 'Order[Address]' });
+  logReq(d, { title: 'Mentions REQ-999 only', objects: 'Order[X]' });
   const inner = logReq(d, { title: 'TIMESHEET for REQ-001', set: { client_visible: 'no' } });
   assert.equal(inner.type, 'internal', 'an id in the title does not put internal work on the board');
   const x = dashboardData(d, 'Sales');
@@ -131,7 +131,7 @@ test('a request names its report page in a Page line or an imported column; pros
   const d = ws();
   ask(d, 'A', { interpretation: 'Adds presets.\n\nPage: Header and filters | owner PAGE-OWNER' });
   ask(d, 'B', { original: 'Title: B\r\nSection: Pipeline\r\nNotes: x' });
-  ask(d, 'C', { original: 'Page: please add a second page that shows every loan we have closed since the start of the year' });
+  ask(d, 'C', { original: 'Page: please add a second page that shows every order we have closed since the start of the year' });
   assert.deepEqual(boardData(d).projects[0].reqs.map((r) => r.page), ['Header and filters', 'Pipeline', '']);
   assert.ok(!JSON.stringify(boardData(d, { client: true })).includes('Header and filters'));
 });
