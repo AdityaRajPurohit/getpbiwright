@@ -63,7 +63,8 @@ export const TEXT_EXT = [
   '.yaml', '.yml', '.xml', '.html', '.ini', '.toml', '.js', '.ts', '.r', '.sh', '.bat', '.cmd',
 ];
 export const REWRITE_EXT = ['.md', '.txt']; // organize rewrites path mentions in these
-export const MANUAL_EXT = ['.py', '.ps1', '.sql', '.sh', '.bat', '.cmd', '.js', '.ts']; // reported, never edited
+// organize rewrites only paths of two or more folders in scripts (kb/db/...); a single name (Report/) is reported with its line
+export const SCRIPT_EXT = ['.py', '.ps1', '.sql', '.sh', '.bat', '.cmd', '.js', '.mjs', '.ts'];
 export const JOURNAL_DIR = '_archive'; // organize journal: _archive/organize-<ts>.json
 
 // `forOrganize` adds the opaque PBIP folders (*.Report, *.SemanticModel, *.Dataset).

@@ -71,7 +71,10 @@ function sets(list = []) {
 }
 
 export default function run(args, ctx) {
-  const [sub, ...rest] = args;
+  // `pbi req --project X log ...` is `pbi req log --project X ...`. The flags go first: after `--` they would be the client's words.
+  const lead = [];
+  while (args.length > 1 && COMMON.includes(args[0]?.replace(/^--/, '')) && args[0].startsWith('--')) { lead.push(...args.slice(0, 2)); args = args.slice(2); }
+  const sub = args[0], rest = [...lead, ...args.slice(1)];
   if (!SPEC[sub]) { ctx.err(USAGE); return 2; }
   const root = findWorkspace(ctx.cwd);
   if (!root) { ctx.err('not in a getPbiWright workspace (run pbi init)\n'); return 1; }
