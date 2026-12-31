@@ -95,6 +95,8 @@ test('the client is told about a change only once the last stage has it', () => 
   assert.equal(boardData(root, { client: true }).next.tone, 'clear');
   for (const stage of ['Dev', 'Prod']) addRelease(root, { project: 'Sales', stage, reports: ['Overview'] });
   assert.equal(boardData(root, { client: true }).next.tone, 'visible');
+  writeFileSync(join(dir(root), 'publish.json'), '{');
+  assert.equal(boardData(root, { client: true }).next.tone, 'clear', 'with unreadable stages nobody can tell');
 });
 
 test('a finished change that names no report asks for it instead of guessing', () => {

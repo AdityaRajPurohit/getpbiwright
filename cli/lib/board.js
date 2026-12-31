@@ -111,7 +111,7 @@ function projectData(root, p, client = false) {
     hold: m.hold ?? '', blockedWhy: blocked.get(m.id) ?? '', approved: m.change_state === 'approved', evidence: m.evidence ?? '',
     trace: Object.fromEntries(TRACE.map((k) => [k, m[k] ?? ''])), created: m.created, updated: m.updated,
     objects: [...new Set([...splitList(m.objects), ...part(m.id).flatMap((w) => splitList(w.meta.objects)), ...impacts.filter((i) => i.req === m.id).flatMap((i) => i.objects)])],
-    goesTo: state.goesTo[m.id], // boardData takes it out of the client copy
+    goesTo: state.error ? null : state.goesTo[m.id], // null: nobody can tell. boardData takes it out of the client copy
     ...(reports.length > 1 ? { report: reportsOf({ meta: m }, reports).join(', ') } : {}),
     client_visible: seenByClient({ meta: m }, d.work), open: !CLOSED.has(m.status), hasAcceptance: Boolean(sections['Acceptance criteria']),
     // The words, history and relations stay out of the client copy.
@@ -172,7 +172,7 @@ function releaseTrouble(projects) {
     if (p.releases?.error) return { tone: 'failed', project: p.name, short: 'Correct publish.json', text: `${p.releases.error}. The stages are not shown until it is corrected.` };
     for (const r of p.releases?.reports ?? []) for (const s of p.releases.stages) {
       const { failed, state } = r.at[s.name];
-      if (failed) return { tone: 'failed', project: p.name, stage: s.name, report: r.name, short: `Publish ${r.name} to ${s.name} again`, text: `The publish on ${failed} failed. ${state === 'recorded' ? 'The version before it is still there.' : 'Nothing was published there before.'}` };
+      if (failed) return { tone: 'failed', project: p.name, stage: s.name, report: r.name, short: `Publish ${r.name} to ${s.name} again`, text: `The publish on ${failed} failed. ${state === 'recorded' ? 'The version before it should still be there.' : 'Nothing was published there before.'}` };
     }
   }
   return undefined;
@@ -217,7 +217,7 @@ function nextAction(projects, client = false) {
   const e = client ? undefined : projects.flatMap((p) => p.noEvidence.map((id) => all.find((r) => r.id === id && r.project === p.name))).find((r) => r?.approved);
   if (e) return { ...at(e), tone: 'evidence', text: `${e.id} ${e.title} is ${e.status.toLowerCase()} but has no proof yet. Add a commit, test or release link.`, cmd: `pbi req link ${e.id} --project ${quoted(e.project)} --commit ...` };
   const extra = projects.flatMap((p) => p.additional.map((r) => ({ ...r, project: p.name })));
-  const v = [...all, ...extra].filter((r) => r.status === 'Completed' && r.client_visible && !r.goesTo && Date.now() - Date.parse(`${r.updated}T00:00:00`) < 7 * 864e5);
+  const v = [...all, ...extra].filter((r) => r.status === 'Completed' && r.client_visible && (r.goesTo === undefined || r.goesTo === '') && Date.now() - Date.parse(`${r.updated}T00:00:00`) < 7 * 864e5);
   // REQ ids restart in each project: name the project when the changes span more than one.
   const many = new Set(v.map((r) => r.project)).size > 1;
   const ids = v.slice(0, 3).map((r) => (many ? `${r.project}: ` : '') + (r.additional ? r.title : r.id)).join(', ');
@@ -244,6 +244,7 @@ export function boardData(root, o = {}) {
   const projects = listProjects(root).map((p) => projectData(root, p, Boolean(o.client)));
   const next = nextAction(projects, Boolean(o.client));
   const nexts = projects.map((p) => nextAction([p], Boolean(o.client)));
+  if (!o.client) for (const p of projects) if (p.releases) p.releases.next = releaseTrouble([p]) ?? releaseNext([p]);
   if (o.client) for (const p of projects) for (const r of [...p.reqs, ...p.additional]) delete r.goesTo;
   const touched = o.client ? new Map() : touchedBy(root);
   const sessions = o.client ? [] : readLedger(localLedger(root)).map((s) => ({ ...s, reqs_touched: [...(touched.get(s.key) ?? [])].join(', ') || s.reqs_touched }));
