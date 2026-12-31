@@ -11,7 +11,7 @@ export type Summary = {
   clientVisibleWeek: number
   chainOk: boolean
   // The one next thing, and the project folders. Absent from a CLI older than 0.4.0.
-  next?: { tone: string; text: string; id?: string; project?: string; title?: string }
+  next?: { tone: string; text: string; id?: string; project?: string; title?: string; short?: string; stage?: string; report?: string; count?: number }
   projects?: string[]
 }
 

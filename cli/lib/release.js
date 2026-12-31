@@ -215,10 +215,11 @@ export function addRelease(root, o) {
 /**
  * What is where. at[stage].state: recorded (the last good publish), failed (never a good one), unknown (nothing recorded).
  * failed holds the date of a failure after the last good publish: the older version is still the live one.
+ * goesTo[id]: for finished work, the stage it goes to next (the one after the furthest it reached), '' once the last stage has it.
  */
 export function stageState(root, project) {
   const { stages, error } = readPublish(root, project);
-  if (!stages.length) return { stages, error, reports: [], waiting: {}, history: [] };
+  if (!stages.length) return { stages, error, reports: [], waiting: {}, goesTo: {}, history: [] };
   const history = listReleases(root, project).reverse();
   const f = facts(root, project);
   const names = new Map([...f.reports.map((r) => r.name), ...history.flatMap((h) => h.reports)].map((n) => [lc(n), n]).reverse());
@@ -235,8 +236,9 @@ export function stageState(root, project) {
     for (const [parent, parts] of f.work) if (ids.has(parent)) for (const w of parts) ids.delete(w.meta.id);
     return [s.name, [...ids]];
   }));
+  const goesTo = Object.fromEntries(f.done.map((r) => [r.meta.id, stages[stages.findLastIndex((s) => isLive(f, r, s)) + 1]?.name ?? '']));
   return {
-    stages, error, waiting, history,
+    stages, error, waiting, goesTo, history,
     reports: [...names.values()].sort((a, b) => a.localeCompare(b)).map((name) => ({ name, at: Object.fromEntries(stages.map((s) => [s.name, cell(name, s)])) })),
   };
 }

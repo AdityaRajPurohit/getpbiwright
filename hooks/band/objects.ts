@@ -37,10 +37,13 @@ export function headline(s: Summary, unlogged: number): Headline {
   if (s.blocked > 0) return { text: name && s.next?.tone === 'blocked' ? `Blocked: ${name}` : `${s.blocked} blocked`, tone: 'error' }
   if (unlogged > 0) return { text: toLog(unlogged), tone: 'warning' }
   if (s.awaiting > 0) return { text: s.awaiting === 1 && name && s.next?.tone === 'waiting' ? `Needs a new yes: ${name}` : `${s.awaiting} changed, need a new yes`, tone: 'plain' }
+  if (s.next?.tone === 'failed' && s.next.short) return { text: s.next.short, tone: 'warning' }
   if (s.next?.tone === 'check' && name) return { text: `Check: ${name}`, tone: 'plain' }
-  if (s.next?.tone === 'publish' && name) return { text: `Publish: ${name}`, tone: 'plain' }
+  if (s.next?.tone === 'publish' && name) return { text: `Publish${s.next.stage ? ` to ${s.next.stage}` : ''}: ${name}`, tone: 'plain' }
+  if (s.next?.tone === 'finish' && name) return { text: `Published, mark as done: ${name}`, tone: 'plain' }
+  if (s.next?.tone === 'release' && s.next.short) return { text: s.next.short, tone: 'plain' }
   if (s.next?.tone === 'evidence' && name) return { text: `Needs proof: ${name}`, tone: 'plain' }
-  if (s.next?.tone === 'visible') return { text: `${s.clientVisibleWeek} done this week to tell the client about`, tone: 'plain' }
+  if (s.next?.tone === 'visible') return { text: `${s.next.count ?? s.clientVisibleWeek} done this week to tell the client about`, tone: 'plain' }
   if (s.next?.tone === 'start' && name) return { text: `Next to start: ${name}`, tone: 'quiet' }
   return { text: s.open > 0 ? `Nothing needs you, ${s.open} open` : 'Nothing needs you', tone: 'quiet' }
 }

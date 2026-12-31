@@ -7,6 +7,8 @@ import { readText, today, writeAtomic, withFileLock } from './fsutil.js';
 import { parseCsv, toCsv } from './table.js';
 import { getLevel } from './state.js';
 import { listFacts } from './kb.js';
+import { listReports, reportsOf } from './reports.js';
+import { stageState } from './release.js';
 import {
   listProjects, reqDir, projectDir, relationText, dashboardData, boardSummary, listImpacts, listReqs, splitWork, readAudit, verifyAudit, splitList, seenByClient, CLOSED, TRACE,
 } from './req.js';
@@ -71,6 +73,26 @@ function note(root, p, heading, max = 600) {
   return body.length > max ? `${body.slice(0, max)}…` : body;
 }
 
+// What the Releases tab shows. Without publish.json there is none. Never IDs, settings or files; the client copy gets
+// report names and the date of the last good publish to the last stage, nothing else.
+function releaseData(root, p, state, client) {
+  const { stages, error, waiting, goesTo, history } = state;
+  if (client) {
+    const last = stages.at(-1)?.name;
+    // A baseline says the report was already there, not when it was published.
+    const published = state.reports.map((r) => ({ name: r.name, ...r.at[last] })).filter((r) => r.state === 'recorded').map((r) => ({ name: r.name, date: r.date, before: r.method === 'baseline' }));
+    return published.length ? { published } : undefined;
+  }
+  if (!stages.length && !error) return undefined;
+  const open = waiting[stages.at(-1)?.name] ?? [];
+  return {
+    error, stages: stages.map((s) => ({ name: s.name, workspace: s.workspace })), reports: state.reports, folders: listReports(root, p).map((r) => r.name),
+    // Each finished item once, under the stage it goes to next.
+    waiting: stages.map((s) => ({ stage: s.name, ids: open.filter((id) => goesTo[id] === s.name) })),
+    history: history.map(({ id, date, stage, reports, reqs, method, result, note }) => ({ id, date, stage, reports, reqs, method, result, note })),
+  };
+}
+
 function projectData(root, p, client = false) {
   const d = dashboardData(root, p);
   const impacts = listImpacts(root, p).map((i) => ({ id: i.meta.id, req: i.meta.req, objects: splitList(i.meta.objects), decision: i.meta.decision_state }));
@@ -81,11 +103,16 @@ function projectData(root, p, client = false) {
   }
   const blocked = new Map(d.blocked.map((b) => [b.r.meta.id, b.why]));
   const part = (id) => d.work.get(id) ?? [];
+  const state = stageState(root, p);
+  const reports = client ? [] : listReports(root, p);
+  const releases = releaseData(root, p, state, client);
   const row = ({ meta: m, sections, history }) => ({
     id: m.id, title: m.title, status: m.status, priority: m.priority ?? '', kind: m.kind ?? '',
     hold: m.hold ?? '', blockedWhy: blocked.get(m.id) ?? '', approved: m.change_state === 'approved', evidence: m.evidence ?? '',
     trace: Object.fromEntries(TRACE.map((k) => [k, m[k] ?? ''])), created: m.created, updated: m.updated,
     objects: [...new Set([...splitList(m.objects), ...part(m.id).flatMap((w) => splitList(w.meta.objects)), ...impacts.filter((i) => i.req === m.id).flatMap((i) => i.objects)])],
+    goesTo: state.goesTo[m.id], // boardData takes it out of the client copy
+    ...(reports.length > 1 ? { report: reportsOf({ meta: m }, reports).join(', ') } : {}),
     client_visible: seenByClient({ meta: m }, d.work), open: !CLOSED.has(m.status), hasAcceptance: Boolean(sections['Acceptance criteria']),
     // The words, history and relations stay out of the client copy.
     ...(client ? {} : {
@@ -102,6 +129,7 @@ function projectData(root, p, client = false) {
     name: p, reqs, additional, impacts: client ? impacts.filter((i) => reqs.some((r) => r.id === i.req)) : impacts, activity, chainOk: verifyAudit(reqDir(root, p)).length === 0,
     awaiting: d.awaiting.map((r) => r.meta.id), check: d.check.map((r) => r.meta.id), noEvidence: d.noEvidence.map((r) => r.meta.id),
     pendingImpact: d.pendingImpact, conflicts: d.conflicts.map((r) => r.meta.id),
+    ...(releases ? { releases } : {}), ...(reports.length > 1 ? { reports: reports.map((r) => r.name) } : {}),
     ...(client ? {} : { inbox: d.inbox, nextStep: note(root, p, 'Next step') }),
   };
 }
@@ -138,8 +166,34 @@ const quoted = (s) => (/[^\w.-]/.test(s) ? `"${s}"` : s);
 // The reason given when the current hold was set; it lives in the history line.
 const holdReason = (hold, history) => (hold ? [...String(history).matchAll(/hold → (\w+)(?:: (.+))?$/gm)].at(-1)?.[2] ?? '' : '');
 
-// The single most urgent thing, in this order: broken audit chain, blocked, changed after a yes, built and waiting to be
-// checked or published, missing evidence, client-visible work finished this week, the next request to start. The client view says it to the client.
+// What the releases of the projects ask for. `short` is the headline, the same on the board and in the band.
+function releaseTrouble(projects) {
+  for (const p of projects) {
+    if (p.releases?.error) return { tone: 'failed', project: p.name, short: 'Correct publish.json', text: `${p.releases.error}. The stages are not shown until it is corrected.` };
+    for (const r of p.releases?.reports ?? []) for (const s of p.releases.stages) {
+      const { failed, state } = r.at[s.name];
+      if (failed) return { tone: 'failed', project: p.name, stage: s.name, report: r.name, short: `Publish ${r.name} to ${s.name} again`, text: `The publish on ${failed} failed. ${state === 'recorded' ? 'The version before it is still there.' : 'Nothing was published there before.'}` };
+    }
+  }
+  return undefined;
+}
+function releaseNext(projects) {
+  for (const p of projects) {
+    const rows = new Map([...p.reqs, ...p.additional].filter((r) => r.status === 'Completed').map((r) => [r.id, r]));
+    const lists = (p.releases?.waiting ?? []).map((w) => ({ stage: w.stage, rows: w.ids.map((id) => rows.get(id)).filter(Boolean) }));
+    // The stage nearest to the client first.
+    const at = lists.findLast((w) => w.rows.length);
+    if (!at) continue;
+    const n = lists.reduce((a, w) => a + w.rows.length, 0), last = lists.at(-1).stage;
+    const report = p.reports ? at.rows.find((r) => r.report)?.report ?? '' : p.releases.folders[0] ?? p.name;
+    return { tone: 'release', project: p.name, stage: at.stage, report, short: `Publish${report ? ` ${report}` : ''} to ${at.stage}`,
+      text: `${n} finished change${n > 1 ? 's are' : ' is'} not in ${last} yet.${report ? '' : ' They do not say which report they are about: set it with pbi req report.'}` };
+  }
+  return undefined;
+}
+
+// The single most urgent thing, in this order: broken audit chain, blocked, changed after a yes, a failed publish, built and
+// waiting to be checked or published, finished and not in the last stage, missing evidence, client-visible work finished this week, the next request to start. The client view says it to the client.
 function nextAction(projects, client = false) {
   const all = projects.flatMap((p) => p.reqs.map((r) => ({ ...r, project: p.name })));
   const bad = projects.find((p) => !p.chainOk);
@@ -151,17 +205,23 @@ function nextAction(projects, client = false) {
   if (b) return { ...at(b), tone: 'blocked', text: client ? `${b.id} ${b.title} is on hold${why === 'blocked' ? '' : ` (${why})`}.` : `${b.id} ${b.title} is blocked${why === 'blocked' ? '' : ` (${why})`}. Unblock it or tell the client.` };
   const a = projects.flatMap((p) => p.awaiting.map((id) => all.find((r) => r.id === id && r.project === p.name)))[0];
   if (a) return { ...at(a), tone: 'waiting', text: client ? `${a.id} ${a.title} waits for your approval.` : `${a.id} ${a.title} changed after it was approved. Ask the client, then record who agreed and when.`, cmd: `pbi req approve ${a.id} --project ${quoted(a.project)} --evidence "..."` };
+  const trouble = client ? undefined : releaseTrouble(projects);
+  if (trouble) return trouble;
   const k = client ? undefined : all.filter((r) => r.open && !r.hold && ['Implemented', 'Tested'].includes(r.status)).sort((x, y) => (x.status === 'Tested' ? 0 : 1) - (y.status === 'Tested' ? 0 : 1))[0];
-  if (k) return { ...at(k), tone: k.status === 'Tested' ? 'publish' : 'check', text: k.status === 'Tested' ? `${k.id} ${k.title} is tested. Publish it, then mark it completed.` : `${k.id} ${k.title} is built. Check it, then publish it.` };
+  if (k?.status === 'Tested' && k.goesTo === '') return { ...at(k), tone: 'finish', text: `${k.id} ${k.title} is tested and published. Mark it completed.` };
+  if (k) return { ...at(k), tone: k.status === 'Tested' ? 'publish' : 'check', ...(k.goesTo ? { stage: k.goesTo } : {}),
+    text: k.status === 'Tested' ? `${k.id} ${k.title} is tested. Publish it${k.goesTo ? ` to ${k.goesTo}` : ''}, then mark it completed.` : `${k.id} ${k.title} is built. Check it, then publish it.` };
+  const rel = client ? undefined : releaseNext(projects);
+  if (rel) return rel;
   // Only approved work: a quick fix logged after the fact has no proof by design and must not crowd this line.
   const e = client ? undefined : projects.flatMap((p) => p.noEvidence.map((id) => all.find((r) => r.id === id && r.project === p.name))).find((r) => r?.approved);
   if (e) return { ...at(e), tone: 'evidence', text: `${e.id} ${e.title} is ${e.status.toLowerCase()} but has no proof yet. Add a commit, test or release link.`, cmd: `pbi req link ${e.id} --project ${quoted(e.project)} --commit ...` };
   const extra = projects.flatMap((p) => p.additional.map((r) => ({ ...r, project: p.name })));
-  const v = [...all, ...extra].filter((r) => r.status === 'Completed' && r.client_visible && Date.now() - Date.parse(`${r.updated}T00:00:00`) < 7 * 864e5);
+  const v = [...all, ...extra].filter((r) => r.status === 'Completed' && r.client_visible && !r.goesTo && Date.now() - Date.parse(`${r.updated}T00:00:00`) < 7 * 864e5);
   // REQ ids restart in each project: name the project when the changes span more than one.
   const many = new Set(v.map((r) => r.project)).size > 1;
   const ids = v.slice(0, 3).map((r) => (many ? `${r.project}: ` : '') + (r.additional ? r.title : r.id)).join(', ');
-  if (v.length) return { tone: 'visible', text: client ? `${v.length} change${v.length > 1 ? 's' : ''} finished this week change${v.length > 1 ? '' : 's'} what you see: ${v.slice(0, 3).map((r) => (r.additional ? r.title : r.id)).join(', ')}.` : `${v.length} change${v.length > 1 ? 's' : ''} finished this week touch what the client sees (${ids}). Mention them in your next update.` };
+  if (v.length) return { tone: 'visible', count: v.length, text: client ? `${v.length} change${v.length > 1 ? 's' : ''} finished this week change${v.length > 1 ? '' : 's'} what you see: ${v.slice(0, 3).map((r) => (r.additional ? r.title : r.id)).join(', ')}.` : `${v.length} change${v.length > 1 ? 's' : ''} finished this week touch what the client sees (${ids}). Mention them in your next update.` };
   const rank = (r) => ['Must', 'Should', '', 'Could', "Won't"].indexOf(r.priority);
   const t = client ? undefined : all.filter((r) => r.open && !r.hold && ['New', 'Under Analysis', 'Approved'].includes(r.status)).sort((x, y) => x.question - y.question || rank(x) - rank(y))[0];
   if (t && !all.some((r) => r.status === 'In Progress')) return { ...at(t), tone: 'start', text: `${t.id} ${t.title} is next on the list.` };
@@ -182,12 +242,15 @@ export function bandSummary(root) {
 
 export function boardData(root, o = {}) {
   const projects = listProjects(root).map((p) => projectData(root, p, Boolean(o.client)));
+  const next = nextAction(projects, Boolean(o.client));
+  const nexts = projects.map((p) => nextAction([p], Boolean(o.client)));
+  if (o.client) for (const p of projects) for (const r of [...p.reqs, ...p.additional]) delete r.goesTo;
   const touched = o.client ? new Map() : touchedBy(root);
   const sessions = o.client ? [] : readLedger(localLedger(root)).map((s) => ({ ...s, reqs_touched: [...(touched.get(s.key) ?? [])].join(', ') || s.reqs_touched }));
   return {
     kind: 'workspace', client: Boolean(o.client), generated: new Date().toISOString(), workspace: basename(root),
     level: o.client ? '' : getLevel(root), summary: boardSummary(root), chainOk: projects.every((p) => p.chainOk),
-    next: nextAction(projects, Boolean(o.client)), projects: projects.map((p) => ({ ...p, next: nextAction([p], Boolean(o.client)) })), sessions,
+    next, projects: projects.map((p, i) => ({ ...p, next: nexts[i] })), sessions,
     facts: o.client ? [] : recentFacts(root),
   };
 }
