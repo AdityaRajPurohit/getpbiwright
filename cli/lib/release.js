@@ -98,12 +98,14 @@ export function listReleases(root, project) {
   return readdirSync(dir).filter((f) => REL_FILE.test(f)).sort((a, b) => Number(a.match(REL_FILE)[1]) - Number(b.match(REL_FILE)[1]))
     .map((f) => parseReq(readText(join(dir, f))).meta)
     .filter((m) => m.id) // an empty file is an id being claimed right now
-    .map((m) => ({ id: m.id, at: m.recorded ?? '', date: m.date ?? '', stage: m.stage ?? '', workspaceId: m.workspace_id ?? '', reports: parseList(m.reports), reqs: parseList(m.reqs),
+    .map((m) => ({ id: m.id, at: m.recorded ?? '', date: m.date ?? '', stage: m.stage ?? '', workspace: m.workspace ?? '', workspaceId: m.workspace_id ?? '', reports: parseList(m.reports), reqs: parseList(m.reqs),
       items: parseList(m.items), commit: m.commit ?? '', method: m.method ?? '', result: m.result ?? '', note: m.note ?? '' }));
 }
 
-// A stage that was renamed keeps its releases when the workspace ID says it is the same place.
-const inStage = (rel, stage) => (rel.workspaceId && stage.workspaceId ? rel.workspaceId === stage.workspaceId : lc(rel.stage) === lc(stage.name));
+// A renamed stage keeps its releases when the workspace ID says it is the same place. Without both IDs the stage and the
+// workspace must have the same names: a stage that was pointed at another workspace starts empty.
+const inStage = (rel, stage) => (rel.workspaceId && stage.workspaceId ? rel.workspaceId === stage.workspaceId
+  : lc(rel.stage) === lc(stage.name) && lc(rel.workspace) === lc(stage.workspace));
 
 // Everything needed to say what is finished and where it is live.
 function facts(root, project) {
@@ -187,8 +189,12 @@ export function addRelease(root, o) {
     const note = oneLine(o.note, 'the note');
     const f = facts(root, project);
     const names = namesOf(project, f.reports, o.reports);
-    const known = new Set(f.all.map((r) => r.meta.id));
-    for (const id of o.reqs ?? []) if (!known.has(id)) throw new Error(`no such requirement: ${id}`);
+    for (const id of o.reqs ?? []) {
+      const r = f.all.find((x) => x.meta.id === id);
+      if (!r) throw new Error(`no such requirement: ${id}`);
+      const on = reportsOf(r, f.reports);
+      if (on.length && !on.some((n) => names.includes(n))) throw new Error(`${id} is about ${on.join(', ')}, not ${names.join(', ')}`);
+    }
     const reqs = o.reqs ?? f.done.filter((r) => onReports(f, r, names) && !isLive(f, r, stage) && (method !== 'pipeline' || isLive(f, r, before))).map((r) => r.meta.id);
     // A pipeline copies what the stage before it holds, which may not be what is on disk now.
     const onDisk = method === 'pipeline' ? [] : f.reports.filter((r) => names.includes(r.name));
@@ -255,7 +261,7 @@ export function checkRelease(root, o) {
   if (!mine.length) warnings.push('no report folder (PBIP) in this project: fields, the model and other reports were not checked');
   for (const r of mine) {
     const broken = brokenFields(root, project, r);
-    if (!broken) warnings.push(`${r.name} reads a model that is not in this folder: its fields were not checked`);
+    if (!broken) warnings.push(`${r.name} reads a model that is not in this folder as TMDL: its fields were not checked`);
     for (const b of broken ?? []) blockers.push(`${r.name}, ${b.page}: ${b.field} is not in the model`);
   }
   for (const model of new Set(mine.map((r) => r.model).filter((m) => m && existsSync(join(dir, m))))) {
@@ -280,7 +286,7 @@ export function checkRelease(root, o) {
   return { ok: !blockers.length, stage: stage.name, reports: names, blockers, warnings, reqs: out.map((r) => r.meta.id) };
 }
 
-/** Text for the client: what changed in one release, in their words. No ids, settings or internal work. */
+/** Text for the client: what changed in one release, in their words. No ids, stages, settings or internal work. */
 export function releaseNotes(root, { project, id }) {
   const p = resolveProject(root, project);
   const good = listReleases(root, p).filter((r) => r.result !== 'failed' && r.method !== 'baseline');
@@ -289,7 +295,7 @@ export function releaseNotes(root, { project, id }) {
   if (rel.result === 'failed') throw new Error(`${rel.id} failed: there is nothing to tell the client`);
   const { all, work } = facts(root, p);
   const titles = all.filter((r) => rel.reqs.includes(r.meta.id) && seenByClient(r, work)).map((r) => r.meta.title);
-  return `# ${rel.reports.join(', ')}: what changed\n\nPublished to ${rel.stage} on ${rel.date}.\n\n${titles.length ? titles.map((t) => `- ${t}`).join('\n') : 'No visible changes: maintenance only.'}\n`;
+  return `# ${rel.reports.join(', ')}: what changed\n\nPublished on ${rel.date}.\n\n${titles.length ? titles.map((t) => `- ${t}`).join('\n') : 'No visible changes: maintenance only.'}\n`;
 }
 
 /** Marks a stage as already holding the reports, so work finished before the setup does not show as waiting. */

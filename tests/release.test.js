@@ -152,6 +152,8 @@ test('a request on two reports is live when both are published', () => {
   const a = done(root, 'New logo', 'Overview, Finance');
   add(root, 'Live', ['Overview']);
   assert.deepEqual(waiting(root).Live, [a]);
+  const other = done(root, 'Cost page', 'Finance');
+  assert.throws(() => add(root, 'Live', ['Overview'], { reqs: [other] }), new RegExp(`${other} is about Finance, not Overview`));
   add(root, 'Live', ['Finance']);
   assert.deepEqual(waiting(root).Live, []);
 });
@@ -192,14 +194,21 @@ test('notes hold client-visible titles only', () => {
   logReq(root, { title: 'Tidied folders', report: 'Overview', set: { client_visible: 'no' } });
   add(root, 'Live', ['Overview'], { note: 'rushed before the board meeting' });
   const text = releaseNotes(root, {});
-  assert.match(text, /^# Overview: what changed\n\nPublished to Live on \d{4}-\d\d-\d\d\.\n\n- Margin card\n$/);
+  assert.match(text, /^# Overview: what changed\n\nPublished on \d{4}-\d\d-\d\d\.\n\n- Margin card\n$/);
 });
 
 test('a stage renamed with the same workspace ID keeps its history', () => {
   const root = project([stage('Live', 1)]);
   add(root, 'Live', ['Overview']);
   savePublish(root, 'Sales', { stages: [stage('Production', 1)] });
-  assert.equal(stageState(root, 'Sales').reports.find((r) => r.name === 'Overview').at.Production.state, 'recorded');
+  const at = () => stageState(root, 'Sales').reports.find((r) => r.name === 'Overview').at.Production;
+  assert.equal(at().state, 'recorded');
+  // The same stage name on another workspace has nothing yet, with or without an ID.
+  savePublish(root, 'Sales', { stages: [{ name: 'Production', workspace: 'Elsewhere' }] });
+  assert.equal(at().state, 'unknown');
+  add(root, 'Production', ['Overview']);
+  savePublish(root, 'Sales', { stages: [{ name: 'Production', workspace: 'Elsewhere', workspaceId: guid(7) }] });
+  assert.equal(at().state, 'recorded');
 });
 
 test('pbi release: setup, check, add, list and notes', async () => {
