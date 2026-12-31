@@ -1,0 +1,6 @@
+table Sales
+	measure Revenue = SUM(Sales[Amount])
+	measure Margin = [Revenue] * 0.2
+	measure 'Margin %' = DIVIDE([Margin], [Revenue])
+	column Amount
+		dataType: double

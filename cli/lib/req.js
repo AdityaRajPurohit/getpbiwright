@@ -585,7 +585,7 @@ export function buildDashboard(root, project) {
   return text;
 }
 
-export const EXPORT_COLUMNS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'kind', 'objects', 'client_visible', 'hold', 'source', 'external_ref', 'external_url',
+export const EXPORT_COLUMNS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'kind', 'report', 'objects', 'client_visible', 'hold', 'source', 'external_ref', 'external_url',
   'created', 'updated', 'evidence', ...RELATIONS, ...TRACE, 'impact', 'type'];
 
 // Report only: generated from the REQ files, never imported back.

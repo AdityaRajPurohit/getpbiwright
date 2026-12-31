@@ -4,8 +4,9 @@ import { readdirSync, readFileSync, existsSync, copyFileSync, rmSync, mkdirSync,
 import { join, basename, dirname, extname, resolve, relative } from 'node:path';
 import { parseCsv, readXlsx } from './table.js';
 import {
-  resolveProject, reqDir, listReqs, addReq, changeReq, appendEvent, findByExternalRef, hasSecret, sha256, refreshViews, withProjectLock,
+  resolveProject, reqDir, listReqs, addReq, changeReq, setReport, appendEvent, findByExternalRef, hasSecret, sha256, refreshViews, withProjectLock,
 } from './req.js';
+import { checkReport } from './reports.js';
 
 export const IMPORT_EXT = ['.md', '.txt', '.csv', '.xlsx'];
 const ALIASES = {
@@ -14,6 +15,7 @@ const ALIASES = {
   description: ['description', 'details', 'body', 'user story', 'story', 'request'],
   url: ['url', 'link', 'external url', 'web url'],
   acceptance: ['acceptance criteria', 'acceptance', 'ac'],
+  report: ['report', 'report name'],
 };
 const norm = (s) => String(s ?? '').replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '').trim();
 const fieldOf = (header) => {
@@ -124,6 +126,8 @@ export function planImport(root, { project, file }) {
     for (const item of items) {
       n++;
       const c = classify(item, reqs, seen);
+      // Another tool's Report column can hold anything: a name that is not a report here never stops an import.
+      if (item.report) try { item.report = checkReport(root, project, item.report); } catch { item.reportMissing = shorten(item.report); item.report = ''; }
       if (item.external_ref && !seen.has(item.external_ref.toLowerCase())) seen.set(item.external_ref.toLowerCase(), n);
       out.push({ n, item, ...c });
     }
@@ -140,7 +144,7 @@ export function formatPlan(root, { project, plan }) {
     for (const p of f.items) {
       const what = { new: 'new', duplicate: `duplicate${p.target ? ` of ${p.target}` : ''}`, change: `change to ${p.target}`,
         'possible-duplicate': `possible duplicate of ${p.target}`, refused: 'refused' }[p.kind];
-      const extra = [p.note, p.related?.length ? `related: ${p.related.join(', ')} (enhances/modifies/conflicts?)` : ''].filter(Boolean).join('; ');
+      const extra = [p.item.reportMissing && `report "${p.item.reportMissing}" not found in ${project}, left empty`, p.note, p.related?.length ? `related: ${p.related.join(', ')} (enhances/modifies/conflicts?)` : ''].filter(Boolean).join('; ');
       lines.push(`  [${p.n}] ${what}: ${p.item.title}${p.item.external_ref ? ` (${p.item.external_ref})` : ''}${extra ? `: ${extra}` : ''}`);
     }
   }
@@ -160,6 +164,7 @@ function applyLocked(root, o) {
   const planned = planImport(root, o);
   const { project } = planned;
   const dir = reqDir(root, project);
+  const reqs = listReqs(dir);
   const inbox = join(dir, 'inbox');
   const results = [];
   for (const f of planned.plan) {
@@ -171,13 +176,15 @@ function applyLocked(root, o) {
       const common = { project, session: o.session, actor: o.actor, source, noRefresh: true };
       if (p.kind === 'new' || (p.kind === 'possible-duplicate' && o.includePossible)) {
         const r = addReq(root, { ...common, title: p.item.title, original: p.item.original, acceptance: p.item.acceptance,
-          external_ref: p.item.external_ref, external_url: p.item.url, reason: `imported from ${basename(f.file)}` });
+          external_ref: p.item.external_ref, external_url: p.item.url, report: p.item.report, reason: `imported from ${basename(f.file)}` });
         done.push(`new ${r.id}`);
       } else if (p.kind === 'change') {
         const r = changeReq(root, { ...common, id: p.target, original: p.item.original,
           ...(p.item.acceptance ? { acceptance: p.item.acceptance } : {}),
           reason: `re-import of ${p.item.external_ref} from ${basename(f.file)}: text changed` });
         done.push(`change ${r.id} v${r.version}`);
+        const current = reqs.find((q) => q.meta.id === r.id)?.meta.report ?? '';
+        if (p.item.report && p.item.report !== current) setReport(root, { ...common, id: r.id, report: p.item.report });
       } else if (p.kind === 'duplicate') done.push(`duplicate${p.target ? ` ${p.target}` : ''} skipped`);
       else if (p.kind === 'possible-duplicate') { done.push(`possible duplicate of ${p.target} skipped`); skippedPossible = true; }
       else done.push(`[${p.n}] refused`);
