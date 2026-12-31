@@ -135,7 +135,7 @@ pbi release add --stage Prod --report Overview
 
 `pbi release list` shows what is where, and `pbi release notes` writes what changed in words for the client.
 
-**The guard (Claude Code only).** In a getPbiWright workspace, Claude Code asks you before a Fabric tool, the modeling MCP, `fab`, `az rest` or a web call changes something in a Power BI workspace. It reads the command, not what is inside a script file, so a script can get past it. Other AI tools have only the written rule.
+**The guard (Claude Code only).** In a getPbiWright workspace, Claude Code asks you before a Fabric tool, `fab`, `az rest` or another shell command changes something in a Power BI workspace. It also asks before the modeling MCP connects to a model in a workspace or deploys one. Once you allow that connection, edits to that model are live and it does not ask for each one. It reads the command, not what is inside a script file, so a script can get past it. Other AI tools have only the written rule.
 
 **Good to know**
 - With only a `.pbix` you can record publishes, but `check` and `pbi uses` need a Power BI project. In Desktop: File, Save as, Power BI project files (`.pbip`).
