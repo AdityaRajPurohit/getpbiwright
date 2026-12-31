@@ -2,7 +2,7 @@
 
 Versions before 0.5.0 are in the git history.
 
-## 0.5.0 (not released yet)
+## 0.5.0 (2026-12-31)
 
 To upgrade, run `npm i -g getpbiwright`, then `pbi update` in your workspace. `pbi update` refreshes the rules and skills it manages. Your requirements, notes and knowledge base are not converted, and publish stages and report names are optional.
 

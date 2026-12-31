@@ -95,6 +95,6 @@
 
 - [ ] State the guard's limits, the `.pbix` route and the Pro-only route. Run `npm test` and `node scripts/smoke.js`. Commit `docs: reports, releases and the guard`.
 
-### Task 7: Read-back (only after the workspace test)
+### Task 7: Read-back (moved to 0.6.0 on 2026-12-31: the workspace test has not happened yet)
 
 - [ ] With the user's throwaway workspace: publish, export, publish, export, compare. If stable, add `pbi release verify`; if not, move it to 0.6.0 and say so in STATUS.md.
