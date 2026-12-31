@@ -1,6 +1,6 @@
 {
   "name": "getpbiwright",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Makes your AI agent work like a senior Power BI developer: lean rules, a private knowledge base, a model audit, requirements and a live board. For Claude Code, Codex, Cursor, Copilot, Gemini CLI and more.",
   "keywords": ["power-bi", "powerbi", "dax", "tmdl", "pbip", "semantic-model", "microsoft-fabric", "ai-agent", "claude-code", "codex", "cursor", "github-copilot", "gemini-cli", "mcp", "agent-skills", "cli"],
   "homepage": "https://github.com/AdityaRajPurohit/getpbiwright#readme",
