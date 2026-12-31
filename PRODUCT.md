@@ -12,10 +12,10 @@ web
 - Secondary: the consultant's client, who sees a `--client` copy (no sessions, cost or tokens) in a status call or as a screenshot.
 
 ## Product Purpose
-getPbiWright is a lean agent mode for Power BI work: rules, hooks, a `pbi` CLI and a requirements registry. The board shows delivery state for one workspace (which requirements are open, blocked, awaiting approval or missing evidence; what was done this week and what the client can see of it; which model objects each requirement touches). A global board shows sessions, time and cost across workspaces. Success means the consultant always knows the next action and can show a client a defensible, traceable status.
+getPbiWright is a lean agent mode for Power BI work: rules, hooks, a `pbi` CLI and a requirements registry. The board shows delivery state for one workspace (which requirements are open, blocked, ready to check or publish, or missing evidence; what was done this week and what the client can see of it; which model objects each requirement touches). A global board shows sessions, time and cost across workspaces. Success means the consultant always knows the next action and can show a client a defensible, traceable status.
 
 ## Positioning
-Requirements, fixes and model objects are traced in one hash-chained audit log that the agent keeps up as a side effect of the work. Work is work: one list, one rule. Approval and evidence are optional; the board shows what is missing and never blocks. Work that changes something the client sees is flagged.
+Requirements, fixes and model objects are traced in one hash-chained audit log that the agent keeps up as a side effect of the work. What someone asked for, the work done for it and additional works are kept apart. Approval and evidence are optional; the board shows what is missing and never blocks. Work that changes something the client sees is flagged.
 
 ## Operating Context
 - Generated locally by `pbi board` or by the Claude Code band after every turn. `pbi board --open` (and the band's Board button) opens the live board: a small server on 127.0.0.1 only, so the page can save. Without it the same page opens from disk as a read-only snapshot. Both work offline: no CDN, no external fonts, nothing leaves the computer.
@@ -36,7 +36,7 @@ No real client data may appear in the repository, fixtures or screenshots. Use s
 
 ## Product Principles
 1. One next action beats a wall of numbers.
-2. One stream of work: everything is logged the same way; missing proof is shown, never blocking.
+2. Requests first: work done for a request sits inside it, Additional Works have their own section, internal work stays off the board. Missing proof is shown, never blocking.
 3. Client data stays on the machine; anything shared or global is count-only.
 4. Plain words over registry jargon: hold, change_state and audit chain each get a one-line meaning.
 

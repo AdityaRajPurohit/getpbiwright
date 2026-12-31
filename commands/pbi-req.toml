@@ -15,7 +15,8 @@ Requirements live in `projects/<P>/requirements/`. One `REQ-###.md` per requirem
    The session id is in the SessionStart line. Add `--approved --evidence "<the user's words>"` only when the user explicitly approved the wording.
 5. When add or change sets modifies, supersedes or conflicts_with, pbi creates `impact/IMPACT-###.md` and says so. Show it to the user. Add model/report objects only when the user names them: `pbi req impact IMPACT-### --objects "Sales[Margin], Overview page"`. The decision is the user's: `pbi req impact IMPACT-### --decision "<their words>"`. A decision never approves the change.
 6. Status: `pbi req status REQ-x "In Progress"`. Approved needs `--evidence` (the user's explicit approval). Other statuses take `--evidence` when you have it (commit, PR, test result); never invent status or evidence. Link work with `pbi req link REQ-x --pr <url> --commit <sha>`.
-   Work already done that nobody asked for first (a fix, a refactor): `pbi req log "<what and why>" --kind fix --objects "Sales[Margin]"` records it as Completed in one step.
+   Report or model work already done: `pbi req log "<what and why>" --for REQ-x --kind fix --objects "Sales[Margin]"` records it in one step, inside that request. Leave out `--for` when nobody asked for it (a wider filter, a tidier page): it is listed under Additional Works. Never log effort sheets, notes, documents or scripts.
+   Put questions for the user under `Open questions:` in the Interpretation, one `- ` line each; when answered, start the line with `- Resolved`. The board lists requests with an open question last.
 7. Run `pbi req validate` and reply with one line: what was captured (REQ ids) and the next action.
 
 Never store credentials or tokens in a requirement, a draft or the audit log."""

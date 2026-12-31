@@ -1,6 +1,9 @@
 export type Summary = {
   total: number
   open: number
+  todo?: number
+  check?: number
+  additionalWeek?: number
   awaiting: number
   blocked: number
   missingEvidence: number

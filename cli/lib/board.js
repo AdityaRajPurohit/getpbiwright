@@ -8,7 +8,7 @@ import { parseCsv, toCsv } from './table.js';
 import { getLevel } from './state.js';
 import { listFacts } from './kb.js';
 import {
-  listProjects, reqDir, projectDir, relationText, dashboardData, boardSummary, listImpacts, readAudit, verifyAudit, splitList, CLOSED, TRACE,
+  listProjects, reqDir, projectDir, relationText, dashboardData, boardSummary, listImpacts, readAudit, verifyAudit, splitList, seenByClient, CLOSED, TRACE,
 } from './req.js';
 
 export const LEDGER_COLS = ['key', 'started', 'workspace', 'project', 'name', 'wall_min', 'agent_min', 'turns', 'cost_usd',
@@ -67,34 +67,42 @@ function projectData(root, p, client = false) {
     activity[k] = (activity[k] ?? 0) + 1;
   }
   const blocked = new Map(d.blocked.map((b) => [b.r.meta.id, b.why]));
-  const reqs = d.reqs.map(({ meta: m, sections, history }) => ({
+  const part = (id) => d.work.get(id) ?? [];
+  const row = ({ meta: m, sections, history }) => ({
     id: m.id, title: m.title, status: m.status, priority: m.priority ?? '', kind: m.kind ?? '',
     hold: m.hold ?? '', blockedWhy: blocked.get(m.id) ?? '', approved: m.change_state === 'approved', evidence: m.evidence ?? '',
     trace: Object.fromEntries(TRACE.map((k) => [k, m[k] ?? ''])), created: m.created, updated: m.updated,
-    objects: [...new Set([...splitList(m.objects), ...impacts.filter((i) => i.req === m.id).flatMap((i) => i.objects)])],
-    client_visible: m.client_visible === 'yes', open: !CLOSED.has(m.status), hasAcceptance: Boolean(sections['Acceptance criteria']),
+    objects: [...new Set([...splitList(m.objects), ...part(m.id).flatMap((w) => splitList(w.meta.objects)), ...impacts.filter((i) => i.req === m.id).flatMap((i) => i.objects)])],
+    client_visible: seenByClient({ meta: m }, d.work), open: !CLOSED.has(m.status), hasAcceptance: Boolean(sections['Acceptance criteria']),
     // The words, history and relations stay out of the client copy.
     ...(client ? {} : {
       version: m.version, source: m.source ?? '', external_ref: m.external_ref ?? '', external_url: /^https?:\/\//i.test(m.external_url ?? '') ? m.external_url : '',
       original: sections['Original request'], interpretation: sections['Interpretation (AI)'], acceptance: sections['Acceptance criteria'],
       history, relations: relationText(m), holdReason: holdReason(m.hold, history),
+      question: hasQuestion(sections['Interpretation (AI)']), work: part(m.id).map((w) => ({ id: w.meta.id, title: w.meta.title, updated: w.meta.updated })),
     }),
-  }));
+  });
+  const reqs = d.reqs.map(row);
+  // The client copy shows additional work only when it is marked as something the client sees.
+  const additional = d.additional.filter((r) => !client || r.meta.client_visible === 'yes').map((r) => ({ ...row(r), additional: true }));
   return {
-    name: p, reqs, impacts, activity, chainOk: verifyAudit(reqDir(root, p)).length === 0,
-    awaiting: d.awaiting.map((r) => r.meta.id), noEvidence: d.noEvidence.map((r) => r.meta.id),
+    name: p, reqs, additional, impacts: client ? impacts.filter((i) => reqs.some((r) => r.id === i.req)) : impacts, activity, chainOk: verifyAudit(reqDir(root, p)).length === 0,
+    awaiting: d.awaiting.map((r) => r.meta.id), check: d.check.map((r) => r.meta.id), noEvidence: d.noEvidence.map((r) => r.meta.id),
     pendingImpact: d.pendingImpact, conflicts: d.conflicts.map((r) => r.meta.id),
     ...(client ? {} : { inbox: d.inbox, nextStep: note(root, p, 'Next step') }),
   };
 }
+
+// A question the agent wrote under "Open questions:" in its interpretation and nobody has answered ("- Resolved ..." is answered).
+const hasQuestion = (text) => (String(text).split(/^open questions:[ \t]*$/im)[1] ?? '').trimStart().split('\n').some((l) => /^- (?!resolved\b)/i.test(l));
 
 const quoted = (s) => (/[^\w.-]/.test(s) ? `"${s}"` : s);
 
 // The reason given when the current hold was set; it lives in the history line.
 const holdReason = (hold, history) => (hold ? [...String(history).matchAll(/hold → (\w+)(?:: (.+))?$/gm)].at(-1)?.[2] ?? '' : '');
 
-// The single most urgent thing, in this order: broken audit chain, blocked, awaiting approval, missing evidence,
-// client-visible work finished this week. The client view says it to the client.
+// The single most urgent thing, in this order: broken audit chain, blocked, changed after a yes, built and waiting to be
+// checked or published, missing evidence, client-visible work finished this week, the next request to start. The client view says it to the client.
 function nextAction(projects, client = false) {
   const all = projects.flatMap((p) => p.reqs.map((r) => ({ ...r, project: p.name })));
   const bad = projects.find((p) => !p.chainOk);
@@ -105,15 +113,21 @@ function nextAction(projects, client = false) {
   const at = (r) => ({ id: r.id, project: r.project, title: r.title });
   if (b) return { ...at(b), tone: 'blocked', text: client ? `${b.id} ${b.title} is on hold${why === 'blocked' ? '' : ` (${why})`}.` : `${b.id} ${b.title} is blocked${why === 'blocked' ? '' : ` (${why})`}. Unblock it or tell the client.` };
   const a = projects.flatMap((p) => p.awaiting.map((id) => all.find((r) => r.id === id && r.project === p.name)))[0];
-  if (a) return { ...at(a), tone: 'waiting', text: client ? `${a.id} ${a.title} waits for your approval.` : `${a.id} ${a.title} is waiting for a yes. Ask the client, then record who agreed and when.`, cmd: `pbi req approve ${a.id} --project ${quoted(a.project)} --evidence "..."` };
+  if (a) return { ...at(a), tone: 'waiting', text: client ? `${a.id} ${a.title} waits for your approval.` : `${a.id} ${a.title} changed after it was approved. Ask the client, then record who agreed and when.`, cmd: `pbi req approve ${a.id} --project ${quoted(a.project)} --evidence "..."` };
+  const k = client ? undefined : all.filter((r) => r.open && !r.hold && ['Implemented', 'Tested'].includes(r.status)).sort((x, y) => (x.status === 'Tested' ? 0 : 1) - (y.status === 'Tested' ? 0 : 1))[0];
+  if (k) return { ...at(k), tone: k.status === 'Tested' ? 'publish' : 'check', text: k.status === 'Tested' ? `${k.id} ${k.title} is tested. Publish it, then mark it completed.` : `${k.id} ${k.title} is built. Check it, then publish it.` };
   // Only approved work: a quick fix logged after the fact has no proof by design and must not crowd this line.
   const e = client ? undefined : projects.flatMap((p) => p.noEvidence.map((id) => all.find((r) => r.id === id && r.project === p.name))).find((r) => r?.approved);
   if (e) return { ...at(e), tone: 'evidence', text: `${e.id} ${e.title} is ${e.status.toLowerCase()} but has no proof yet. Add a commit, test or release link.`, cmd: `pbi req link ${e.id} --project ${quoted(e.project)} --commit ...` };
-  const v = all.filter((r) => r.status === 'Completed' && r.client_visible && Date.now() - Date.parse(`${r.updated}T00:00:00`) < 7 * 864e5);
+  const extra = projects.flatMap((p) => p.additional.map((r) => ({ ...r, project: p.name })));
+  const v = [...all, ...extra].filter((r) => r.status === 'Completed' && r.client_visible && Date.now() - Date.parse(`${r.updated}T00:00:00`) < 7 * 864e5);
   // REQ ids restart in each project: name the project when the changes span more than one.
   const many = new Set(v.map((r) => r.project)).size > 1;
-  const ids = v.slice(0, 3).map((r) => (many ? `${r.project} ${r.id}` : r.id)).join(', ');
-  if (v.length) return { tone: 'visible', text: client ? `${v.length} change${v.length > 1 ? 's' : ''} finished this week change${v.length > 1 ? '' : 's'} what you see: ${v.slice(0, 3).map((r) => r.id).join(', ')}.` : `${v.length} change${v.length > 1 ? 's' : ''} finished this week touch what the client sees (${ids}). Mention them in your next update.` };
+  const ids = v.slice(0, 3).map((r) => (many ? `${r.project}: ` : '') + (r.additional ? r.title : r.id)).join(', ');
+  if (v.length) return { tone: 'visible', text: client ? `${v.length} change${v.length > 1 ? 's' : ''} finished this week change${v.length > 1 ? '' : 's'} what you see: ${v.slice(0, 3).map((r) => (r.additional ? r.title : r.id)).join(', ')}.` : `${v.length} change${v.length > 1 ? 's' : ''} finished this week touch what the client sees (${ids}). Mention them in your next update.` };
+  const rank = (r) => ['Must', 'Should', '', 'Could', "Won't"].indexOf(r.priority);
+  const t = client ? undefined : all.filter((r) => r.open && !r.hold && ['New', 'Under Analysis', 'Approved'].includes(r.status)).sort((x, y) => x.question - y.question || rank(x) - rank(y))[0];
+  if (t && !all.some((r) => r.status === 'In Progress')) return { ...at(t), tone: 'start', text: `${t.id} ${t.title} is next on the list.` };
   return { tone: 'clear', text: client ? 'Nothing is waiting on you.' : 'Nothing needs you right now.' };
 }
 

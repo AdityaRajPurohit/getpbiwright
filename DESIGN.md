@@ -139,7 +139,7 @@ components:
 
 **Creative North Star: "The Delivery Line"**
 
-The board answers "what now?" first. One sentence names the next thing and carries its button. Under it, one teal line of eight stations shows where all work stands and filters it. Then the work itself, grouped by what it needs from the reader: Needs you, Blocked, In progress, Ready to start, Done this week, Later, Earlier. Work is work: there is no client or developer line, list or count.
+The board answers "what now?" first. One sentence names the next thing and carries its button. Under it, one teal line of eight stations shows where all work stands and filters it. Then the work itself, grouped by what it needs from the reader: Needs you, Blocked, In progress, To do, Done this week, Additional Works, Later, Earlier. The line and the counts hold requests only. Additional Works (changes nobody asked for) show no id.
 
 It is a working instrument, dense and quiet: flat white panels on a cool ground, hairline rules, one sans for words and one tabular monospace for every count, id, date and cost. Everything else (matrices, proof, activity, sessions, model health) sits on a second tab, Insights.
 

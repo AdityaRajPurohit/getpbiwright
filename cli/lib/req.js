@@ -167,6 +167,28 @@ export function allocateId(dir, prefix = 'REQ') {
   }
 }
 
+// ---------- requests, and the work done on them ----------
+
+// Every record is a REQ file, but only what someone asked for is a request. Work logged after the fact (source: log) is
+// part of a request (related_to, or for older logs the ids named in its title), additional (nobody asked for it), or
+// internal (client_visible: no and not tied to a request with --for; an id in its title is not enough). Worked out when read, so older workspaces need no migration.
+export function splitWork(all) {
+  const requests = all.filter((r) => r.meta.source !== 'log');
+  const ids = new Set(requests.map((r) => r.meta.id));
+  const work = new Map(), additional = [], internal = [];
+  for (const r of all) {
+    if (r.meta.source !== 'log') continue;
+    const named = splitList(r.meta.related_to);
+    const parents = [...new Set(named.length ? named : r.meta.client_visible === 'no' ? [] : String(r.meta.title).match(/\bREQ-\d{3,}\b/g) ?? [])].filter((id) => ids.has(id));
+    if (parents.length) for (const id of parents) work.set(id, [...(work.get(id) ?? []), r]);
+    else (r.meta.client_visible === 'no' ? internal : additional).push(r);
+  }
+  return { requests, work, additional, internal };
+}
+
+// A change made after a yes needs a new one. A clarification of something nobody approved yet does not.
+export const needsNewYes = (r) => r.meta.change_state !== 'approved' && /^### v\d+ \([^)]*, approved\), replaced by /m.test(r.history);
+
 // ---------- audit log ----------
 
 const auditPath = (dir) => join(dir, 'audit.jsonl');
@@ -473,7 +495,7 @@ export function relationText(meta) {
 
 export function buildIndex(root, project) {
   const dir = reqDir(root, project);
-  const reqs = listReqs(dir);
+  const { requests: reqs, work, additional, internal } = splitWork(listReqs(dir));
   const open = reqs.filter((r) => !CLOSED.has(r.meta.status)).length;
   const lines = [`# Requirements index: ${project}`, '', GEN('pbi req index'), '', `${reqs.length} requirements · ${open} open`, ''];
   if (reqs.length) {
@@ -481,6 +503,13 @@ export function buildIndex(root, project) {
     for (const { meta: m, file } of reqs)
       lines.push(`| [${m.id}](${file}) | ${cell(m.title)} | ${cell(m.status)}${m.hold ? ` (${m.hold})` : ''} | ${cell(m.version)} | ${cell(m.change_state)} | ${cell(relationText(m))} | ${cell(m.external_ref)} |`);
   }
+  const logged = (title, rows) => { if (rows.length) lines.push('', `## ${title}`, '', ...rows); };
+  const entry = ({ meta: m, file }, extra = '') => `- [${m.id}](${file}) ${m.title}${extra}`;
+  const parents = new Map();
+  for (const [id, rs] of work) for (const r of rs) parents.set(r, [...(parents.get(r) ?? []), id]);
+  logged('Work on requirements', [...parents].map(([r, ids]) => entry(r, ` (for ${ids.join(', ')})`)));
+  logged('Additional Works', additional.map((r) => entry(r)));
+  logged('Internal (not on the board)', internal.map((r) => entry(r)));
   const text = lines.join('\n') + '\n';
   writeText(join(dir, 'INDEX.md'), text);
   return text;
@@ -496,8 +525,9 @@ const daysAgo = (date, n) => { const d = new Date(`${date}T00:00:00`); return !N
 
 export function dashboardData(root, project) {
   const dir = reqDir(root, project);
-  const reqs = listReqs(dir);
-  const byId = new Map(reqs.map((r) => [r.meta.id, r]));
+  const all = listReqs(dir);
+  const { requests: reqs, work, additional, internal } = splitWork(all);
+  const byId = new Map(all.map((r) => [r.meta.id, r]));
   const open = reqs.filter((r) => !CLOSED.has(r.meta.status));
   const impacts = listImpacts(root, project);
   const decided = new Set(impacts.filter((i) => i.meta.decision_state === 'decided').map((i) => i.meta.req));
@@ -506,10 +536,12 @@ export function dashboardData(root, project) {
   const inboxDir = join(dir, 'inbox');
   const lastImport = readAudit(dir).filter((e) => e.type === 'import').at(-1);
   return {
-    reqs,
+    reqs, work, additional, internal,
     counts: STATUSES.map((s) => [s, reqs.filter((r) => r.meta.status === s).length]),
-    // Needs a yes: not started yet, or changed after it was agreed. Work under way without one is not held up.
-    awaiting: open.filter((r) => NOT_STARTED.has(r.meta.status) || (r.meta.change_state !== 'approved' && Number(r.meta.version) > 1)),
+    todo: open.filter((r) => NOT_STARTED.has(r.meta.status) && !needsNewYes(r)),
+    awaiting: open.filter(needsNewYes),
+    // Built: someone has to look at it, publish it or close it.
+    check: open.filter((r) => ['Implemented', 'Tested'].includes(r.meta.status)),
     inProgress: reqs.filter((r) => r.meta.status === 'In Progress'),
     completed: reqs.filter((r) => r.meta.status === 'Completed'),
     blocked: open.filter((r) => r.meta.hold === 'blocked' || unmet(r).length).map((r) => ({ r, why: [r.meta.hold === 'blocked' && 'hold: blocked', unmet(r).length && `waits on ${unmet(r).join(', ')}`].filter(Boolean).join('; ') })),
@@ -533,9 +565,12 @@ export function buildDashboard(root, project) {
   const list = (rows) => (rows.length ? rows : ['- none']);
   const lines = [`# Requirements dashboard: ${project}`, '', GEN('pbi req index'), '',
     '## Counts by status', '', '| Status | Count |', '|---|---|', ...d.counts.map(([s, n]) => `| ${s} | ${n} |`), `| **Total** | ${d.reqs.length} |`, '',
-    '## Awaiting approval', '', ...list(d.awaiting.map((r) => item(r, `, ${r.meta.change_state} v${r.meta.version}`))), '',
+    '## Changed after approval: needs a new yes', '', ...list(d.awaiting.map((r) => item(r, `, v${r.meta.version}`))), '',
+    '## To check or publish', '', ...list(d.check.map((r) => item(r))), '',
+    '## To do', '', ...list(d.todo.map((r) => item(r))), '',
     '## In progress', '', ...list(d.inProgress.map((r) => item(r))), '',
     '## Completed', '', ...list(d.completed.map((r) => item(r, r.meta.pr || r.meta.commit ? `, ${r.meta.pr || r.meta.commit}` : ''))), '',
+    '## Additional Works', '', ...list(d.additional.map((r) => item(r))), '',
     '## Blocked', '', ...list(d.blocked.map(({ r, why }) => item(r, `, ${why}`))), '',
     '## Deferred', '', ...list(d.deferred.map((r) => item(r))), '',
     '## Recently changed (14 days)', '', ...list(d.recent.map((r) => item(r, `, ${r.meta.updated}, v${r.meta.version}`))), '',
@@ -551,13 +586,17 @@ export function buildDashboard(root, project) {
 }
 
 export const EXPORT_COLUMNS = ['id', 'title', 'status', 'version', 'change_state', 'priority', 'kind', 'objects', 'client_visible', 'hold', 'source', 'external_ref', 'external_url',
-  'created', 'updated', 'evidence', ...RELATIONS, ...TRACE, 'impact'];
+  'created', 'updated', 'evidence', ...RELATIONS, ...TRACE, 'impact', 'type'];
 
 // Report only: generated from the REQ files, never imported back.
 export function exportReqs(root, project, format = 'xlsx') {
   project = resolveProject(root, project);
+  const all = listReqs(reqDir(root, project));
+  const { additional, internal } = splitWork(all);
+  const type = (r) => (r.meta.source !== 'log' ? 'Requirement' : additional.includes(r) ? 'Additional Works' : 'Work on a requirement');
+  // Internal work stays out: an export is made to be passed on.
   const rows = [[...EXPORT_COLUMNS, 'original_request', 'acceptance_criteria'],
-    ...listReqs(reqDir(root, project)).map((r) => [...EXPORT_COLUMNS.map((k) => r.meta[k] ?? ''), r.sections['Original request'], r.sections['Acceptance criteria']])];
+    ...all.filter((r) => !internal.includes(r)).map((r) => [...EXPORT_COLUMNS.map((k) => (k === 'type' ? type(r) : r.meta[k] ?? '')), r.sections['Original request'], r.sections['Acceptance criteria']])];
   const rel = join(projectsDirName(root), project, 'requirements', 'export', `requirements.${format}`);
   const out = join(root, rel);
   if (format === 'xlsx') { mkdirSync(join(out, '..'), { recursive: true }); writeFileSync(out, writeXlsx(rows)); }
@@ -568,7 +607,7 @@ export function exportReqs(root, project, format = 'xlsx') {
 
 export function reqSummary(root) {
   let total = 0, open = 0;
-  for (const p of listProjects(root)) for (const r of listReqs(reqDir(root, p))) { total++; if (!CLOSED.has(r.meta.status)) open++; }
+  for (const p of listProjects(root)) for (const r of splitWork(listReqs(reqDir(root, p))).requests) { total++; if (!CLOSED.has(r.meta.status)) open++; }
   return { total, open };
 }
 
@@ -579,27 +618,41 @@ export const clientVisible = (objects) => (/\[|\b(measure|relationship|role|rls|
 // One-shot log of work already done (a fix, a refactor, an improvement): no approval step, straight to Completed.
 export function logReq(root, o) {
   if (!o.title?.trim()) throw new Error('a logged change needs a title: pbi req log "<what you changed>"');
+  const forIds = splitList(o.for);
   return withProjectLock(root, o.project, () => {
+    const dir = reqDir(root, resolveProject(root, o.project));
+    const known = new Set(splitWork(listReqs(dir)).requests.map((r) => r.meta.id));
+    for (const id of forIds) if (!known.has(id)) throw new Error(`no such requirement: ${id} (--for takes the REQ id of what was asked)`);
+    // source marks a log: it is what keeps it apart from requests.
     const r = addReq(root, { ...o, kind: o.kind || 'improve', original: o.original || o.title,
-      set: { ...(o.objects ? { objects: o.objects } : {}), ...(o.set ?? {}) }, source: o.source ?? 'log' });
-    setStatus(root, { ...o, project: r.project, id: r.id, status: 'Completed', reason: o.reason ?? 'logged after the fact' });
-    return { ...r, kind: o.kind || 'improve' };
+      set: { ...(o.objects ? { objects: o.objects } : {}), ...(forIds.length ? { related_to: forIds.join(', ') } : {}), ...(o.set ?? {}) }, source: 'log' });
+    setStatus(root, { ...o, project: r.project, id: r.id, status: 'Completed', reason: o.reason ?? 'logged after the fact', source: 'log' });
+    const s = splitWork(listReqs(dir)), is = (x) => x.meta.id === r.id;
+    const parents = [...s.work].filter(([, w]) => w.some(is)).map(([id]) => id);
+    return { ...r, kind: o.kind || 'improve', parents, type: parents.length ? 'part' : s.internal.some(is) ? 'internal' : 'additional' };
   });
 }
 
+// Does the client see it? The record says so, or work done on it does.
+export const seenByClient = (r, work) => r.meta.client_visible === 'yes' || (work.get(r.meta.id) ?? []).some((w) => w.meta.client_visible === 'yes');
+
 // Counts for the band and the board header. Chain OK = every project's audit.jsonl verifies.
 export function boardSummary(root) {
-  const s = { total: 0, open: 0, awaiting: 0, blocked: 0, missingEvidence: 0, doneWeek: 0, clientVisibleWeek: 0, chainOk: true };
+  const s = { total: 0, open: 0, todo: 0, awaiting: 0, check: 0, blocked: 0, missingEvidence: 0, doneWeek: 0, additionalWeek: 0, clientVisibleWeek: 0, chainOk: true };
   for (const p of listProjects(root)) {
     const d = dashboardData(root, p);
     const week = d.completed.filter((r) => daysAgo(r.meta.updated, 7));
+    const extra = d.additional.filter((r) => daysAgo(r.meta.updated, 7));
     s.total += d.reqs.length;
+    s.todo += d.todo.length;
+    s.check += d.check.length;
+    s.additionalWeek += extra.length;
     s.open += d.reqs.filter((r) => !CLOSED.has(r.meta.status)).length;
     s.awaiting += d.awaiting.length;
     s.blocked += d.blocked.length;
     s.missingEvidence += d.noEvidence.length;
     s.doneWeek += week.length;
-    s.clientVisibleWeek += week.filter((r) => r.meta.client_visible === 'yes').length;
+    s.clientVisibleWeek += [...week, ...extra].filter((r) => seenByClient(r, d.work)).length;
     if (verifyAudit(reqDir(root, p)).length) s.chainOk = false;
   }
   return s;
@@ -632,7 +685,7 @@ function coverage(statement, req) {
 export function captureReport(root, sessionId, statements) {
   const reqs = listProjects(root).flatMap((p) => listReqs(reqDir(root, p)));
   const captured = listProjects(root).flatMap((p) => readAudit(reqDir(root, p)))
-    .filter((e) => e.session === sessionId && (e.type === 'create' || e.type === 'version')).length;
+    .filter((e) => e.session === sessionId && e.source !== 'log' && (e.type === 'create' || e.type === 'version')).length;
   // Coverage per paragraph (two stories in one paste, captured as two REQs, are covered), but at most
   // one entry per message: a story and its acceptance criteria are one thing to capture.
   const missed = [];

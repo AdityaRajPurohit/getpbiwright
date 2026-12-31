@@ -306,10 +306,13 @@ export const register: Register = on => {
     const cost = usage?.cost?.usd
     const facts = [
       `${s.open} open`,
-      s.awaiting > 0 && `${s.awaiting} waiting for a yes`,
+      (s.todo ?? 0) > 0 && `${s.todo} to do`,
+      (s.check ?? 0) > 0 && `${s.check} to check or publish`,
+      s.awaiting > 0 && `${s.awaiting} need a new yes`,
       s.blocked > 0 && `${s.blocked} blocked`,
       s.missingEvidence > 0 && `${s.missingEvidence} without proof`,
       s.doneWeek > 0 && `${s.doneWeek} done this week`,
+      (s.additionalWeek ?? 0) > 0 && `${s.additionalWeek} additional`,
     ].filter(Boolean)
     const session = [usage && elapsed(now - usage.startedAt), cost !== undefined && `${cost.toFixed(2)}`, `${b.turns} ${b.turns === 1 ? 'turn' : 'turns'}`].filter(Boolean)
 

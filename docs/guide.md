@@ -101,7 +101,7 @@ Capture is best-effort. The rules ask the agent to capture, and the hooks remind
 
 `pbi board --open` starts a small server on your own machine and opens the board. Requirements you type there become `REQ-###.md` files in `projects/<P>/requirements/`, status New.
 
-- **Work** shows the one next thing, then work grouped as Needs you, Blocked, In progress, Ready to start, Done this week, Later and Earlier. Click an item for its original words, history, proof and actions.
+- **Work** shows the one next thing, then work grouped as Needs you, Blocked, In progress, To do, Done this week, Additional Works, Later and Earlier. Needs you means: check, publish, decide or answer. Click an item for its original words, history, proof and actions.
 - **Insights** shows model health from the audit, the matrices, recent facts and your sessions.
 - **Safety:** it answers only on 127.0.0.1, with a new secret address each run. It stops after 30 idle minutes. Do not share the address.
 - **No server?** `pbi board` writes the same board as a file. The form then gives you a command to copy instead of a Save button.
@@ -125,7 +125,7 @@ Claude Code only. One row above the prompt shows the thing that needs you most, 
 
 As the context window fills, the row shows `Context NN% full`: amber from 70%, red from 85%. From 70%, Claude also ends each reply with a line asking you to save state and start a new session.
 
-Work already done is logged in one step with `pbi req log "<what and why>" --kind fix --objects "..."`. A change to a measure, column, relationship, role, page or filter counts as client-visible. Add `--client-visible no` when only descriptions or `/// reason:` lines changed.
+Report or model work already done is logged in one step with `pbi req log "<what and why>" --for REQ-x --kind fix --objects "..."` and shows inside that request. Without `--for` it is listed under **Additional Works**: changes nobody asked for, such as aligning filters. With `--client-visible no` and no `--for` it is internal: only in INDEX.md, not on the board, the client copy or the export. Do not log effort sheets, notes or scripts. A change to a measure, column, relationship, role, page or filter counts as client-visible. Add `--client-visible no` when only descriptions or `/// reason:` lines changed.
 
 ## Commands
 

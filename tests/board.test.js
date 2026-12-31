@@ -13,7 +13,7 @@ const ROW = { key: 's1', started: '2026-12-19 10:00', name: 'Fix margin for Cont
   cost_usd: 0.5, tokens_total: 1000, tokens_output: 100, reqs_touched: 'REQ-001', objects_touched: 'Sales[Margin]',
   done: 1, client_visible: 1, validate: 'ok', level: 'full', model: 'opus' };
 
-test('boardData: one stream of work, matrices inputs and the next action', () => {
+test('boardData: requests and additional works apart, matrices inputs and the next action', () => {
   const d = ws();
   addReq(d, { ...STORY, set: { priority: 'Must' } });
   addReq(d, { ...STORY, title: 'Year slicer' });
@@ -22,9 +22,10 @@ test('boardData: one stream of work, matrices inputs and the next action', () =>
   const b = boardData(d, { home: home() });
   const p = b.projects[0];
   assert.equal(p.name, 'Sales');
-  assert.deepEqual(p.reqs.map((r) => [r.id, r.priority, r.kind]), [['REQ-001', 'Must', ''], ['REQ-002', '', ''], ['REQ-003', '', 'fix']]);
-  assert.deepEqual(p.reqs[2].objects, ['Sales[Margin]']);
-  assert.equal(p.reqs[2].client_visible, true);
+  assert.deepEqual(p.reqs.map((r) => [r.id, r.priority, r.kind]), [['REQ-001', 'Must', ''], ['REQ-002', '', '']]);
+  assert.deepEqual(p.additional.map((r) => [r.id, r.kind]), [['REQ-003', 'fix']]);
+  assert.deepEqual(p.additional[0].objects, ['Sales[Margin]']);
+  assert.equal(p.additional[0].client_visible, true);
   assert.equal(b.summary.blocked, 1);
   assert.equal(b.chainOk, true);
   assert.match(b.next.text, /REQ-002/);
@@ -95,10 +96,10 @@ test('next line names the project when visible changes span more than one projec
   logReq(d, { project: 'Ops', title: 'Stock fix', objects: 'Stock[Days]' });
   const b = boardData(d);
   assert.equal(b.next.tone, 'visible');
-  assert.match(b.next.text, /Ops REQ-001, Sales REQ-001|Sales REQ-001, Ops REQ-001/);
+  assert.match(b.next.text, /Ops: Stock fix, Sales: Margin fix/);
   const one = ws(['Sales']);
   logReq(one, { project: 'Sales', title: 'Margin fix', objects: 'Sales[Margin]' });
-  assert.match(boardData(one).next.text, /\(REQ-001\)/);
+  assert.match(boardData(one).next.text, /\(Margin fix\)/);
 });
 
 test('the page script parses, and the client copy holds no wording, history or inbox', async () => {

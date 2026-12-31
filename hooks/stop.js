@@ -37,7 +37,7 @@ hook(({ input, root }) => {
         const cmd = String(c.input?.command ?? '');
         if (/\bpbi\s+db\b/.test(cmd)) sawWork = true;
         if (/\b(pbi|pbi\.js"?|getpbiwright)\s+kb\s+add\b/.test(cmd)) sawFact = true;
-        if (/\b(pbi|pbi\.js"?|getpbiwright)\s+req\s+((add|change|log)\b|import\b.*--apply)/.test(cmd)) reqCmds++;
+        if (/\b(pbi|pbi\.js"?|getpbiwright)\s+req\s+((add|change)\b|import\b.*--apply)/.test(cmd)) reqCmds++;
       } else if (MODEL_TOOL.test(c.name)) {
         if (MODEL_WRITE.test(String((c.input?.request ?? c.input)?.operation ?? ''))) sawWork = true;
       } else if (['Edit', 'Write', 'MultiEdit'].includes(c.name)) {

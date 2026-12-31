@@ -46,14 +46,14 @@ test('logReq records finished work in one call and flags client-visible objects'
   assert.equal(dashboardData(d, 'Sales').awaiting.length, 0, 'finished work waits for nothing');
 });
 
-test('boardSummary counts all work the same way', () => {
+test('boardSummary counts requests, and additional works beside them', () => {
   const d = ws();
   addReq(d, STORY);
   logReq(d, { title: 'Fix margin', kind: 'fix', objects: 'Sales[Margin]' });
   const s = boardSummary(d);
   assert.deepEqual(
-    [s.total, s.open, s.awaiting, s.blocked, s.missingEvidence, s.doneWeek, s.clientVisibleWeek, s.chainOk],
-    [2, 1, 1, 0, 1, 1, 1, true],
+    [s.total, s.open, s.todo, s.awaiting, s.blocked, s.missingEvidence, s.doneWeek, s.additionalWeek, s.clientVisibleWeek, s.chainOk],
+    [1, 1, 1, 0, 0, 0, 0, 1, 1, true],
   );
 });
 
@@ -64,7 +64,7 @@ test('cli: pbi req log and pbi req summary --json', async () => {
   assert.match(r.out, /logged REQ-001 \(perf, Completed\)/);
   const s = await cli(['req', 'summary', '--json'], d);
   assert.equal(s.code, 0, s.err);
-  assert.equal(JSON.parse(s.out).doneWeek, 1);
+  assert.equal(JSON.parse(s.out).additionalWeek, 1);
   assert.equal((await cli(['req', 'add', '--title', 'x', '--origin', 'client', '--', 'words'], d)).code, 2, '--origin is gone');
 });
 
