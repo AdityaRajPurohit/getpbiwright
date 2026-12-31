@@ -2,7 +2,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ws } from './req-helpers.js';
+import { ws, cli } from './req-helpers.js';
 import { boardData, bandSummary, renderBoard } from '../cli/lib/board.js';
 import { startBoardServer, revision } from '../cli/lib/board-server.js';
 import { savePublish, addRelease, listReleases, recordBaseline } from '../cli/lib/release.js';
@@ -71,7 +71,7 @@ test('without publish.json nothing about releases appears; report names come wit
   assert.deepEqual(q.reqs.map((r) => r.report).sort(), ['', 'Finance']);
 });
 
-test('each finished item waits once, for the stage it goes to next, and the next line says which', () => {
+test('each finished item waits once, for the stage it goes to next, and the next line says which', async () => {
   const root = two();
   stages(root, 'Dev', 'Test', 'Prod');
   const a = done(root, 'Margin card', 'Overview');
@@ -80,6 +80,7 @@ test('each finished item waits once, for the stage it goes to next, and the next
   assert.equal(band(root), 'Publish Overview to Dev');
   addRelease(root, { project: 'Sales', stage: 'Test', reports: ['Overview'] });
   assert.deepEqual(waits(), [[], [], [a]], 'straight to Test is fine: Dev is not asked for');
+  assert.match((await cli(['release', 'list'], root)).out, /waiting for Dev: nothing\nwaiting for Test: nothing\nwaiting for Prod: REQ-001\n/, 'the command line says the same');
   const { next } = boardData(root);
   assert.equal(next.short, 'Publish Overview to Prod');
   assert.equal(next.text, '1 finished change is not in Prod yet.');

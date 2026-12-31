@@ -99,7 +99,8 @@ export default function run(args, ctx) {
       const s = stageState(root, project);
       if (f.json) { ctx.out(`${JSON.stringify(s)}\n`); return 0; }
       for (const r of s.reports) ctx.out(`${r.name}: ${s.stages.map((x) => `${x.name} ${day(r.at[x.name])}`).join(' · ')}\n`);
-      for (const x of s.stages) ctx.out(`waiting for ${x.name}: ${s.waiting[x.name].join(', ') || 'nothing'}\n`);
+      // Each item once, under the stage it goes to next, as on the board.
+      for (const x of s.stages) ctx.out(`waiting for ${x.name}: ${s.waiting[s.stages.at(-1).name].filter((id) => s.goesTo[id] === x.name).join(', ') || 'nothing'}\n`);
     }
   } catch (e) {
     if (e instanceof UsageError) { ctx.err(`${e.message}\n${USAGE}`); return 2; }
