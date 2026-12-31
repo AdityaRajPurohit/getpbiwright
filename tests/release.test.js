@@ -178,6 +178,25 @@ test('check names broken fields, reports on the same model, settings and unfinis
     `${half}: started but not finished; it may be half done in the files`, `${untested}: not tested yet`, `${untested}: not in Dev yet`]) assert.ok(r.warnings.includes(w), w);
 });
 
+test('check: a missing comment is something to look at, and a report on a published model is checked against the copy here', () => {
+  const root = project([stage('Prod', 1)]);
+  const dir = join(root, 'projects', 'Sales');
+  writeFileSync(join(dir, 'model/Sales.SemanticModel/definition/relationships.tmdl'), 'relationship r1\n\tcrossFilteringBehavior: bothDirections\n\tfromColumn: Sales.A\n\ttoColumn: Region.A\n');
+  const r = checkRelease(root, { stage: 'Prod', reports: ['Overview'] });
+  assert.equal(r.ok, true);
+  assert.ok(r.warnings.some((w) => /^r1: bidirectional relationship/.test(w)), r.warnings.join('\n'));
+
+  writeFileSync(join(dir, 'report/Overview.Report/definition.pbir'), JSON.stringify({ datasetReference: { byConnection: { connectionString: 'Data Source=x;initial catalog=Sales' } } }));
+  const visual = join(dir, 'report/Overview.Report/definition/pages/p1/visuals/v1/visual.json');
+  const fine = checkRelease(root, { stage: 'Prod', reports: ['Overview'] });
+  assert.ok(!fine.warnings.some((w) => /same model|bidirectional/.test(w))); // the model does not go out with it
+  assert.ok(fine.warnings.includes('Overview reads a published model: its fields were checked against the copy in model/Sales.SemanticModel'));
+  writeFileSync(visual, readFileSync(visual, 'utf8').replace('"Margin"', '"Gone"'));
+  const gone = checkRelease(root, { stage: 'Prod', reports: ['Overview'] });
+  assert.equal(gone.ok, true); // the published model may be newer than the copy
+  assert.ok(gone.warnings.includes('Overview, Overview: Sales[Gone] is not in the copy of the model here'));
+});
+
 test('a project with only a .pbix can record by hand, and check says what it cannot see', () => {
   const root = ws();
   savePublish(root, 'Sales', { stages: [stage('Live', 1)] });

@@ -60,6 +60,27 @@ test('reports are found with their model; archives, empty folders and copies in 
   assert.deepEqual(siblings(listReports(root, 'Sales'), 'Thin'), []);
 });
 
+test('the report Desktop saves beside a model is not a report of the project once report/ has one', () => {
+  const root = twoReports();
+  put(root, { 'model/Sales.Report/definition.pbir': pbir('../Sales.SemanticModel') });
+  assert.deepEqual(listReports(root, 'Sales').map((r) => r.name), ['Finance', 'Overview']);
+  const only = ws();
+  put(only, { 'model/Sales.Report/definition.pbir': pbir('../Sales.SemanticModel') });
+  assert.deepEqual(listReports(only, 'Sales').map((r) => r.name), ['Sales']);
+});
+
+test('a report on a published model is matched to the copy in this folder by name', () => {
+  const root = twoReports();
+  const thin = (name, catalog) => ({ [`report/${name}.Report/definition.pbir`]: { datasetReference: { byConnection: { connectionString: `Data Source="powerbi://x/Shared";initial catalog=${catalog};access mode=readonly` } } } });
+  put(root, { ...thin('Plain', 'sales'), ...thin('Quoted', '"Sales"'), ...thin('Elsewhere', 'Costs') });
+  const by = Object.fromEntries(listReports(root, 'Sales').map((r) => [r.name, r]));
+  assert.deepEqual(by.Plain, { name: 'Plain', path: 'report/Plain.Report', model: null, copy: 'model/Sales.SemanticModel' });
+  assert.equal(by.Quoted.copy, 'model/Sales.SemanticModel');
+  assert.equal(by.Elsewhere.copy, undefined);
+  put(root, { 'old/Sales.SemanticModel/definition/tables/Sales.tmdl': MODEL });
+  assert.equal(listReports(root, 'Sales').find((r) => r.name === 'Plain').copy, undefined); // two copies: we cannot tell which
+});
+
 test('a project without reports, and a broken definition.pbir, do not throw', () => {
   const root = ws();
   assert.deepEqual(listReports(root, 'Sales'), []);

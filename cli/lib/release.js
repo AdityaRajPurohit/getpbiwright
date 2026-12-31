@@ -264,10 +264,12 @@ export function checkRelease(root, o) {
   for (const r of mine) {
     const broken = brokenFields(root, project, r);
     if (!broken) warnings.push(`${r.name} reads a model that is not in this folder as TMDL: its fields were not checked`);
-    for (const b of broken ?? []) blockers.push(`${r.name}, ${b.page}: ${b.field} is not in the model`);
+    else if (!r.model) warnings.push(`${r.name} reads a published model: its fields were checked against the copy in ${r.copy}`);
+    // The published model may be newer than the copy, so only a model bound by path makes a missing field certain.
+    for (const b of broken ?? []) (r.model ? blockers : warnings).push(`${r.name}, ${b.page}: ${b.field} is not in ${r.model ? 'the model' : 'the copy of the model here'}`);
   }
   for (const model of new Set(mine.map((r) => r.model).filter((m) => m && existsSync(join(dir, m))))) {
-    for (const x of auditProject(join(dir, model)).findings.filter((x) => x.severity === 'error')) blockers.push(`${x.subject}: ${x.message}`);
+    for (const x of auditProject(join(dir, model)).findings.filter((x) => x.severity === 'error')) warnings.push(`${x.subject}: ${x.message}`);
     const shared = [...new Set(mine.filter((r) => r.model === model).flatMap((r) => siblings(f.reports, r.name)))].filter((n) => !names.includes(n));
     if (shared.length) warnings.push(`${shared.join(', ')} ${shared.length === 1 ? 'reads' : 'read'} the same model and will change too`);
     const params = parameters(join(dir, model));

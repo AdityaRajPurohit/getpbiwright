@@ -129,7 +129,7 @@ pbi release add --stage Prod --report Overview
 ```
 
 1. `setup` saves the stages in `projects/<P>/publish.json`. `--live Prod` says the reports are already there, so work you finished earlier does not show as waiting. Never put a password in this file.
-2. `check` reads the files before you publish: fields that no longer exist, work that is half done or untested, and other reports on the same model that will change too.
+2. `check` reads the files before you publish: fields that no longer exist, work that is half done or untested, and other reports on the same model that will change too. A report on a published model is checked against the copy of that model in the project, found by name; the published one may differ, so a missing field is then something to look at, not an error.
 3. Publish as you do now, from Power BI Desktop or with a Microsoft deployment pipeline. getPbiWright does not publish.
 4. `add` writes the publish down as `projects/<P>/releases/REL-001.md`. It never changes a request. Add `--failed` when it did not work.
 

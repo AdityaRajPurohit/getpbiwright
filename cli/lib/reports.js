@@ -10,6 +10,12 @@ import { boundModel, collect, folderOf, json, reportRefs, stripCommentsAndString
 const lc = (s) => String(s).toLowerCase();
 const inReportDir = (p) => /^report\//i.test(p);
 
+// The name of the published model a report is connected to, or '' when it is bound by path.
+function publishedModel(pbirText) {
+  const m = String(json(pbirText)?.datasetReference?.byConnection?.connectionString ?? '').match(/initial catalog\s*=\s*("(?:[^"]|"")*"|[^;]*)/i);
+  return m ? m[1].trim().replace(/^"|"$/g, '').replace(/""/g, '"') : '';
+}
+
 // The *.Report and *.SemanticModel folders under dir, as paths relative to it. Only folder names are read.
 function itemFolders(dir, rel = '') {
   const out = [];
@@ -23,9 +29,11 @@ function itemFolders(dir, rel = '') {
 }
 
 /**
- * Paths are relative to the project, with /. model is null when the report reads a published model.
+ * Paths are relative to the project, with /. model is null when the report reads a published model; copy is then the one
+ * model folder here with that model's name, if there is one. It may be older or newer than the published model.
+ * A project with reports in report/ keeps them there: a report in model/ is the one Desktop saves beside the model.
  * shortcut: one report per name, report/ before any other folder; list both when a real project needs two of the same name.
- * @returns {{ name: string, path: string, model: string | null }[]}
+ * @returns {{ name: string, path: string, model: string | null, copy?: string }[]}
  */
 export function listReports(root, project) {
   const dir = join(root, projectsDirName(root), project);
@@ -33,13 +41,17 @@ export function listReports(root, project) {
   const folders = itemFolders(dir);
   const models = new Map(folders.filter((p) => /\.SemanticModel$/i.test(p)).map((p) => [lc(p), p]));
   const byName = new Map();
-  const found = folders.filter((p) => /\.Report$/i.test(p) && existsSync(join(dir, p, 'definition.pbir')))
+  const all = folders.filter((p) => /\.Report$/i.test(p) && existsSync(join(dir, p, 'definition.pbir')));
+  const found = all.filter((p) => !/^model\//i.test(p) || !all.some(inReportDir))
     .sort((a, b) => inReportDir(b) - inReportDir(a) || a.localeCompare(b));
   for (const path of found) {
     const name = path.split('/').at(-1).replace(/\.Report$/i, '');
     if (byName.has(lc(name))) continue;
-    const to = boundModel({ report: path, text: readText(join(dir, path, 'definition.pbir')) });
-    byName.set(lc(name), { name, path, model: to && (models.get(to) ?? to) });
+    const text = readText(join(dir, path, 'definition.pbir'));
+    const to = boundModel({ report: path, text });
+    const published = lc(publishedModel(text));
+    const copies = published ? [...models.values()].filter((m) => lc(m.split('/').at(-1)) === `${published}.semanticmodel`) : [];
+    byName.set(lc(name), { name, path, model: to && (models.get(to) ?? to), ...(copies.length === 1 ? { copy: copies[0] } : {}) });
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -161,7 +173,8 @@ function pagesUsing(parts, model, used) {
  */
 export function brokenFields(root, project, report) {
   const { files, reports: parts } = collect(join(root, projectsDirName(root), project));
-  const own = Object.fromEntries(Object.entries(files).filter(([f]) => report.model && lc(folderOf(f, 'SemanticModel')) === lc(report.model)));
+  const model = report.model ?? report.copy;
+  const own = Object.fromEntries(Object.entries(files).filter(([f]) => model && lc(folderOf(f, 'SemanticModel')) === lc(model)));
   if (!Object.keys(own).length) return null;
   const mine = parts.filter((p) => p.report === report.path);
   const ext = json(mine.find((p) => /\/definition\/reportExtensions\.json$/i.test(p.path))?.text ?? '');

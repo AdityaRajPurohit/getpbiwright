@@ -83,7 +83,7 @@ export function doctor(opts = {}) {
     const latest = exec('npm view getpbiwright version');
     if (latest && !VER.test(latest)) return { status: 'warn', detail: 'unexpected output from npm view' };
     if (!latest) return { status: 'warn', detail: `${VERSION} installed; latest unknown (offline or not published)` };
-    return latest === VERSION ? { status: 'ok', detail: VERSION }
+    return !newer(latest, VERSION) ? { status: 'ok', detail: VERSION }
       : { status: 'warn', detail: `${VERSION} installed; ${latest} available (npm i -g getpbiwright)` };
   });
   if ((opts.platform ?? process.platform) === 'darwin') add('powerbi-modeling MCP', () => ({ status: 'warn', detail: NO_MODELING_ON_MAC }));

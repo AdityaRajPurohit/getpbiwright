@@ -25,4 +25,5 @@ To upgrade, run `npm i -g getpbiwright`, then `pbi update` in your workspace. `p
 - Importing many requirements is much faster: 300 rows took 1.4 seconds in our test, down from 117.
 - One stricter check keeps passwords and keys out of facts, requirements and the audit log. Column names such as `SK_Customer` pass.
 - Models with the same name each get their own file in `kb/catalog`.
+- `pbi doctor` no longer offers an older version as an update.
 - Done counts are per session, and board days follow your local time.
