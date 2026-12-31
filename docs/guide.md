@@ -103,6 +103,8 @@ Capture is best-effort. The rules ask the agent to capture, and the hooks remind
 
 - **Work** shows the one next thing, then work grouped as Needs you, Blocked, Doing, To do, Done this week, Additional Works, Later and Earlier. Needs you means: check, publish, decide or answer. To do is split by report page when requests name one: a `Page: Overview` line in the interpretation, or a Page, Tab, Section or Area column in an imported file. Your ticket number (`external_ref`) shows on each row. Click an item for its original words, history, proof and actions.
 - **Insights** shows model health from the audit, the matrices, recent facts and your sessions.
+- **Releases** appears once a project has publish stages. It shows where each report is, what waits for which stage, and the history. "Recorded" means someone wrote the publish down; the board does not look inside the workspace. **Record a publish** writes down one you already did. The board itself never publishes.
+- With more than one report, **Work** gets a report filter, and the To do list is grouped by report, then page.
 - **Safety:** it answers only on 127.0.0.1, with a new secret address each run. It stops after 30 idle minutes. Do not share the address.
 - **No server?** `pbi board` writes the same board as a file. The form then gives you a command to copy instead of a Save button.
 
@@ -113,6 +115,31 @@ Capture is best-effort. The rules ask the agent to capture, and the hooks remind
 | Global (`~/.config/getpbiwright/board.html`, or `$GETPBIWRIGHT_HOME/board.html`) | Counts across workspaces. Its stored copy has no requirement names, titles or model objects. |
 
 The `.getpbiwright/` folder is gitignored because it holds workspace data. `pbi doctor` fails if git tracks files in it.
+
+## Reports and releases
+
+**Several reports.** Put every report of a project in `projects/<P>/report/`. When there is more than one, name the report on a request: `pbi req report REQ-004 "Finance"`, or `--report` when you add it. With one report there is nothing to set. To see which pages and measures use something, run `pbi uses "Sales[Margin]"`.
+
+**Stages are optional.** A stage is a Power BI workspace you publish to. Use Dev, Test and Prod, any other names, or just one. Without stages the board and band stay as they were. Keep one copy of each report on disk, not one per stage.
+
+```
+pbi release setup --stage "Dev=Sales Dev" --stage "Prod=Sales" --live Prod
+pbi release check --stage Prod --report Overview
+pbi release add --stage Prod --report Overview
+```
+
+1. `setup` saves the stages in `projects/<P>/publish.json`. `--live Prod` says the reports are already there, so work you finished earlier does not show as waiting. Never put a password in this file.
+2. `check` reads the files before you publish: fields that no longer exist, work that is half done or untested, and other reports on the same model that will change too.
+3. Publish as you do now, from Power BI Desktop or with a Microsoft deployment pipeline. getPbiWright does not publish.
+4. `add` writes the publish down as `projects/<P>/releases/REL-001.md`. It never changes a request. Add `--failed` when it did not work.
+
+`pbi release list` shows what is where, and `pbi release notes` writes what changed in words for the client.
+
+**The guard (Claude Code only).** In a getPbiWright workspace, Claude Code asks you before a Fabric tool, the modeling MCP, `fab`, `az rest` or a web call changes something in a Power BI workspace. It reads the command, not what is inside a script file, so a script can get past it. Other AI tools have only the written rule.
+
+**Good to know**
+- With only a `.pbix` you can record publishes, but `check` and `pbi uses` need a Power BI project. In Desktop: File, Save as, Power BI project files (`.pbip`).
+- Deployment pipelines need Fabric, Premium or Premium Per User. With Pro, publish from Desktop and record it.
 
 ## The band
 
@@ -142,6 +169,11 @@ Report or model work already done is logged in one step with `pbi req log "<what
 | `pbi install --agent <id\|all> [--no-skills]` | Set up an AI tool. |
 | `pbi update` | Repair and refresh the setup after an upgrade. |
 | `pbi doctor` | Check the setup. |
+| `pbi uses "Sales[Margin]"` | The report pages and measures that use a measure or column. |
+| `pbi release setup` | Set the publish stages, and say what is already there. |
+| `pbi release check` | Check the files before a publish. |
+| `pbi release add` | Record a publish that already happened, including a failed attempt. |
+| `pbi release notes` / `pbi release list` | What changed, for the client / what is where and what waits. |
 
 `pbi <command> --help` shows the options of one command.
 

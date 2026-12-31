@@ -141,7 +141,7 @@ components:
 
 The board answers "what now?" first. One sentence names the next thing and carries its button. Under it, one teal line of four stations (To do, Doing, Check and publish, Done) shows where all work stands and filters it. Then the work itself, grouped by what it needs from the reader: Needs you, Blocked, Doing, To do (split by report page when the requests name one), Done this week, Additional Works, Later, Earlier. The line and the counts hold requests only. Additional Works (changes nobody asked for) show no id.
 
-It is a working instrument, dense and quiet: flat white panels on a cool ground, hairline rules, one sans for words and one tabular monospace for every count, id, date and cost. Everything else (matrices, proof, activity, sessions, model health) sits on a second tab, Insights.
+It is a working instrument, dense and quiet: flat white panels on a cool ground, hairline rules, one sans for words and one tabular monospace for every count, id, date and cost. Everything else (matrices, proof, activity, sessions, model health) sits on its own tab, Insights; publishing sits on Releases.
 
 One template serves four readers: the live board (saves), the snapshot from disk (read-only), the `--client` copy and the global board (counts only).
 
@@ -218,7 +218,7 @@ Small, firm corners: 2px for matrix squares and heat cells, 3px for chips, tags 
 ## Components
 
 ### Shell header
-Navy band: brand, workspace, project select, the Work and Insights tabs (pressed tab has a light teal underline), then the connection state and the Light/Dark switch. The state is "Live" with a filled dot, "Not connected" with a ring, or "Snapshot of <time>". The audit log appears here only when it is broken.
+Navy band: brand, workspace, project select, the Work, Releases (only with publish stages) and Insights tabs (pressed tab has a light teal underline), then the connection state and the Light/Dark switch. The state is "Live" with a filled dot, "Not connected" with a ring, or "Snapshot of <time>". The audit log appears here only when it is broken.
 
 ### Next line
 A 14px state marker (hatched when stuck or waiting), the sentence, a line saying why, and up to three buttons: Details, the action that settles it, and New requirement (the only primary button in the row).
@@ -237,6 +237,9 @@ Title, "What do you need?", "How will we know it is done?", type and priority. L
 
 ### Insights
 Week sentence, model health, step and priority, activity (84 days), proof, what touches what, facts, sessions, plain words. A column or panel with nothing in it is left out (priority, proof links, session columns). Counts and ids are links back to the work.
+
+### Releases tab
+The next line for publishing and **Record a publish** (primary button; the form opens in place and a refresh never redraws it while someone types), a grid of reports by stage, one waiting list per stage and the history, newest first. States are words with a date: Recorded, Already there, Failed (red), Unknown (Ink-2). The grid caption says the workspaces are not checked. The client copy has report names and publish dates only.
 
 ### Client view
 Same structure without actions, sessions, cost, level, history, inbox and requirement wording. It speaks to the client: "Waiting for your yes".

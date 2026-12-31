@@ -62,4 +62,10 @@ Every requirement or change the user states, pastes (ADO, Jira, email) or drops 
 ## Style
 
 Lead with the answer. No preamble, no recap. Short numbered steps. End with one next action.
+
+## Publishing
+
+- Ask the user before anything that writes to a Power BI workspace. Run `pbi release check` first and `pbi release add` after.
+- Never use `fab deploy` (it removes items missing from the folder), and never deploy a pipeline stage without a list of items.
+- Never edit `releases/` by hand. When a project has several reports, name the report on each request (`--report`).
 <!-- getpbiwright:end -->

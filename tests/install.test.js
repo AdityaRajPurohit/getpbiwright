@@ -104,7 +104,7 @@ test('JSONC mcp config: untouched, rules still written, no throw', async () => {
   writeFileSync(join(d, '.vscode/mcp.json'), jsonc);
   const r = installAgent(d, 'copilot');
   assert.equal(rd(d, '.vscode/mcp.json'), jsonc);
-  assert.deepEqual(r.written, ['.github/copilot-instructions.md', '.github/skills/ (10 skills)']);
+  assert.deepEqual(r.written, ['.github/copilot-instructions.md', '.github/skills/ (11 skills)']);
   assert.match(r.printed, /not modified\. Add these servers by hand:/);
   // all: continues past a failing agent
   writeFileSync(join(d, 'GEMINI.md'), '<!-- getpbiwright:start -->\n');

@@ -27,6 +27,7 @@ Requirements, fixes and model objects are traced in one hash-chained audit log t
 - Trace links: branch, PR, commit, test, release. Evidence is a free-text note.
 - The live board writes through the same functions as `pbi req` (IDs, lock, credential check, audit log): new requirement, change, move, approve, hold, proof, impact decision, inbox files. The snapshot, the client copy and the global board are read-only.
 - Model health (`pbi audit`) shows on the Insights tab of the live board.
+- The Releases tab, shown only when a project has publish stages, has a grid of reports by stage, waiting lists and the publish history. Its form writes down a publish that already happened. States are words: Recorded, Already there, Failed, Unknown. Recorded never means the workspace was checked.
 
 ## Brand Commitments
 Name: "getPbiWright, by getDataWright". The board has its own neutral, tool-grade look; the brand appears only as the name. It does not reuse the getDataWright site styling.
