@@ -35,6 +35,7 @@ test('the client copy shows report names and publish dates, and nothing else abo
   const p = sales(root, { client: true });
   assert.deepEqual(Object.keys(p.releases), ['published']);
   assert.deepEqual(p.releases.published.map((r) => [r.name, r.before]), [['Overview', false]], 'a report that is only in an earlier stage is not named');
+  assert.equal(Object.values(sales(root).activity)[0] - Object.values(p.activity)[0], 2, 'the client activity leaves out the two publishes');
   assert.equal('goesTo' in p.reqs.find((r) => r.id === id), false);
   const words = /Zebra|00000000-0000-4000|Quokka|narwhal|Pangolin|Wombat|Okapi/;
   assert.doesNotMatch(renderBoard(boardData(root, { client: true })), words);
@@ -105,7 +106,11 @@ test('a finished change that names no report asks for it instead of guessing', (
   done(root, 'Colours');
   const { next } = boardData(root);
   assert.equal(next.short, 'Publish to Live');
-  assert.match(next.text, /which report/);
+  assert.match(next.text, /1 of them does not say which report/);
+  for (const r of ['Overview', 'Finance']) done(root, `On ${r}`, r);
+  const both = boardData(root).next;
+  assert.equal(both.short, 'Publish Finance and Overview to Live', 'every report that waits for this stage is named');
+  assert.match(both.text, /^3 finished changes.* 1 of them/);
 });
 
 test('tested work: publish it to the next stage, or mark it done when it is already there', () => {

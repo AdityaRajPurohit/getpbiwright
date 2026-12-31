@@ -98,6 +98,7 @@ function projectData(root, p, client = false) {
   const impacts = listImpacts(root, p).map((i) => ({ id: i.meta.id, req: i.meta.req, objects: splitList(i.meta.objects), decision: i.meta.decision_state }));
   const activity = {};
   for (const e of readAudit(reqDir(root, p))) {
+    if (client && e.type === 'release') continue;
     const k = today(new Date(e.ts));
     activity[k] = (activity[k] ?? 0) + 1;
   }
@@ -185,9 +186,10 @@ function releaseNext(projects) {
     const at = lists.findLast((w) => w.rows.length);
     if (!at) continue;
     const n = lists.reduce((a, w) => a + w.rows.length, 0), last = lists.at(-1).stage;
-    const report = p.reports ? at.rows.find((r) => r.report)?.report ?? '' : p.releases.folders[0] ?? p.name;
-    return { tone: 'release', project: p.name, stage: at.stage, report, short: `Publish${report ? ` ${report}` : ''} to ${at.stage}`,
-      text: `${n} finished change${n > 1 ? 's are' : ' is'} not in ${last} yet.${report ? '' : ' They do not say which report they are about: set it with pbi req report.'}` };
+    const on = p.reports ? p.reports.filter((x) => at.rows.some((r) => `, ${r.report}, `.includes(`, ${x}, `))) : [p.releases.folders[0] ?? p.name];
+    const report = on.join(', '), unnamed = p.reports ? at.rows.filter((r) => !r.report).length : 0;
+    return { tone: 'release', project: p.name, stage: at.stage, report, short: `Publish${on.length > 2 ? ` ${on.length} reports` : report ? ` ${on.join(' and ')}` : ''} to ${at.stage}`,
+      text: `${n} finished change${n > 1 ? 's are' : ' is'} not in ${last} yet.${unnamed ? ` ${unnamed} of them ${unnamed > 1 ? 'do' : 'does'} not say which report: set it with pbi req report.` : ''}` };
   }
   return undefined;
 }
